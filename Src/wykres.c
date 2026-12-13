@@ -254,40 +254,13 @@ void HttpWykresStartEtr_0()
 	else if(nr_val==4) sprintf(bufn,"miesieczny");
 
  itx=0;
- for(i=0;i<(401);i++) buf_rx2[_Size_BufWifi+i]= HttpStyle[i+75];    itx=i;
+ itx = sprintf(&buf_rx2[_Size_BufWifi], "%s", HTTP_HEAD);
 
  sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.x{border-radius: 30px;float:left;width: 420px;height: 570px;padding: 1px;border: solid 4px #a0a0a0;background-color: #eeeeee;text-align: center;overflow: auto;font-size: 40px;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
  sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.y{border-radius: 0px;left:center;width: 450px;height: 600px;text-align: center;overflow: auto;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
 
- if(ptr=strstr(HttpStyle,".css_button {"))
- {
-	if(ptr1=strstr(ptr,"</style>"))
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		snprintf(&buf_rx2[_Size_BufWifi+itx], ptr1-ptr, ptr); itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"</style>\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	}
- }
 
- if(ptr=strstr(HttpStyle,"#mainselection select"))
- {
-	if(ptr1=strstr(ptr,"</style>"))
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		snprintf(&buf_rx2[_Size_BufWifi+itx], ptr1-ptr, ptr); itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"</style>\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	}
- }
 
- if(ptr=strstr(HttpStyle,".textboxB {"))
- {
-	if(ptr1=strstr(ptr,"</style>"))
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		snprintf(&buf_rx2[_Size_BufWifi+itx], ptr1-ptr, ptr); itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"</style>\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	}
- }
 
  sprintf(&buf_rx2[_Size_BufWifi+itx],"<title>Wykres</title></head>\x0D\x0A\
   <body onload=\"init()\"><div align=\"center\"><h2><a href=\"pomiar\" return false><button type=\"button\"><--</button></a> &nbsp; Archiwizacja Danych Pomiarowych</h2><font size=\"4\" color=\"blue\">%s - %s</font><br><br><canvas id=\"can\" height=\"400\"\x0D\x0A\

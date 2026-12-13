@@ -63,6 +63,15 @@ void load_page(int page)
 
 	   for(i=0;i<_Size__s_Czujki_info;i++) HttpCountOffset[i]=0;
 
+    if(page == HTTP_PAGE_CSS || page == HTTP_PAGE_JS)
+    {
+        HttpPagesBuffer[0] = (char *)(page == HTTP_PAGE_CSS ? HttpCss : HttpJs);
+        HttpPagesBuffer[1] = 0;
+        // Asset requests must preserve the page used by form submissions.
+        WhichPage = WhichPage_p;
+        return;
+    }
+
 #ifdef _Nasze
 	  /* if(page==11)
 	   {
@@ -604,6 +613,9 @@ void load_page(int page)
 int WhichPageForGET(char *pt)
 {
 	int ret,m;  char *ptr;
+
+    if(strstr(pt, "GET " HTTP_CSS_PATH " ")) return HTTP_PAGE_CSS;
+    if(strstr(pt, "GET " HTTP_JS_PATH " ")) return HTTP_PAGE_JS;
 
 	    if(ptr=strstr(pt,"GET /temp"))
 	    {
@@ -1680,20 +1692,11 @@ void HttpWyborWykres()
 
 
 itx=0;
-for(i=0;i<(401);i++) buf_rx2[_Size_BufWifi+i]= HttpStyle[i+75];    itx=i;
+itx = sprintf(&buf_rx2[_Size_BufWifi], "%s", HTTP_HEAD);
 
 sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.x{border-radius: 30px;float:left;width: 370px;height: 220px;padding: 1px;border: solid 4px #808080;background-color: #eeeeee;text-align: center;overflow: auto;font-size: 40px;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
 sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.y{border-radius: 0px;float:left;width: 400px;height: 250px;text-align: center;overflow: auto;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
 
-if(ptr=strstr(HttpStyle,".css_button {"))
-{
-	if(ptr1=strstr(ptr,"</style>"))
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		snprintf(&buf_rx2[_Size_BufWifi+itx], ptr1-ptr, ptr); itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"</style>\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	}
-}
 i=IloscCzujnikow();
 if(adr_flash_start==0) addr=0;
 else                   addr= adr_flash_start-(i+4);
@@ -1774,40 +1777,13 @@ void HttpWykresStart_0()
 	int i,j,itx,kx;  itx=0;   char *ptr,*ptr1,*ptr2,*ptr3;    buf_rx2[_Size_BufWifi]=0;
 
  itx=0;
- for(i=0;i<(401);i++) buf_rx2[_Size_BufWifi+i]= HttpStyle[i+75];    itx=i;
+ itx = sprintf(&buf_rx2[_Size_BufWifi], "%s", HTTP_HEAD);
 
  sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.x{border-radius: 30px;float:left;width: 420px;height: 570px;padding: 1px;border: solid 4px #a0a0a0;background-color: #eeeeee;text-align: center;overflow: auto;font-size: 40px;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
  sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.y{border-radius: 0px;left:center;width: 450px;height: 600px;text-align: center;overflow: auto;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
 
- if(ptr=strstr(HttpStyle,".css_button {"))
- {
-	if(ptr1=strstr(ptr,"</style>"))
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		snprintf(&buf_rx2[_Size_BufWifi+itx], ptr1-ptr, ptr); itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"</style>\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	}
- }
 
- if(ptr=strstr(HttpStyle,"#mainselection select"))
- {
-	if(ptr1=strstr(ptr,"</style>"))
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		snprintf(&buf_rx2[_Size_BufWifi+itx], ptr1-ptr, ptr); itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"</style>\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	}
- }
 
- if(ptr=strstr(HttpStyle,".textboxB {"))
- {
-	if(ptr1=strstr(ptr,"</style>"))
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		snprintf(&buf_rx2[_Size_BufWifi+itx], ptr1-ptr, ptr); itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"</style>\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	}
- }
 
  sprintf(&buf_rx2[_Size_BufWifi+itx],"<title>Wykres</title></head>\x0D\x0A\
   <body onload=\"init()\"><div align=\"center\"><h2><a href=\"pomiar\" return false><button type=\"button\"><--</button></a> &nbsp; Archiwizacja Danych Pomiarowych</h2><font size=\"4\" color=\"blue\">%s</font><br><br><div id=\"tu_menu\"><center><font size=\"5\" color=\"blue\">Wgrywam dane ... prosze czekac</font></center></div><canvas id=\"can\" height=\"400\"\x0D\x0A\

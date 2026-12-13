@@ -3765,7 +3765,7 @@ else if(pkh=strstr(pkh1,"GET"))    //get
 	 */
 	 WhichPage_p = WhichPage;
 	 WhichPage = WhichPageForGET(pkh1);
-	 if((WhichPage!=6)&&(WhichPage!=8)) scroll=0;
+	 if(WhichPage != 6 && WhichPage != 8 && WhichPage != HTTP_PAGE_CSS && WhichPage != HTTP_PAGE_JS) scroll=0;
 
 	 //if((WhichPage==15)||(WhichPage==6)) wybor_bitowy&=~0x0200;
 	 wybor_bitowy&=~0x0200;

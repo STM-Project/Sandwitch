@@ -1216,25 +1216,39 @@ Content-Type: text/html\x0D\x0A\
 Connection: close\x0D\x0A\x0D\x0A";
  */
 static const char Http_favicon[]=" ";
-static const char Http_start[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n";
-//static const char Http_start[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<html><head><link rel=\"shortcut icon\" href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAABGdBTUEAALGPC/xhBQAAACRJREFUOE9jZGj4z0AaAGogCZGmGuQckowf1UBkcI0GKxEBBQA55GigBl4jdAAAAABJRU5ErkJggg==\"></head><body>";
+// Change the asset version whenever the shared CSS or JavaScript changes.
+#define HTTP_UI_VERSION "1"
+#define HTTP_CSS_PATH "/ui-" HTTP_UI_VERSION ".css"
+#define HTTP_JS_PATH "/ui-" HTTP_UI_VERSION ".js"
+#define HTTP_HTML_HEADER "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+#define HTTP_ASSET_HEADER(type) "HTTP/1.0 200 OK\r\nContent-Type: " type "\r\n" \
+    "Cache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n"
 
-static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n\
+enum { HTTP_PAGE_CSS = 1700, HTTP_PAGE_JS };
+
+static const char Http_start[]=HTTP_HTML_HEADER;
+#define HTTP_HEAD "\
 <!DOCTYPE html PUBLIC \"-//WAPFORUM//DTD XHTML Mobile 1.2//EN\"\"http://www.openmobilealliance.org/tech/DTD/xhtml-mobile12.dtd\">\x0D\x0A\
 <html>\x0D\x0A\
 <head>\x0D\x0A\
 <meta name=\"handheldFriendly\" content=\"true\" />\x0D\x0A\
 <link rel=\"shortcut icon\" href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAABGdBTUEAALGPC/xhBQAAACRJREFUOE9jZGj4z0AaAGogCZGmGuQckowf1UBkcI0GKxEBBQA55GigBl4jdAAAAABJRU5ErkJggg==\">\x0D\x0A\
-   <style>.c{border-width: 0px;text-decoration: none;color: #222222;font-size: 19px;background-color: #468ccf;border-radius: 10px;padding: 5px 13px 5px 13px;display:inline-block;}</style>\x0D\x0A\
-  <style>.v{border:0px solid #c4c4c4;height:60px;width:74px;font-size:25px;color:#ffffff;background-color:#505050;}</style>\x0D\x0A\
-  <style>.m{border-width: 0px;text-decoration: none;color: #202020;font-size: 20px;background-color: #e0e0e0;border-radius: 10px;padding: 5px 13px 5px 13px;}</style>\x0D\x0A\
-  <style>.n{border-width: 0px;text-decoration: none;color: #202020;font-size: 18px;background-color: #e0e0e0;border-radius: 10px;padding: 5px 13px 5px 13px;}</style>\x0D\x0A\
-  <style>.x{border-radius: 30px;float:left;width: 320px;height: 120px;padding: 1px;border: solid 4px #808080;background-color: #505050;text-align: center;overflow: auto;font-size: 40px;}</style>\x0D\x0A\
- <style>.y{border-radius: 0px;float:left;width: 350px;height: 150px;text-align: center;overflow: auto;}</style>\x0D\x0A\
- <style>.b{font-size: 21px;color: #9edf0f;display:inline-block;}</style>\x0D\x0A\
- <style>.a{font-size: 50px;color: #efefef;display:inline-block;}</style>\x0D\x0A\
- <style>.z{font-size: 30px;color: #efefef;display:inline-block;}</style>\x0D\x0A\
-<style>\x0D\x0A\
+<link rel=\"stylesheet\" href=\"" HTTP_CSS_PATH "\">\r\n"
+
+static const char HttpStyle[]=HTTP_HTML_HEADER HTTP_HEAD
+    "<script src=\"" HTTP_JS_PATH "\"></script>\r\n</head>\r\n";
+
+static const char HttpCss[]=HTTP_ASSET_HEADER("text/css") "\
+   .c{border-width: 0px;text-decoration: none;color: #222222;font-size: 19px;background-color: #468ccf;border-radius: 10px;padding: 5px 13px 5px 13px;display:inline-block;}\x0D\x0A\
+  .v{border:0px solid #c4c4c4;height:60px;width:74px;font-size:25px;color:#ffffff;background-color:#505050;}\x0D\x0A\
+  .m{border-width: 0px;text-decoration: none;color: #202020;font-size: 20px;background-color: #e0e0e0;border-radius: 10px;padding: 5px 13px 5px 13px;}\x0D\x0A\
+  .n{border-width: 0px;text-decoration: none;color: #202020;font-size: 18px;background-color: #e0e0e0;border-radius: 10px;padding: 5px 13px 5px 13px;}\x0D\x0A\
+  .x{border-radius: 30px;float:left;width: 320px;height: 120px;padding: 1px;border: solid 4px #808080;background-color: #505050;text-align: center;overflow: auto;font-size: 40px;}\x0D\x0A\
+ .y{border-radius: 0px;float:left;width: 350px;height: 150px;text-align: center;overflow: auto;}\x0D\x0A\
+ .b{font-size: 21px;color: #9edf0f;display:inline-block;}\x0D\x0A\
+ .a{font-size: 50px;color: #efefef;display:inline-block;}\x0D\x0A\
+ .z{font-size: 30px;color: #efefef;display:inline-block;}\x0D\x0A\
+\x0D\x0A\
   .textbox {\x0D\x0A\
     border: 1px solid #c4c4c4;\x0D\x0A\
     height: 20px;\x0D\x0A\
@@ -1262,8 +1276,8 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
     -moz-box-shadow: 0px 0px 12px #7bc1f7;\x0D\x0A\
     -webkit-box-shadow: 0px 0px 12px #7bc1f7;\x0D\x0A\
 }\x0D\x0A\
- </style>\x0D\x0A\
-<style>\x0D\x0A\
+ \x0D\x0A\
+\x0D\x0A\
   .textboxB {\x0D\x0A\
     border: 1px solid #c4c4c4;\x0D\x0A\
     color: #fff;\x0D\x0A\
@@ -1273,9 +1287,9 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
     border-radius: 4px;\x0D\x0A\
     font-size: 18px;\x0D\x0A\
 }\x0D\x0A\
- </style>\x0D\x0A\
+ \x0D\x0A\
 \x0D\x0A\
- <style>\x0D\x0A\
+ \x0D\x0A\
 \x0D\x0A\
 .shiny-button {\x0D\x0A\
   display: inline-block;\x0D\x0A\
@@ -1296,10 +1310,10 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
   border-radius: 6px;\x0D\x0A\
   padding: 3px 7px 3px 7px;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
 \x0D\x0A\
 \x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 .css_button {\x0D\x0A\
     font-size: 23px;\x0D\x0A\
     font-family:Arial;\x0D\x0A\
@@ -1324,10 +1338,10 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
     color:#FFFFFF;\x0D\x0A\
     display:inline-block;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
 \x0D\x0A\
 \x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 .css-font-style{\x0D\x0A\
    font-size: 20px;\x0D\x0A\
    padding: 10px;\x0D\x0A\
@@ -1335,9 +1349,9 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
    border: solid 0px #000;\x0D\x0A\
    font-family: Arial, \"Helvetica Neue\", Helvetica, sans-serif;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
 \x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 .css-font-style2{\x0D\x0A\
    font-size: 20px;\x0D\x0A\
    padding: 10px;\x0D\x0A\
@@ -1345,8 +1359,8 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
    border: solid 0px #000;\x0D\x0A\
    font-family: Arial, \"Helvetica Neue\", Helvetica, sans-serif;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 .css_list{\x0D\x0A\
    font-size: 20px;\x0D\x0A\
    padding: 4px;\x0D\x0A\
@@ -1354,12 +1368,12 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
    border: solid 0px #000;\x0D\x0A\
    font-family: Arial, \"Helvetica Neue\", Helvetica, sans-serif;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
 \x0D\x0A\
 \x0D\x0A\
 \x0D\x0A\
 \x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 .corner-radius{\x0D\x0A\
     border-radius: 30px;\x0D\x0A\
     float:left;\x0D\x0A\
@@ -1373,8 +1387,8 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
     font-family: Arial,Helvetica,sans-serif;\x0D\x0A\
     font-size: 40px;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 .corner-radius3{\x0D\x0A\
     border-radius: 30px;\x0D\x0A\
     float:left;\x0D\x0A\
@@ -1388,19 +1402,19 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
     font-family: Arial,Helvetica,sans-serif;\x0D\x0A\
     font-size: 40px;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
 \x0D\x0A\
 \x0D\x0A\
 \x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 .txt_shadow{\x0D\x0A\
    text-shadow: 1px 1px 1px #BFBFBF;\x0D\x0A\
    font-size: 37px;\x0D\x0A\
    color: #ED7300;\x0D\x0A\
    font-family: Arial Black, Gadget, sans-serif;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 .corner-radius2{\x0D\x0A\
     border-radius: 0px;\x0D\x0A\
     float:left;\x0D\x0A\
@@ -1409,8 +1423,8 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
     text-align: center;\x0D\x0A\
     overflow: auto;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 .corner-radius4{\x0D\x0A\
     border-radius: 0px;\x0D\x0A\
     float:left;\x0D\x0A\
@@ -1419,8 +1433,8 @@ static const char HttpStyle[]="HTTP/1.0 200 OK\r\nElektronika RM\r\nContent-Type
     text-align: center;\x0D\x0A\
     overflow: auto;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 #holder {\x0D\x0A\
     width: 100%;\x0D\x0A\
 }\x0D\x0A\
@@ -1460,8 +1474,8 @@ label {\x0D\x0A\
  width: 50%;\x0D\x0A\
  background-color: #090;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
-<style>\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
 div { margin: 20px; }\x0D\x0A\
 #mainselection select {\x0D\x0A\
    border: 0;\x0D\x0A\
@@ -1471,53 +1485,8 @@ div { margin: 20px; }\x0D\x0A\
    padding: 2px 5px;\x0D\x0A\
    /*background: #58B14C;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
-<script>\x0D\x0A\
-	function enableChart()\x0D\x0A\
-	{\x0D\x0A\
-		if( document.getElementById('n_s_Lan_param_001').value == \"nie\")document.getElementById('n_s_Lan_ip_001').disabled=false;\x0D\x0A\
-		else document.getElementById('n_s_Lan_ip_001').disabled = true;\x0D\x0A\
-\x0D\x0A\		
-		if( document.getElementById('n_s_Lan_param_001').value == \"nie\")document.getElementById('n_s_Lan_mask_001').disabled=false;\x0D\x0A\
-		else document.getElementById('n_s_Lan_mask_001').disabled = true;\x0D\x0A\
-		\x0D\x0A\		
-		if( document.getElementById('n_s_Lan_param_001').value == \"nie\")document.getElementById('n_s_Lan_br_001').disabled=false;\x0D\x0A\
-		else document.getElementById('n_s_Lan_br_001').disabled = true;\x0D\x0A\
-	}\x0D\x0A\
-</script>\x0D\x0A\
-<script>\x0D\x0A\
 \x0D\x0A\
- function maskujKlawisze(AEvent, AMaska)\x0D\x0A\
-{\x0D\x0A\
- if (window.Event) {\x0D\x0A\
-  kodKlawisza = AEvent.which;\x0D\x0A\
- }\x0D\x0A\
-\x0D\x0A\
- else {\x0D\x0A\
-   kodKlawisza = AEvent.keyCode;\x0D\x0A\
- }\x0D\x0A\
- if (kodKlawisza == 13) {\x0D\x0A\
-  return true;  // Enter\x0D\x0A\
- };\x0D\x0A\
- if (kodKlawisza == 0) {\x0D\x0A\
-  return true;  // klawisze steruj¹ce\x0D\x0A\
- };\x0D\x0A\
- if (kodKlawisza == 8) {\x0D\x0A\
-  return true;  // backspace\x0D\x0A\
- };\x0D\x0A\
- klawisz = String.fromCharCode(kodKlawisza);\x0D\x0A\
- if (AMaska.indexOf(klawisz) == -1) {\x0D\x0A\
-  return false;\x0D\x0A\
- } else {\x0D\x0A\
-   return true;\x0D\x0A\
- }\x0D\x0A\
-}\x0D\x0A\
- function dop_zakr_min_sek(element){\x0D\x0A\
-   if(element.value>59){ alert('wartosc powinna miescic sie w przedziale 0 - 59'); element.value='00'; }\x0D\x0A\
-}\x0D\x0A\
-\x0D\x0A\
-</script>\x0D\x0A\
- <style> \x0D\x0A\
+  \x0D\x0A\
 .menu {\x0D\x0A\
     border: none;\x0D\x0A\
     border: 0px;\x0D\x0A\
@@ -1585,8 +1554,54 @@ div { margin: 20px; }\x0D\x0A\
     background: url(data:image/gif;base64,R0lGODlhAQArAJEAALk1VHsMJqgDKQAAACH5BAAAAAAALAAAAAABACsAAAIHFISpy+0aCgA7) top left repeat-x;\x0D\x0A\
     color: #ffffff;\x0D\x0A\
 }\x0D\x0A\
-</style>\x0D\x0A\
-</head>\x0D\x0A\
+\x0D\x0A\
+";
+
+static const char HttpJs[]=HTTP_ASSET_HEADER("application/javascript") "\
+\x0D\x0A\
+	function enableChart()\x0D\x0A\
+	{\x0D\x0A\
+		if( document.getElementById('n_s_Lan_param_001').value == \"nie\")document.getElementById('n_s_Lan_ip_001').disabled=false;\x0D\x0A\
+		else document.getElementById('n_s_Lan_ip_001').disabled = true;\x0D\x0A\
+\x0D\x0A\
+		if( document.getElementById('n_s_Lan_param_001').value == \"nie\")document.getElementById('n_s_Lan_mask_001').disabled=false;\x0D\x0A\
+		else document.getElementById('n_s_Lan_mask_001').disabled = true;\x0D\x0A\
+		\x0D\x0A\
+		if( document.getElementById('n_s_Lan_param_001').value == \"nie\")document.getElementById('n_s_Lan_br_001').disabled=false;\x0D\x0A\
+		else document.getElementById('n_s_Lan_br_001').disabled = true;\x0D\x0A\
+	}\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
+\x0D\x0A\
+ function maskujKlawisze(AEvent, AMaska)\x0D\x0A\
+{\x0D\x0A\
+ if (window.Event) {\x0D\x0A\
+  kodKlawisza = AEvent.which;\x0D\x0A\
+ }\x0D\x0A\
+\x0D\x0A\
+ else {\x0D\x0A\
+   kodKlawisza = AEvent.keyCode;\x0D\x0A\
+ }\x0D\x0A\
+ if (kodKlawisza == 13) {\x0D\x0A\
+  return true;  // Enter\x0D\x0A\
+ };\x0D\x0A\
+ if (kodKlawisza == 0) {\x0D\x0A\
+  return true;  // klawisze steruj¹ce\x0D\x0A\
+ };\x0D\x0A\
+ if (kodKlawisza == 8) {\x0D\x0A\
+  return true;  // backspace\x0D\x0A\
+ };\x0D\x0A\
+ klawisz = String.fromCharCode(kodKlawisza);\x0D\x0A\
+ if (AMaska.indexOf(klawisz) == -1) {\x0D\x0A\
+  return false;\x0D\x0A\
+ } else {\x0D\x0A\
+   return true;\x0D\x0A\
+ }\x0D\x0A\
+}\x0D\x0A\
+ function dop_zakr_min_sek(element){\x0D\x0A\
+   if(element.value>59){ alert('wartosc powinna miescic sie w przedziale 0 - 59'); element.value='00'; }\x0D\x0A\
+}\x0D\x0A\
+\x0D\x0A\
 ";
 
 static const char HttpMenuEsp[]="\           
