@@ -1,0 +1,6 @@
+20:51:16 **** Incremental Build of configuration Debug for project stm32f_v3_LCD_TFT ****
+make all 
+make: Nothing to be done for 'all'.
+
+20:51:17 Build Finished (took 653ms)
+

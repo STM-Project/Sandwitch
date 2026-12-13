@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<section name="Workbench">
+	<section name="org.eclipse.cdt.ui.text.hover.CMacroExpansionExploration.internal">
+		<item value="180" key="size.height"/>
+		<item value="714" key="size.width"/>
+	</section>
+	<section name="org.eclipse.cdt.ui.text.hover.CMacroExpansionExploration">
+	</section>
+	<section name="PDOMSearchPage">
+		<item value="false" key="caseSensitive"/>
+		<item value="227191" key="searchFlags"/>
+		<list key="previousPatterns">
+			<item value="SMS"/>
+			<item value="komendySMS"/>
+			<item value="SkrzynkaNadawcza"/>
+			<item value="ERASE_3"/>
+			<item value="ERASE_3block"/>
+			<item value="ident"/>
+			<item value="aczynamu"/>
+			<item value="delay_funkc"/>
+			<item value="lcd"/>
+			<item value="EKRAN"/>
+			<item value="EKRANLCD"/>
+			<item value="while1"/>
+			<item value="_LoRa"/>
+			<item value="15071979666666"/>
+			<item value="s_Kod"/>
+			<item value="_BootLoader"/>
+		</list>
+	</section>
+	<section name="completion_proposal_size">
+	</section>
+</section>
