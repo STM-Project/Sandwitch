@@ -2542,6 +2542,18 @@ void WriteUploadToFlash(unsigned char *pkh)
 
 }
 
+// The page generator and the two retransmit buffers belong to one response.
+static void finishHttpResponse(unsigned int slot)
+{
+    replay_packet[slot] = 200;
+    if(http_wstrz && port_ux == (int)slot)
+    {
+        port_ux = -1;
+        http_wstrz = 0;
+        delay_funkc[22] = 0;
+    }
+}
+
 void netstackTCPIPProcess(unsigned int len, tcpip_hdr* packet)   //tcpip
 {
     uint32_t chk_p;   unsigned char *pkh,*pkh1,*pkh2,buf_p[150];  int port_e,is;  unsigned long IP_ser_nad;
@@ -3053,17 +3065,15 @@ else if( (packet->tcp.flags==0x18) )
 
 	 if(packet->tcp.flags==0x02)
 	 {
-		 if(http_wstrz==0);// all_HTTP_clear();//To powofduje ze na moim kompie z routerm cyfr. polsatu nie ma przerwy ¿adania GET TME.txt  za to blokada odsiwezania jesli szybko klikniemy kilka razy na zalacz/wylacz przekaznik
-		 else return;
-		// if(if_all_HTTP_free()==0) return;
-
-		   ux =  search_struct_HTTP_free();
+		 // A TCP handshake does not use the shared page generator.
+           ux =  search_struct_HTTP_free();
 		   if(ux<99)
 		   {
 			 HTTP[ux].port = packet->tcp.srcport;
 			 HTTP[ux].seq = HTONL(HTONL(packet->tcp.seqno) + 1);
 			 HTTP[ux].ack = HTONL(HTONL(packet->tcp.ackno) + 1);
 			 HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
+             replay_packet[ux]=200;
              HTTP[ux].kup=0;
 			 HTTP[ux].wsk=0;
              HTTP[ux].get_query[0]=0;
@@ -3097,7 +3107,8 @@ else if( (packet->tcp.flags==0x18) )
 				{
 	                if( (packet->tcp.seqno==HTTP[ux].seq)&&(packet->tcp.ackno==HTTP[ux].ack) )
 					{
-		 				replay_packet[ux]=200;
+                        if(port_ux != ux) return; // expired or superseded response
+                        replay_packet[ux]=200;
 		 			    http_wstrz=1; delay_funkc[22]=1;  port_ux=ux; dbg3(".");
 						send_code_html(&iterix, &HTTP[ux].kup, &packet->tcp.flags, packet->tcp.headlen);
 
@@ -3172,9 +3183,13 @@ else if( (packet->tcp.flags==0x18) )
 				}
 				else if(HTTP[ux].kup==4)  //*************************************************************
 				{
-				      HTTP[ux].seq = packet->tcp.seqno;
-			          HTTP[ux].ack = packet->tcp.ackno;
-				}
+                    // The last segment includes FIN. A partial ACK of the
+                    // two-segment window must not release the shared buffers.
+                    if(packet->tcp.seqno == HTTP[ux].seq &&
+                       HTONL(packet->tcp.ackno) == (uint32_t)(HTONL(HTTP[ux].ack) + 1U) &&
+                       WhichPage != 2)
+                        finishHttpResponse(ux);
+                }
 
          }
 	   }
@@ -3182,30 +3197,23 @@ else if( (packet->tcp.flags==0x18) )
 	   {
            ux = search_struct_HTTP(&packet->tcp.srcport);
 
-          // if(ux<99) HTTP[ux].vit = 0;
-
-		  HTTP[ux].vit = 0x00;
-			   tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 1);
-
-
-	   }
+          if(ux >= HTTP_task_LEN) return;
+           finishHttpResponse(ux);
+           HTTP[ux].vit = 0;
+       }
 	  // else if( ((packet->tcp.flags&0x01)==0x01) )
 	   else if(packet->tcp.flags==0x11)
 	   {
 
            ux = search_struct_HTTP(&packet->tcp.srcport);
 
-            // dbg3(" Close...");
-		  // if(ux<99)
-		   //{
-		    // if( (packet->tcp.seqno==HTTP[ux].seq)&&(packet->tcp.ackno==HTTP[ux].ack) )
-			 //{
-			   HTTP[ux].vit = 0x00;
+            if(ux >= HTTP_task_LEN) return;
+               HTTP[ux].vit = 0x00;
 			   tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 1);
                replay_packet[ux]=200;
               // dbg3("ok ");
 
-      	    	if(WhichPage==2)
+               if(WhichPage==2 && port_ux==ux)
       	    	{
       	    	   dbg3("\r\n[WWDG]");    //Jump to BOOT
 
@@ -3218,7 +3226,8 @@ else if( (packet->tcp.flags==0x18) )
 
       	      	   while(1);
       	    	}
-      	    	if(http_wstrz==1){  if(port_ux==ux){ port_ux=-1; http_wstrz=0;  delay_funkc[22]=0; } } //  all_HTTP_clear();
+               finishHttpResponse(ux);
+
 
 			// }
 		   //}
@@ -3230,7 +3239,8 @@ else if( (packet->tcp.flags==0x18) )
 
 		   if(ux<99)
 		   {
-			  HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
+			  if(http_wstrz && port_ux != ux) return;
+              HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
 
 			  if( (packet->tcp.seqno==HTTP[ux].seq)&&(packet->tcp.ackno==HTTP[ux].ack) )
 			  {

@@ -371,12 +371,13 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
+#define HTTP_UI_VERSION "4"
 static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
 <table><tr><td>\x0D\x0A\
 	 <div class='menu'>\x0D\x0A\
-     <span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
+     <small style=\"color:#aaa;font:12px Arial\">UI " HTTP_UI_VERSION "</small><span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
 	</div>\x0D\x0A\
 	<br>\x0D\x0A\
 	</td>\x0D\x0A\
@@ -398,7 +399,7 @@ static const char HttpMenu2[]="\
 \x0D\x0A\
 <table><tr><td>\x0D\x0A\
 	 <div class='menu'>\x0D\x0A\
-     <span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
+     <small style=\"color:#aaa;font:12px Arial\">UI " HTTP_UI_VERSION "</small><span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
 	</div>\x0D\x0A\
 	<br>\x0D\x0A\
 	</td>\x0D\x0A\
@@ -1182,7 +1183,7 @@ Connection: close\x0D\x0A\x0D\x0A";
  */
 static const char Http_favicon[]=" ";
 // Change the asset version whenever the shared CSS or JavaScript changes.
-#define HTTP_UI_VERSION "3"
+
 #define HTTP_JS_PATH "/ui-" HTTP_UI_VERSION ".js"
 #define HTTP_HTML_HEADER "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
 #define HTTP_ASSET_HEADER(type) "HTTP/1.0 200 OK\r\nContent-Type: " type "\r\n" \
@@ -1195,7 +1196,7 @@ static const char Http_start[]=HTTP_HTML_HEADER;
 #define HTTP_HEAD "\
 <!DOCTYPE html PUBLIC \"-//WAPFORUM//DTD XHTML Mobile 1.2//EN\"\"http://www.openmobilealliance.org/tech/DTD/xhtml-mobile12.dtd\">\x0D\x0A\
 <html>\x0D\x0A\
-<head>\x0D\x0A\
+<head><title>Sandwitch UI " HTTP_UI_VERSION "</title>\x0D\x0A\
 <meta name=\"handheldFriendly\" content=\"true\" />\x0D\x0A\
 <link rel=\"shortcut icon\" href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAABGdBTUEAALGPC/xhBQAAACRJREFUOE9jZGj4z0AaAGogCZGmGuQckowf1UBkcI0GKxEBBQA55GigBl4jdAAAAABJRU5ErkJggg==\">\x0D\x0A\
 <script>document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('script');s.src='" HTTP_JS_PATH "';document.head.appendChild(s)})</script>\r\n"
@@ -1572,7 +1573,7 @@ div { margin: 20px; }\x0D\x0A\
 \x0D\x0A\
 "
 "const deviceId=document.getElementById('device-id');\n"
-"if(deviceId) deviceId.parentNode.innerHTML=`<ul><li><a href='#' id='current'>Menu&nbsp;&#9660;</a><ul><li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><small>Nr ident. ${deviceId.textContent}</small></li></ul></li></ul>`;\n"
+"if(deviceId) deviceId.insertAdjacentHTML('beforebegin',`<ul><li><a href='#' id='current'>Menu&nbsp;&#9660;</a><ul><li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><small>Nr ident. ${deviceId.textContent}</small></li></ul></li></ul>`);\n"
 #include "ports_ui.inc"
 ;
 

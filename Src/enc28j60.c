@@ -449,15 +449,8 @@ void enc28j60PacketSend(uint16_t len, unsigned char* packet)
 void nicSend(unsigned int len, unsigned char* packet)
 {
 
-	//debugPrintHexTable(len, packet);
-	HAL_Delay(3);
-	//czekaj_us(100);
-	   enc28j60PacketSend(len, packet);
+    // enc28j60PacketSend waits for TXRTS before reusing the TX buffer.
+    enc28j60PacketSend(len, packet);
 
-
-	   //if(wsk_replay==1)
-	  // {
-        //  enc28j60PacketSend(len, packet);
-	   //}
 }
 
