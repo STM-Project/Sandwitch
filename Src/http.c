@@ -590,11 +590,19 @@ void load_page(int page)
 	   {
 		   HttpPagesBuffer[0]=HttpStyle;
 		   HttpPagesBuffer[1]=HttpMenuF();
-		   HttpPagesBuffer[2]=HttpStartTT;
-		   for(i=0;i<20;i++) HttpPagesBuffer[3+i]=HttpWsk_1;
-		   HttpPagesBuffer[3+i+0]=HttpWsk_2;
-		   HttpPagesBuffer[3+i+1]=HttpEnd;
-		   HttpPagesBuffer[3+i+2]=0;
+		   if(wybor_bitowy & 0x0200)
+           {
+               HttpPagesBuffer[2]=HttpStartTT;
+               for(i=0;i<20;i++) HttpPagesBuffer[3+i]=HttpWsk_1;
+               HttpPagesBuffer[3+i]=HttpWsk_2;
+               HttpPagesBuffer[4+i]=HttpEnd;
+               HttpPagesBuffer[5+i]=0;
+           }
+           else
+           {
+               HttpPagesBuffer[2]=HttpWsk_1;
+               HttpPagesBuffer[3]=0;
+           }
 	   }
 	   else if(page==902)   //Rotacja
 	   {
@@ -1541,6 +1549,25 @@ void HttpAntenaLora()
 
 }
 
+
+// One six-digit hex record per row: sign + magnitude (16 bits), fraction (8).
+char *HttpTranslationData(int channel)
+{
+    char *start = &buf_rx2[_Size_BufWifi], *out = start;
+    _Static_assert(_Size_WskFragmentPage >= 720, "Translation table buffer");
+    if((unsigned)channel >= _Size_TT) return "</form></body></html>";
+    const struct s_TabelaT *table = &Const.s_TT[channel];
+    out += sprintf(out, "<script type=text/plain id=tt>%d,", channel);
+    for(int i = 0; i < 100; ++i)
+    {
+        unsigned row = ((unsigned)table->dd[i] << 8) | table->mm[i];
+        for(int shift = 20; shift >= 0; shift -= 4)
+            *out++ = "0123456789ABCDEF"[(row >> shift) & 15];
+    }
+    out = portText(out, table->jm, 5);
+    strcpy(out, "</script></form></body></html>");
+    return start;
+}
 
 void HttpTabelaTranslacji(int nr, int ktr)
 {

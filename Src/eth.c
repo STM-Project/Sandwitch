@@ -1909,19 +1909,13 @@ if(WhichPage==1669)  //Operacje logiczne
 	}
 }
 
-if((WhichPage>800)&&(WhichPage<900)){
-    if((WhichFragmentPage>2)&&(WhichFragmentPage<23))
-    {
-	    HttpTabelaTranslacji((WhichFragmentPage-3)*5, WhichPage-801 );
-	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    }
-    else if(WhichFragmentPage==23)
-    {
-	    Http_TT_zapisz(WhichPage-801);
-	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    }
+if(WhichPage > 800 && WhichPage < 900 && WhichFragmentPage == 2)
+{
+    WskPage[ux] = HttpTranslationData(WhichPage - 801);
+    ++WhichFragmentPage;
+    WskPagesFrag[ux] = 0;
+    return;
 }
-
 
 if(WhichPage==81)  //plik.txt
 {
