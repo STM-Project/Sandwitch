@@ -296,24 +296,11 @@ int main(void)
 
 
 #ifndef _BootLoader
-	  volatile uint32_t *VectorTable = (volatile uint32_t *)0x20000000;
-	      uint32_t ui32_VectorIndex = 0;
-
-	      for(ui32_VectorIndex = 0; ui32_VectorIndex < 48; ui32_VectorIndex++)
-	      {
-	          VectorTable[ui32_VectorIndex] = *(__IO uint32_t*)((uint32_t)_JumpToProgr + (ui32_VectorIndex << 2));
-	      }
-
-	     // __HAL_RCC_AHB_FORCE_RESET();
-
-	      //  Enable SYSCFG peripheral clock
-	     // __HAL_RCC_SYSCFG_CLK_ENABLE();
-
-	     // __HAL_RCC_AHB_RELEASE_RESET();
-
-	      // Remap RAM into 0x0000 0000
-	     // __HAL_SYSCFG_REMAPMEMORY_SRAM();
-	      SCB->VTOR = FLASH_BASE | (_JumpToProgr & 0x00FFFFFF);   //Vector Table Relocation in Internal SRAM.
+  // The linker places .data and .bss at SRAM_BASE. Keep the application
+  // vectors in Flash so startup cannot overwrite initialized variables.
+  SCB->VTOR = _JumpToProgr;
+  __DSB();
+  __ISB();
 #endif
 
 

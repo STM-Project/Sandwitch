@@ -2561,7 +2561,7 @@ static void cancelWaiting(unsigned int slot)
 {
     if(waitingLength && waitingSlot == slot)
     {
-        memset(waitingFrame, 0, waitingLength);
+        memset(waitingFrame, 0, sizeof(waitingFrame));
         waitingLength = 0;
     }
 }
@@ -4218,6 +4218,11 @@ void netstackService(void)
 
    // for(i=0;i<NETSTACK_BUFFERSIZE;i++) Operation_DATA_SRAM[_Net_stack_start+i]=0;
 
+     // Drop invalid queue state before using a length as a copy count.
+     if(waitingLength && (waitingSlot >= HTTP_task_LEN ||
+                          waitingLength < ETH_HEADER_LEN + IP_HEADER_LEN + TCP_HEADER_LEN ||
+                          waitingLength > sizeof(waitingFrame)))
+         cancelWaiting(waitingSlot);
      if(waitingLength && !http_wstrz)
      {
          len = waitingLength;
