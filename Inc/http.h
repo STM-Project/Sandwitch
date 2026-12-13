@@ -371,7 +371,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "4"
+#define HTTP_UI_VERSION "5"
 static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
@@ -1194,18 +1194,24 @@ enum { HTTP_PAGE_JS = 1701 };
 char *HttpPortRows(int *cursor);
 static const char Http_start[]=HTTP_HTML_HEADER;
 #define HTTP_HEAD "\
-<!DOCTYPE html PUBLIC \"-//WAPFORUM//DTD XHTML Mobile 1.2//EN\"\"http://www.openmobilealliance.org/tech/DTD/xhtml-mobile12.dtd\">\x0D\x0A\
+<!DOCTYPE html>\x0D\x0A\
 <html>\x0D\x0A\
 <head><title>Sandwitch UI " HTTP_UI_VERSION "</title>\x0D\x0A\
 <meta name=\"handheldFriendly\" content=\"true\" />\x0D\x0A\
-<link rel=\"shortcut icon\" href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAABGdBTUEAALGPC/xhBQAAACRJREFUOE9jZGj4z0AaAGogCZGmGuQckowf1UBkcI0GKxEBBQA55GigBl4jdAAAAABJRU5ErkJggg==\">\x0D\x0A\
-<script>document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('script');s.src='" HTTP_JS_PATH "';document.head.appendChild(s)})</script>\r\n"
+<link rel=icon href=data:,>\x0D\x0A\
+<script>document.addEventListener('DOMContentLoaded',function(){\
+var tries=0;function loadUI(){var s=document.createElement('script');\
+s.src='" HTTP_JS_PATH "';s.onerror=function(){s.remove();\
+if(++tries<3)setTimeout(loadUI,250*tries);\
+else document.body.insertAdjacentHTML('afterbegin','<button onclick=location.reload()>Ponow pobieranie interfejsu</button>')};\
+document.head.appendChild(s)}loadUI()})</script>\r\n"
 
 static const char HttpStyle[]=HTTP_HTML_HEADER HTTP_HEAD "</head>\r\n";
 
 // A single cacheable request after the HTML stream closes. The ENC server
 // only has one page generator and cannot serve parallel CSS and JS requests.
 static const char HttpJs[]=HTTP_ASSET_HEADER("application/javascript")
+"document.querySelector('link[rel=icon]').href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAABGdBTUEAALGPC/xhBQAAACRJREFUOE9jZGj4z0AaAGogCZGmGuQckowf1UBkcI0GKxEBBQA55GigBl4jdAAAAABJRU5ErkJggg==';\n"
 "document.head.appendChild(document.createElement('style')).textContent = `"
 "\
    .c{border-width: 0px;text-decoration: none;color: #222222;font-size: 19px;background-color: #468ccf;border-radius: 10px;padding: 5px 13px 5px 13px;display:inline-block;}\x0D\x0A\

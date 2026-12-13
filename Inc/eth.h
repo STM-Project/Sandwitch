@@ -44,7 +44,7 @@ unsigned long Adr_Net_retrans;    unsigned char buf_retrans[(NETSTACK_BUFFERSIZE
 unsigned char buf_retrans2[NETSTACK_BUFFERSIZE/2];
 
 
-char debug_,debug_smtp,debug_smtp_esp;   int replay_packet[HTTP_task_LEN],replay_mail;    unsigned short select_HTML;
+char debug_,debug_smtp,debug_smtp_esp;   volatile int replay_packet[HTTP_task_LEN]; int replay_mail;    unsigned short select_HTML;
 unsigned char ux;  int s1,s2,ss3;
 unsigned char dhcp_query_stan;
 unsigned short PORT_MAIL_S;

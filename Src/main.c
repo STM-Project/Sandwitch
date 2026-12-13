@@ -642,30 +642,6 @@ for(i=0;i<_Ile_Czujek;i++)
 
 	   netstackService();
 
-	     for(i=0;i<HTTP_task_LEN;i++)
-		 {
-	       if(replay_packet[i]<200)
-		   {
-			  //replay_packet[i]++;
-
-		     //if(replay_packet[i]>40)
-			 if(replay_packet[i]>190)
-		     {
-				//  nicInit();
-				  j =  ((unsigned short)buf_retrans[0]<<8)&0xFF00  |  ((unsigned short)buf_retrans[1]<<0)&0x00FF;
-				  nicSend(j,  &buf_retrans[2]);
-				  j =  ((unsigned short)buf_retrans2[0]<<8)&0xFF00  |  ((unsigned short)buf_retrans2[1]<<0)&0x00FF;
-				  nicSend(j,  &buf_retrans2[2]);
-				  sprintf(buf_p,"\r\nREPLAY:%d  ",i);
-				  dbg3(buf_p);
-				  HAL_Delay(50);
-				  replay_packet[i]++;
-				 // replay_packet[i]+=20;
-	         }
-
-	       }
-		 }
-
  } //}
 #endif
 

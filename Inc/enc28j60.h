@@ -247,7 +247,7 @@ unsigned short NextPacketPtr;
 // start with recbuf at 0/
 #define RXSTART_INIT     0x0
 // receive buffer end
-#define RXSTOP_INIT      (0x1FFF-0x0600-1)
+#define RXSTOP_INIT      (0x1FFF-0x0600-2)  // odd RX end, keep TX region unchanged
 // start TX buffer at 0x1FFF-0x0600, pace for one full ethernet frame (~1500 bytes)
 #define TXSTART_INIT     (0x1FFF-0x0600)
 // stp TX buffer at end of mem

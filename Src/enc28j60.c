@@ -157,8 +157,8 @@ void enc28j60Init(void)
 	enc28j60Write(ERXSTL, RXSTART_INIT&0xFF);
 	enc28j60Write(ERXSTH, RXSTART_INIT>>8);
 	// set receive pointer address
-	enc28j60Write(ERXRDPTL, RXSTART_INIT&0xFF);
-	enc28j60Write(ERXRDPTH, RXSTART_INIT>>8);
+	enc28j60Write(ERXRDPTL, RXSTOP_INIT&0xFF);
+	enc28j60Write(ERXRDPTH, RXSTOP_INIT>>8);
 	// RX end
 	enc28j60Write(ERXNDL, RXSTOP_INIT&0xFF);
 	enc28j60Write(ERXNDH, RXSTOP_INIT>>8);
@@ -393,12 +393,13 @@ unsigned int enc28j60PacketReceive(unsigned int maxlen, unsigned char* packet)
             // copy the packet from the receive buffer
             enc28j60ReadBuffer(len, packet);
         	}
-	// Move the RX read pointer to the start of the next received packet
-	// This frees the memory we just read out
-	enc28j60Write(ERXRDPTL, (NextPacketPtr));
-	enc28j60Write(ERXRDPTH, (NextPacketPtr)>>8);
+	// ENC28J60 errata: ERXRDPT must be odd. Release through the byte
+    // preceding the next frame, including when the ring wraps to zero.
+    unsigned short last = NextPacketPtr == RXSTART_INIT ? RXSTOP_INIT : NextPacketPtr - 1;
+    enc28j60Write(ERXRDPTL, last & 0xff);
+    enc28j60Write(ERXRDPTH, last >> 8);
 
-	// decrement the packet counter indicate we are done with this packet
+    // decrement the packet counter indicate we are done with this packet
 	enc28j60WriteOp(ENC28J60_BIT_FIELD_SET, ECON2, ECON2_PKTDEC);
 	return(len);
 	}

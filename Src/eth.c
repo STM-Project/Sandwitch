@@ -2542,6 +2542,58 @@ void WriteUploadToFlash(unsigned char *pkh)
 
 }
 
+// One shared renderer. Keep one waiting page request without acknowledging
+// its bytes until it can be processed. Never enqueue a CGI or relay command.
+static unsigned char waitingFrame[MAX_FRAMELEN];
+static unsigned int waitingLength, waitingSlot;
+static uint32_t httpPeer[HTTP_task_LEN];
+static unsigned int windowRetries;
+
+static unsigned int httpSlot(const tcpip_hdr *packet)
+{
+    for(unsigned int i = 0; i < HTTP_task_LEN; ++i)
+        if(HTTP[i].vit && HTTP[i].port == packet->tcp.srcport &&
+           httpPeer[i] == packet->ip.srcipaddr) return i;
+    return HTTP_task_LEN;
+}
+
+static void cancelWaiting(unsigned int slot)
+{
+    if(waitingLength && waitingSlot == slot)
+    {
+        memset(waitingFrame, 0, waitingLength);
+        waitingLength = 0;
+    }
+}
+
+static int isPageRequest(const unsigned char *data, unsigned int size)
+{
+    static const char *const pages[] = {
+        "/ ", "/main ", "/3main ", "/lan ", "/wifi ", "/czas ", "/gsm ",
+        "/maskisms ", "/maskimail ", "/logic ", "/rej ", "/Rot ", HTTP_JS_PATH " "
+    };
+    static const char *const detail[] = {
+        "/temp", "/we", "/wypk", "/tim", "/term", "/nap", "/etr", "/eol"
+    };
+    if(size < 6 || memcmp(data, "GET ", 4)) return 0;
+    data += 4;
+    size -= 4;
+    for(unsigned int i = 0; i < sizeof(pages)/sizeof(pages[0]); ++i)
+    {
+        unsigned int n = strlen(pages[i]);
+        if(size >= n && !memcmp(data, pages[i], n)) return 1;
+    }
+    for(unsigned int i = 0; i < sizeof(detail)/sizeof(detail[0]); ++i)
+    {
+        unsigned int n = strlen(detail[i]);
+        if(size < n+4 || memcmp(data, detail[i], n) || data[n+3] != ' ') continue;
+        for(unsigned int k = n; k < n+3; ++k)
+            if(data[k] < '0' || data[k] > '9') return 0;
+        return 1;
+    }
+    return 0;
+}
+
 // The page generator and the two retransmit buffers belong to one response.
 static void finishHttpResponse(unsigned int slot)
 {
@@ -2552,6 +2604,31 @@ static void finishHttpResponse(unsigned int slot)
         http_wstrz = 0;
         delay_funkc[22] = 0;
     }
+}
+
+// SysTick counts milliseconds up to 191. Space retries instead of
+// sleeping in the main loop, and never resend another connection's data.
+static void serviceHttpRetry(void)
+{
+    int slot = port_ux;
+    if(!http_wstrz || slot < 0 || slot >= HTTP_task_LEN ||
+       replay_packet[slot] != 191) return;
+    if(!HTTP[slot].vit || windowRetries >= 3)
+    {
+        replay_packet[slot] = 200;
+        return;
+    }
+    unsigned int first = ((unsigned int)buf_retrans[0] << 8) | buf_retrans[1];
+    unsigned int second = ((unsigned int)buf_retrans2[0] << 8) | buf_retrans2[1];
+    if(!first || !second || first > sizeof(buf_retrans)-2 || second > sizeof(buf_retrans2)-2)
+    {
+        replay_packet[slot] = 200;
+        return;
+    }
+    ++windowRetries;
+    replay_packet[slot] = 0;
+    nicSend(first, buf_retrans + 2);
+    nicSend(second, buf_retrans2 + 2);
 }
 
 void netstackTCPIPProcess(unsigned int len, tcpip_hdr* packet)   //tcpip
@@ -3063,13 +3140,29 @@ else if( (packet->tcp.flags==0x18) )
  if(packet->tcp.destport ==  (((PORT>>8)&0x00FF)  |  ((PORT<<8)&0xFF00))   )   //HTTP
  {
 
-	 if(packet->tcp.flags==0x02)
+     unsigned int ipLen = htons(packet->ip.len);
+     unsigned int headers = IP_HEADER_LEN + (packet->tcp.headlen >> 4) * 4;
+     if(headers < IP_HEADER_LEN + TCP_HEADER_LEN || ipLen < headers ||
+        ipLen + ETH_HEADER_LEN > len || packet->ip.vhl != 0x45) return;
+     len = ipLen + ETH_HEADER_LEN; // exclude Ethernet padding on short ACKs
+     unsigned char *payload = (unsigned char *)packet + headers;
+     unsigned int payloadLen = ipLen - headers;
+     // PSH is optional on a complete GET. Leave split CGI handling intact.
+     if(packet->tcp.flags == TCP_FLAGS_ACK && payloadLen >= 8 &&
+        !memcmp(payload, "GET ", 4) && !memcmp(payload + payloadLen - 4, "\r\n\r\n", 4))
+         packet->tcp.flags |= TCP_FLAGS_PSH;
+
+     if(packet->tcp.flags==0x02)
 	 {
 		 // A TCP handshake does not use the shared page generator.
-           ux =  search_struct_HTTP_free();
-		   if(ux<99)
+           ux = httpSlot(packet);
+           if(ux == HTTP_task_LEN) ux = search_struct_HTTP_free();
+           else if(http_wstrz && port_ux == ux) return;
+		   if(ux < HTTP_task_LEN)
 		   {
-			 HTTP[ux].port = packet->tcp.srcport;
+			 cancelWaiting(ux);
+             httpPeer[ux] = packet->ip.srcipaddr;
+             HTTP[ux].port = packet->tcp.srcport;
 			 HTTP[ux].seq = HTONL(HTONL(packet->tcp.seqno) + 1);
 			 HTTP[ux].ack = HTONL(HTONL(packet->tcp.ackno) + 1);
 			 HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
@@ -3085,10 +3178,10 @@ else if( (packet->tcp.flags==0x18) )
 	 }
 	   else if( (packet->tcp.flags==0x10) )
 	   {
-          ux = search_struct_HTTP(&packet->tcp.srcport);
+          ux = httpSlot(packet);
 
 
-		   if(ux<99)
+		   if(ux < HTTP_task_LEN)
 		   {
 				iterix=0;    HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
 
@@ -3118,6 +3211,7 @@ else if( (packet->tcp.flags==0x18) )
 			           // dbg3("x");
                       if(iterix<200)  tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN + iterix, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 0);
                       else{           tcpSend_http( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN + iterix, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 0, ux);
+                                      windowRetries = 0;
                                       replay_packet[ux]=0;
                       }
 
@@ -3195,9 +3289,10 @@ else if( (packet->tcp.flags==0x18) )
 	   }
 	   else if( ((packet->tcp.flags&0x04)==0x04) )
 	   {
-           ux = search_struct_HTTP(&packet->tcp.srcport);
+           ux = httpSlot(packet);
 
           if(ux >= HTTP_task_LEN) return;
+           cancelWaiting(ux);
            finishHttpResponse(ux);
            HTTP[ux].vit = 0;
        }
@@ -3205,9 +3300,10 @@ else if( (packet->tcp.flags==0x18) )
 	   else if(packet->tcp.flags==0x11)
 	   {
 
-           ux = search_struct_HTTP(&packet->tcp.srcport);
+           ux = httpSlot(packet);
 
             if(ux >= HTTP_task_LEN) return;
+               cancelWaiting(ux);
                HTTP[ux].vit = 0x00;
 			   tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 1);
                replay_packet[ux]=200;
@@ -3235,11 +3331,22 @@ else if( (packet->tcp.flags==0x18) )
 		}
 		else if( (packet->tcp.flags==0x18) )
 		{
-           ux = search_struct_HTTP(&packet->tcp.srcport);
+           ux = httpSlot(packet);
 
-		   if(ux<99)
+		   if(ux < HTTP_task_LEN)
 		   {
-			  if(http_wstrz && port_ux != ux) return;
+			  if(http_wstrz && port_ux != ux)
+              {
+                  if(!waitingLength && len <= sizeof(waitingFrame) &&
+                     HTTP[ux].seq == packet->tcp.seqno && HTTP[ux].ack == packet->tcp.ackno &&
+                     isPageRequest(payload, payloadLen))
+                  {
+                      memcpy(waitingFrame, &Operation_DATA_SRAM[_Net_stack_start], len);
+                      waitingSlot = ux;
+                      waitingLength = len;
+                  }
+                  return;
+              }
               HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
 
 			  if( (packet->tcp.seqno==HTTP[ux].seq)&&(packet->tcp.ackno==HTTP[ux].ack) )
@@ -3758,7 +3865,8 @@ else if(pkh=strstr(pkh1,"GET"))    //get
 	  replay_packet[ux]=200;
 	 if(iterix<200){ tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN + iterix, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , ksx);   }
 	 else{           tcpSend_http( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4  + iterix - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , ksx, ux);
-	                  replay_packet[ux]=0;
+	                  windowRetries = 0;
+                      replay_packet[ux]=0;
 	 }
 
 
@@ -4110,8 +4218,15 @@ void netstackService(void)
 
    // for(i=0;i<NETSTACK_BUFFERSIZE;i++) Operation_DATA_SRAM[_Net_stack_start+i]=0;
 
-     len=0;
-	 len = enc28j60PacketReceive(MAX_FRAMELEN, &Operation_DATA_SRAM[_Net_stack_start]);
+     if(waitingLength && !http_wstrz)
+     {
+         len = waitingLength;
+         memcpy(&Operation_DATA_SRAM[_Net_stack_start], waitingFrame, len);
+         cancelWaiting(waitingSlot);
+         // The normal handler checks the connection, sequence and authentication.
+     }
+     else
+         len = enc28j60PacketReceive(MAX_FRAMELEN, &Operation_DATA_SRAM[_Net_stack_start]);
 
 	  if(len>0)
 	  {
@@ -4147,6 +4262,7 @@ void netstackService(void)
 
 	  }
 
+    serviceHttpRetry();
 
 }
 
