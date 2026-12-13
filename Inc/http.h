@@ -371,7 +371,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "6"
+#define HTTP_UI_VERSION "7"
 static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
@@ -1190,6 +1190,7 @@ static const char Http_favicon[]=" ";
     "Cache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n"
 
 enum { HTTP_PAGE_JS = 1701 };
+char *HttpNotificationData(int page);
 
 char *HttpPortRows(int *cursor);
 static const char Http_start[]=HTTP_HTML_HEADER;
@@ -1580,6 +1581,7 @@ div { margin: 20px; }\x0D\x0A\
 "
 "const deviceId=document.getElementById('device-id');\n"
 "if(deviceId) deviceId.insertAdjacentHTML('beforebegin',`<ul><li><a href='#' id='current'>Menu&nbsp;&#9660;</a><ul><li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><small>Nr ident. ${deviceId.textContent}</small></li></ul></li></ul>`);\n"
+#include "notifications_ui.inc"
 #include "ports_ui.inc"
 ;
 

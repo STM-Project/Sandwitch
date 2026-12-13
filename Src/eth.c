@@ -1822,35 +1822,13 @@ if((WhichPage>30)&&(WhichPage<35))
 
 
 
-if((WhichPage==18)||(WhichPage==19)){
-	  if(WhichFragmentPage==2)
-	  {	 if(WhichPage==19) HttpMaskiSmsEmail_startA('S');
-	     else              HttpMaskiSmsEmail_startA('E');
-         HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	  }
-	  else if(WhichFragmentPage==3)
-	  {	 if(WhichPage==19) HttpMaskiSmsEmail_startAB('S');
-	     else              HttpMaskiSmsEmail_startAB('E');
-         HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	  }
-	  else if(WhichFragmentPage==4)
-	  {	 if(WhichPage==19) HttpMaskiSmsEmail_startB('S');
-	     else              HttpMaskiSmsEmail_startB('E');
-         HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	  }
-	  else if(WhichFragmentPage==5)
-	  {   HttpMaskiSmsEmail_start_2();
-	      HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	  }
-if((WhichFragmentPage>5)&&(WhichFragmentPage<(5+_Ilosc_Tel+1)))
+if((WhichPage == 18 || WhichPage == 19) && WhichFragmentPage == 2)
 {
-	if(WhichPage==19) HttpMaskiSmsEmail_wsad(WhichFragmentPage-5,'S');
-	else              HttpMaskiSmsEmail_wsad(WhichFragmentPage-5,'E');
-    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    HttpCount= WhichFragmentPage-5;
+    WskPage[ux] = HttpNotificationData(WhichPage);
+    ++WhichFragmentPage;
+    WskPagesFrag[ux] = 0;
+    return;
 }
-}
-
 
 if(WhichPage==3)  //Wykres
 {

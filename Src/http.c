@@ -508,7 +508,16 @@ void load_page(int page)
 		   HttpPagesBuffer[6]=0;
 
 	   }
-	   else if(page==19)   //maski SMS
+	   else if((page == 18 || page == 19) && !(wybor_bitowy & 0x0200))
+       {
+           HttpPagesBuffer[0] = HttpStyle;
+           HttpPagesBuffer[1] = HttpMenuF();
+           HttpPagesBuffer[2] = HttpWsk_0;
+           HttpPagesBuffer[3] = page == 19 ? Http_zapisz : HttpUstawEmailNad;
+           HttpPagesBuffer[4] = HttpEnd;
+           HttpPagesBuffer[5] = 0;
+       }
+       else if(page==19)   //maski SMS
 	   {
 			HttpPagesBuffer[0]=HttpStyle;
 		    HttpPagesBuffer[1]=HttpMenuF();
@@ -614,6 +623,10 @@ void load_page(int page)
 
 
 
+    // The Ethernet bundle already supplies the menu on these pages.
+    if(!(wybor_bitowy & 0x0200) && HttpPagesBuffer[0] == HttpStyle && HttpPagesBuffer[1] == HttpMenu)
+        for(i = 2; i < _Len_PagesBufferY && HttpPagesBuffer[i]; ++i)
+            if(HttpPagesBuffer[i] == HttpEnd) HttpPagesBuffer[i] = "</body></html>";
 #endif
 }
 
@@ -2185,6 +2198,46 @@ if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpWyborWykres2 itx !!!");
 }
 
 
+
+// Ethernet only. Keep the bit index in t_te independent of display order.
+char *HttpNotificationData(int page)
+{
+    const int sms = page == 19;
+    const unsigned char *addresses[] = {
+        sms ? Const.s_Tel[0].tel1 : Const.s_Email[0].odb1,
+        sms ? Const.s_Tel[0].tel2 : Const.s_Email[0].odb2,
+        sms ? Const.s_Tel[0].tel3 : Const.s_Email[0].odb3,
+        sms ? Const.s_Tel[0].tel4 : Const.s_Email[0].odb4,
+        sms ? Const.s_Tel[0].tel5 : Const.s_Email[0].odb5,
+        sms ? Const.s_Tel[0].tel6 : Const.s_Email[0].odb6,
+        sms ? Const.s_Tel[0].tel7 : Const.s_Email[0].odb7,
+        sms ? Const.s_Tel[0].tel8 : Const.s_Email[0].odb8
+    };
+    char *start = &buf_rx2[_Size_BufWifi], *out = start;
+    unsigned minutes = Const.s_Rap[0].godzON1;
+    _Static_assert(_Ilosc_Tel == 8 && _Ilosc_Mail == 8 && _Size_te == 18 &&
+                   _Size_WskFragmentPage >= 1500, "Check notification record size");
+
+    out += sprintf(out, "<style id=loading-form>form{display:none}</style>"
+                   "<script id=notifications type=text/plain>%c,%02u:%02u",
+                   sms ? 'S' : 'E', minutes / 60, minutes % 60);
+    for(int j = odd - 1; j < ddo; ++j)
+    {
+        int p = TabPort[j], h = WyszukujPortElement(t_te, _Size_te, p);
+        if(h >= 0) out += sprintf(out, ",%d:%d:%d", p, h, Const.s_GPIO[p-1].val);
+    }
+    for(int i = 0; i < _Ilosc_Tel; ++i)
+    {
+        unsigned low = sms ? Const.s_Ma[i].sms[0] : Const.s_Ma[i].mail[0];
+        unsigned high = sms ? Const.s_Ma[i].sms[1] : Const.s_Ma[i].mail[1];
+        out += sprintf(out, "\n%d,%d,%u", sms && Const.s_Dzw[0].ma[i] > 0,
+                       (sms ? Const.s_Rap[0].sms[i] : Const.s_Rap[0].mail[i]) > 0,
+                       low | (high << 16));
+        out = portText(out, addresses[i], sms ? 17 : 40);
+    }
+    strcpy(out, "</script>");
+    return start;
+}
 
 void HttpMaskiSmsEmail_startA(char smsmail)
 {
