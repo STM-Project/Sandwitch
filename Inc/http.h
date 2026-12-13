@@ -376,25 +376,7 @@ static const char HttpMenu[]="\
 \x0D\x0A\
 <table><tr><td>\x0D\x0A\
 	 <div class='menu'>\x0D\x0A\
-	 <ul>\x0D\x0A\
-	<li><a href='#' id='current'>Menu&nbsp;&#9660;</a>\x0D\x0A\
-	   <ul>\x0D\x0A\
-	    <li><a href='main'>Panel odczytowy</a></li>\x0D\x0A\
-        <li><a href='3main'>Konfiguracja portow</a></li>\x0D\x0A\
-	    <li><a href='lan'>Ustawienia sieci LAN</a></li>\x0D\x0A\
-	    <li><a href='wifi'>Ustawienia sieci WiFi</a></li>\x0D\x0A\
-        <li><a href='gsm'>Ustawienia sieci GSM</a></li>\x0D\x0A\
-        <li><a href='czas'>Ustawienia czasu</a></li>\x0D\x0A\
-        <li><a href='maskisms'>Numery telefonow</a></li>\x0D\x0A\
-        <li><a href='maskimail'>Skrzynki e-mail</a></li>\x0D\x0A\
-        <li><a href='logic'>Operacje logiczne</a></li>\x0D\x0A\
-        <li><a href='rej'>Rejetrator</a></li>\x0D\x0A\
-        <li><a href='Rot'>Rotacja</a></li>\x0D\x0A\
-        <br><font size=\"1\" color='#777'>Nr ident. &nbsp;&nbsp;v_nrident       </font>\x0D\x0A\ 
-	   </ul>\x0D\x0A\
-	  </li>\x0D\x0A\
-	<br>\x0D\x0A\
-	</ul>\x0D\x0A\
+     <span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
 	</div>\x0D\x0A\
 	<br>\x0D\x0A\
 	</td>\x0D\x0A\
@@ -416,25 +398,7 @@ static const char HttpMenu2[]="\
 \x0D\x0A\
 <table><tr><td>\x0D\x0A\
 	 <div class='menu'>\x0D\x0A\
-	 <ul>\x0D\x0A\
-	<li><a href='#' id='current'>Menu&nbsp;&#9660;</a>\x0D\x0A\
-	   <ul>\x0D\x0A\
-	    <li><a href='main'>Panel odczytowy</a></li>\x0D\x0A\
-        <li><a href='3main'>Konfiguracja portow</a></li>\x0D\x0A\
-	    <li><a href='lan'>Ustawienia sieci LAN</a></li>\x0D\x0A\
-	    <li><a href='wifi'>Ustawienia sieci WiFi</a></li>\x0D\x0A\
-        <li><a href='gsm'>Ustawienia sieci GSM</a></li>\x0D\x0A\
-        <li><a href='czas'>Ustawienia czasu</a></li>\x0D\x0A\
-        <li><a href='maskisms'>Numery telefonow</a></li>\x0D\x0A\
-        <li><a href='maskimail'>Skrzynki e-mail</a></li>\x0D\x0A\
-        <li><a href='logic'>Operacje logiczne</a></li>\x0D\x0A\
-        <li><a href='rej'>Rejetrator</a></li>\x0D\x0A\
-        <li><a href='Rot'>Rotacja</a></li>\x0D\x0A\
-        <br><font size=\"1\" color='#777'>Nr ident. &nbsp;&nbsp;v_nrident       </font>\x0D\x0A\ 
-	   </ul>\x0D\x0A\
-	  </li>\x0D\x0A\
-	<br>\x0D\x0A\
-	</ul>\x0D\x0A\
+     <span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
 	</div>\x0D\x0A\
 	<br>\x0D\x0A\
 	</td>\x0D\x0A\
@@ -1209,7 +1173,8 @@ static const char Http_zapisz_przeszuk_ENC[]="\
 </div></div>\x0D\x0A\
 ";
 /*
-  static const char Http_start[]="\
+  char *HttpPortRows(int *cursor);
+static const char Http_start[]="\
 HTTP/1.0 200 OK\x0D\x0A\
 Elektronika RM\x0D\x0A\
 Content-Type: text/html\x0D\x0A\
@@ -1217,15 +1182,15 @@ Connection: close\x0D\x0A\x0D\x0A";
  */
 static const char Http_favicon[]=" ";
 // Change the asset version whenever the shared CSS or JavaScript changes.
-#define HTTP_UI_VERSION "1"
-#define HTTP_CSS_PATH "/ui-" HTTP_UI_VERSION ".css"
+#define HTTP_UI_VERSION "3"
 #define HTTP_JS_PATH "/ui-" HTTP_UI_VERSION ".js"
 #define HTTP_HTML_HEADER "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
 #define HTTP_ASSET_HEADER(type) "HTTP/1.0 200 OK\r\nContent-Type: " type "\r\n" \
     "Cache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n"
 
-enum { HTTP_PAGE_CSS = 1700, HTTP_PAGE_JS };
+enum { HTTP_PAGE_JS = 1701 };
 
+char *HttpPortRows(int *cursor);
 static const char Http_start[]=HTTP_HTML_HEADER;
 #define HTTP_HEAD "\
 <!DOCTYPE html PUBLIC \"-//WAPFORUM//DTD XHTML Mobile 1.2//EN\"\"http://www.openmobilealliance.org/tech/DTD/xhtml-mobile12.dtd\">\x0D\x0A\
@@ -1233,12 +1198,15 @@ static const char Http_start[]=HTTP_HTML_HEADER;
 <head>\x0D\x0A\
 <meta name=\"handheldFriendly\" content=\"true\" />\x0D\x0A\
 <link rel=\"shortcut icon\" href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAABGdBTUEAALGPC/xhBQAAACRJREFUOE9jZGj4z0AaAGogCZGmGuQckowf1UBkcI0GKxEBBQA55GigBl4jdAAAAABJRU5ErkJggg==\">\x0D\x0A\
-<link rel=\"stylesheet\" href=\"" HTTP_CSS_PATH "\">\r\n"
+<script>document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('script');s.src='" HTTP_JS_PATH "';document.head.appendChild(s)})</script>\r\n"
 
-static const char HttpStyle[]=HTTP_HTML_HEADER HTTP_HEAD
-    "<script src=\"" HTTP_JS_PATH "\"></script>\r\n</head>\r\n";
+static const char HttpStyle[]=HTTP_HTML_HEADER HTTP_HEAD "</head>\r\n";
 
-static const char HttpCss[]=HTTP_ASSET_HEADER("text/css") "\
+// A single cacheable request after the HTML stream closes. The ENC server
+// only has one page generator and cannot serve parallel CSS and JS requests.
+static const char HttpJs[]=HTTP_ASSET_HEADER("application/javascript")
+"document.head.appendChild(document.createElement('style')).textContent = `"
+"\
    .c{border-width: 0px;text-decoration: none;color: #222222;font-size: 19px;background-color: #468ccf;border-radius: 10px;padding: 5px 13px 5px 13px;display:inline-block;}\x0D\x0A\
   .v{border:0px solid #c4c4c4;height:60px;width:74px;font-size:25px;color:#ffffff;background-color:#505050;}\x0D\x0A\
   .m{border-width: 0px;text-decoration: none;color: #202020;font-size: 20px;background-color: #e0e0e0;border-radius: 10px;padding: 5px 13px 5px 13px;}\x0D\x0A\
@@ -1483,7 +1451,7 @@ div { margin: 20px; }\x0D\x0A\
    background: #505050;\x0D\x0A\
    font-size: 20px;\x0D\x0A\
    padding: 2px 5px;\x0D\x0A\
-   /*background: #58B14C;\x0D\x0A\
+\x0D\x0A\
 }\x0D\x0A\
 \x0D\x0A\
   \x0D\x0A\
@@ -1495,8 +1463,9 @@ div { margin: 20px; }\x0D\x0A\
     font-family: verdana,geneva,arial,helvetica,sans-serif;\x0D\x0A\
     font-size: 18px;\x0D\x0A\
     font-weight: bold;\x0D\x0A\
-    color: 8e8e8e;\x0D\x0A\
+    color: #8e8e8e;\x0D\x0A\
 }\x0D\x0A\
+.menu ul {list-style:none;}\x0D\x0A\
 .menu li {\x0D\x0A\
     float: left;\x0D\x0A\
     padding: 0px 0px 0px 0px;\x0D\x0A\
@@ -1532,7 +1501,7 @@ div { margin: 20px; }\x0D\x0A\
     display: block;\x0D\x0A\
 }\x0D\x0A\
 .menu li li {\x0D\x0A\
-   // display: block;\x0D\x0A\
+    display: block;\x0D\x0A\
     float: none;\x0D\x0A\
     padding: 0px;\x0D\x0A\
     width: 225px;\x0D\x0A\
@@ -1555,9 +1524,8 @@ div { margin: 20px; }\x0D\x0A\
     color: #ffffff;\x0D\x0A\
 }\x0D\x0A\
 \x0D\x0A\
-";
-
-static const char HttpJs[]=HTTP_ASSET_HEADER("application/javascript") "\
+`;\n"
+"\
 \x0D\x0A\
 	function enableChart()\x0D\x0A\
 	{\x0D\x0A\
@@ -1602,7 +1570,11 @@ static const char HttpJs[]=HTTP_ASSET_HEADER("application/javascript") "\
    if(element.value>59){ alert('wartosc powinna miescic sie w przedziale 0 - 59'); element.value='00'; }\x0D\x0A\
 }\x0D\x0A\
 \x0D\x0A\
-";
+"
+"const deviceId=document.getElementById('device-id');\n"
+"if(deviceId) deviceId.parentNode.innerHTML=`<ul><li><a href='#' id='current'>Menu&nbsp;&#9660;</a><ul><li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><small>Nr ident. ${deviceId.textContent}</small></li></ul></li></ul>`;\n"
+#include "ports_ui.inc"
+;
 
 static const char HttpMenuEsp[]="\           
 <body bgcolor=\"000000\">\x0D\x0A\

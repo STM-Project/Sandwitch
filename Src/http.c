@@ -6,6 +6,7 @@
  */
 #include <modem_uart.h>
 #include "stm32f1xx_hal.h"
+#include <string.h>
 
 #include "http.h"
 #include "flash_in.h"
@@ -63,9 +64,9 @@ void load_page(int page)
 
 	   for(i=0;i<_Size__s_Czujki_info;i++) HttpCountOffset[i]=0;
 
-    if(page == HTTP_PAGE_CSS || page == HTTP_PAGE_JS)
+    if(page == HTTP_PAGE_JS)
     {
-        HttpPagesBuffer[0] = (char *)(page == HTTP_PAGE_CSS ? HttpCss : HttpJs);
+        HttpPagesBuffer[0] = (char *)HttpJs;
         HttpPagesBuffer[1] = 0;
         // Asset requests must preserve the page used by form submissions.
         WhichPage = WhichPage_p;
@@ -327,10 +328,16 @@ void load_page(int page)
 		    HttpPagesBuffer[14]=HttpMainScript_2;
 		    HttpPagesBuffer[15]=0;
 	   }*/
-	   else if(page==15)   //3main
-	   {
-
-		    HttpPagesBuffer[0]=HttpStyle;
+       else if((page == 15 || page == 6) && !(wybor_bitowy & 0x0200))
+       {
+           HttpPagesBuffer[0] = (char *)HttpStyle;
+           HttpPagesBuffer[1] = HttpMenu2F();
+           HttpPagesBuffer[2] = (char *)HttpWsk_3;
+           HttpPagesBuffer[3] = 0;
+       }
+       else if(page==15)   //3main ESP
+       {
+            HttpPagesBuffer[0]=HttpStyle;
 		    HttpPagesBuffer[1]=HttpMenu2F();
 		    HttpPagesBuffer[2]=HttpWsk_3;
 		    for(i=0;i<70;i++)
@@ -614,7 +621,6 @@ int WhichPageForGET(char *pt)
 {
 	int ret,m;  char *ptr;
 
-    if(strstr(pt, "GET " HTTP_CSS_PATH " ")) return HTTP_PAGE_CSS;
     if(strstr(pt, "GET " HTTP_JS_PATH " ")) return HTTP_PAGE_JS;
 
 	    if(ptr=strstr(pt,"GET /temp"))
@@ -914,6 +920,78 @@ int WyszukujPortElement(unsigned char *tab, int size, int port)
 	  }
 	  return -1;
 }
+
+int WyszukajNrCzujkiDlaPortu(int port);
+int WyszukajNrCzujkiDlaPortu_2(int port);
+
+// Hex keeps user text out of HTML/script syntax and preserves device bytes.
+static char *portText(char *out, const unsigned char *src, int limit)
+{
+    *out++ = ',';
+    while(src && limit-- && *src && *src != 0xff)
+    {
+        *out++ = "0123456789ABCDEF"[*src >> 4];
+        *out++ = "0123456789ABCDEF"[*src++ & 15];
+    }
+    return out;
+}
+
+char *HttpPortRows(int *cursor)
+{
+    char *start = &buf_rx2[_Size_BufWifi], *out = start;
+    if(*cursor == odd - 1)
+        out += sprintf(out, "<script id=ports type=text/plain data-page=%d data-refresh=%u>\n", WhichPage,
+                       (unsigned)Const.s_Poz[0].refr * 1000);
+
+    // At most 320 hex characters, 12 numbers and delimiters per row.
+    while(*cursor < ddo && out - start + 420 < _Size_WskFragmentPage)
+    {
+        int p = TabPort[(*cursor)++];
+        int wy = WyszukujPortElement(t_wy, _Size_wy, p);
+        int we = WyszukujPortElement(t_we, _Size_we, p);
+        int pwm = WyszukujPortElement(t_pwm, _Size_pwm, p);
+        int eol = WyszukujPortElement(t_eol, _Size_eol, p);
+        out += sprintf(out, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+                       p, Const.s_GPIO[p-1].val, wy, we, eol,
+                       WyszukujPortElement(t_te, _Size_te, p),
+                       WyszukujPortElement(t_pt, _Size_pt, p),
+                       WyszukujPortElement(t_TT, _Size_TT, p),
+                       WyszukujPortElement(t_imp, _Size_imp, p),
+                       WyszukujPortElement(t_ir, _Size_ir, p),
+                       pwm, pwm < 0 ? 0 : Const.s_PWM[pwm].duty);
+        const unsigned char *name = Const.s_GPIO[p-1].nazwa;
+        const unsigned char *second = NULL;
+        int mode = Const.s_GPIO[p-1].val;
+        if(WhichPage == 6)
+        {
+            if(wy >= 0 && (mode == 0 || mode == 8 || mode == 10 || mode == 11))
+                name = Const.s_PK[wy].nazwa;
+            if(we >= 0 && (mode == 4 || mode == 13)) name = Const.s_WE[we].nazwa;
+            if(mode == 2 || mode == 3 || mode == 9)
+            {
+                int sensor = WyszukajNrCzujkiDlaPortu(p);
+                if(sensor >= 0) name = Const.s_Czujki[sensor].nazwa;
+                if(mode == 9)
+                {
+                    sensor = WyszukajNrCzujkiDlaPortu_2(p);
+                    if(sensor >= 0) second = Const.s_Czujki[sensor].nazwa;
+                }
+            }
+        }
+        out = portText(out, name, 30);
+        out = portText(out, wy < 0 ? NULL : Const.s_PK[wy].nazwa_on, 20);
+        out = portText(out, wy < 0 ? NULL : Const.s_PK[wy].nazwa_of, 20);
+        out = portText(out, we < 0 ? NULL : Const.s_WE[we].nazwa_zw, 20);
+        out = portText(out, we < 0 ? NULL : Const.s_WE[we].nazwa_ro, 20);
+        out = portText(out, eol < 0 ? NULL : Const.s_WE[eol].nazwa_uszk, 20);
+        if(second) out = portText(out, second, 30);
+        *out++ = '\n';
+    }
+    if(*cursor == ddo) strcpy(out, "</script></body></html>");
+    else *out = 0;
+    return start;
+}
+
 
 int HttpNazwyPortow(int *pocz)
 {

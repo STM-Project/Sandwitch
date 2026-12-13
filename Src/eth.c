@@ -6,6 +6,7 @@
  */
 
 #include "stm32f1xx_hal.h"
+#include <string.h>
 #include "eth.h"
 #include "http.h"
 #include "enc28j60.h"
@@ -1483,6 +1484,29 @@ else if(ptr=strstr(_in_,"v_s_Czujki_hist_000"))
 */
 
 
+void f_open(void);
+
+// Pack adjacent HTML fragments into one send window. The previous loop
+// waited for a TCP acknowledgement after every fragment, even a short menu.
+static int readHtmlWindow(unsigned char *dst, int capacity)
+{
+    int used = 0;
+    for(;;)
+    {
+        const char *src = WskPage[ux] + WskPagesFrag[ux];
+        int length = strlen(src);
+        int n = length < capacity - used ? length : capacity - used;
+        memcpy(dst + used, src, n);
+        used += n;
+        WskPagesFrag[ux] += n;
+        if(n < length || !HttpPagesBuffer[WhichFragmentPage]) break;
+        f_open();
+        if(used == capacity) break;
+    }
+    dst[used] = 0;
+    return used;
+}
+
 void send_code_html(unsigned short *p1, unsigned char *p2, unsigned char *p3, unsigned char ku)  //sendhtml
 {
     unsigned short i,j,e,f1,f2,f3,f4,f5,f6,f7;   unsigned char *pk,*pk4,*pk5,bb[3],a,end_packet=0,buf_p[20];  int Cgi_Query_p;
@@ -1496,6 +1520,17 @@ void send_code_html(unsigned short *p1, unsigned char *p2, unsigned char *p3, un
 	//else if(HTTP[ux].txt_jpg==0x02) Cgi_Query_p=0;
 	else if(HTTP[ux].txt_jpg==6) Cgi_Query_p=1200;   //potrzebne dla zaleznosci_c.htm, gdy wszystkie 200 bajty wpisane w zale¿noœciach
     else                             Cgi_Query_p=_SIZE__Cgi_Query;
+
+    if(HTTP[ux].txt_jpg == 1 &&
+       strncmp(HttpPagesBuffer[0], HTTP_HTML_HEADER, sizeof(HTTP_HTML_HEADER)-1) == 0)
+    {
+        *p1 += readHtmlWindow(pk5, NETSTACK_BUFFERSIZE - Cgi_Query_p);
+        int done = !HttpPagesBuffer[WhichFragmentPage] &&
+                   WskPage[ux][WskPagesFrag[ux]] == 0;
+        *p2 = done ? 4 : 1;
+        *p3 = done ? 0x09 : 0x08;
+        return;
+    }
 
     kfread= f_read(pk5, (NETSTACK_BUFFERSIZE-Cgi_Query_p), &s1);   pk5[s1]=0;   if(s1<(NETSTACK_BUFFERSIZE-Cgi_Query_p)){ end_packet=1;} else{     if(kfread==-1) end_packet=1; else end_packet=0;     }
 
@@ -1605,7 +1640,7 @@ Send_Header_HTTP(unsigned short *ix, unsigned char po)
 				   *ix += kur;
 
 
-				   copy_text("Elektronika RM\r\n", &Operation_DATA_SRAM[_Net_pam_podr]);
+				   copy_text("Cache-Control: no-store\r\n", &Operation_DATA_SRAM[_Net_pam_podr]);
 				   kur=0;
                    while(Operation_DATA_SRAM[_Net_pam_podr+kur]!=0)
                    {
@@ -1762,120 +1797,18 @@ void f_open()
 
 
 
-if(WhichPage==15)
+if(WhichPage == 15 || WhichPage == 6)
 {
-
-	a3= (3+((ddo-(odd-1))/4)+(((ddo-(odd-1))%4)== 0 ? 0 : 1));
-
-
-	      if(WhichFragmentPage==1) http_itx=0;
-	 else if(WhichFragmentPage==2)
-	 {
-		HttpNazwyPortow(&http_itx);
-        if(http_itx==(ddo+1)) http_itx=1;
-        else
-        {	WhichFragmentPage--;
-
-        }
-        HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	 }
-	 else if( (WhichFragmentPage>2) && (WhichFragmentPage<a3)    )
-	 {
-		if(http_itx < (ddo+1))
-		{
-			a1= http_itx+(odd-1);    a2= a1+3;   if(a2>ddo) a2=ddo;
-			HttpMain_22(a1,a2); http_itx+=4;
-			HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-		}
-	 }
-	 else if( (WhichFragmentPage>(a3-1)) && (WhichFragmentPage<(a3+ddo-(odd-1))))
-	 {
-		 NewPanelID_Dyn(WhichFragmentPage+(odd-1)-a3);  http_itx=0;
-		 HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	 }
-	/* else if(WhichFragmentPage>(a3+ddo-(odd-2)))
-	 {
-		 i= HttpMainScript(&http_itx);
-		if(i==-1)
-	 	{
-	 		HttpPagesBuffer[WhichFragmentPage+1]=0;
-	 		sprintf(buf_p,"\r\nKONIEC: %d  ",http_itx); dbg3(buf_p);
-	 	}
-	 	else
-	 	{
-	 		sprintf(buf_p,"\r\nXXX: %d  %d ",http_itx, i); dbg3(buf_p);
-	 	}
-	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	 }*/
-	 else if(WhichFragmentPage>(a3+ddo-(odd-2)))
-	 {
-		if(http_itx==20000)
-		{
-			HttpAntenaLora();
-			HttpPagesBuffer[WhichFragmentPage+1]=0;
-		    sprintf(buf_p,"\r\nKONIEC: %d  ",http_itx); dbg3(buf_p);
-		}
-		else
-		{
-		    i= HttpMainScript(&http_itx);
-		    if(i==-1)
-	 	    {
-		    	http_itx=20000;
-	 		    sprintf(buf_p,"\r\naaaaaa: %d  ",http_itx); dbg3(buf_p);
-	 	    }
-	 	    else
-	 	    {
-	 		    sprintf(buf_p,"\r\nXXX: %d  %d ",http_itx, i); dbg3(buf_p);
-	 	    }
-		}
-	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	 }
-
-
-
+    if(WhichFragmentPage == 1) http_itx = odd - 1;
+    else
+    {
+        // Stream compact rows directly, without running form substitution.
+        WskPage[ux] = HttpPortRows(&http_itx);
+        WskPagesFrag[ux] = 0;
+        if(http_itx == ddo) HttpPagesBuffer[WhichFragmentPage] = 0;
+        return;
+    }
 }
-else if(WhichPage==6)
-{
-	if(WhichFragmentPage==1) http_itx=odd-1;
-
-	if((WhichFragmentPage>1)&&(WhichFragmentPage<10))
-	{
-		if(WhichFragmentPage==2)
-		{
-			i=MainPanel_temp(&http_itx);
-			if(i!=-1) WhichFragmentPage--;  else http_itx=odd-1;
-		}
-		else if(WhichFragmentPage==3)
-		{
-			i=MainPanel_licznik(&http_itx);
-			if(i!=-1) WhichFragmentPage--;
-		}
-	    else if(WhichFragmentPage==4) MainPanel_we();
-	    else if(WhichFragmentPage==5) MainPanel_eol();
-	    else if(WhichFragmentPage==6) MainPanel_adc();
-	    else if(WhichFragmentPage==7) MainPanel_pwm();
-		else if(WhichFragmentPage==8) MainPanel_pk();
-		else if(WhichFragmentPage==9){   MainPanel_poz();  http_itx=0;  }
-
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage>9)
-	{
-		i= HttpMainScript(&http_itx);
-		if(i==-1)
-	 	{
-	 		HttpPagesBuffer[WhichFragmentPage+1]=0;
-	 		sprintf(buf_p,"\r\nKONIEC: %d  ",http_itx); dbg3(buf_p);      a3=strlen(&buf_rx2[_Size_BufWifi]);  sprintf(&buf_rx2[_Size_BufWifi+a3],"\r\n</html>");
-	 	}
-	 	else
-	 	{
-	 		sprintf(buf_p,"\r\nXXX: %d  %d ",http_itx, i); dbg3(buf_p);
-	 	}
-	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-
-}
-
 if((WhichPage>30)&&(WhichPage<35))
 {
 	      if(WhichFragmentPage==3){ HttpLiczProgi_Start();  HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi]; }
@@ -3765,7 +3698,7 @@ else if(pkh=strstr(pkh1,"GET"))    //get
 	 */
 	 WhichPage_p = WhichPage;
 	 WhichPage = WhichPageForGET(pkh1);
-	 if(WhichPage != 6 && WhichPage != 8 && WhichPage != HTTP_PAGE_CSS && WhichPage != HTTP_PAGE_JS) scroll=0;
+	 if(WhichPage != 6 && WhichPage != 8 && WhichPage != HTTP_PAGE_JS) scroll=0;
 
 	 //if((WhichPage==15)||(WhichPage==6)) wybor_bitowy&=~0x0200;
 	 wybor_bitowy&=~0x0200;
@@ -3819,7 +3752,7 @@ else if(pkh=strstr(pkh1,"GET"))    //get
 	 }
 
 
-	 HTTP[ux].kup=1;
+	 // send_code_html already selected continuation or FIN.
 	 //sprintf(buf_p,"\r\nSS: %d %d  %d  ",ksx, ux, iterix); dbg3(buf_p); dbg3("\r\nGET\r\n");
 	 no_querry_http:
 	 asm("nop");
