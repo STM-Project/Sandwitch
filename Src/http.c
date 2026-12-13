@@ -3345,7 +3345,7 @@ else if(strstr(var,"s_tt"))   //n_s_ttd3_008
 	  if((Const.s_TT[i].dd[j]&0x8000)==0) sprintf(var2,"+");
 	  else                                sprintf(var2,"-");
    }
-   else if(*(ptr3+4)=='j'){ sprintf(var2,Const.s_TT[i].jm); dopelnij_nazwy(var2,5); }
+   else if(*(ptr3+4)=='j'){ sprintf(var2,"%s",Const.s_TT[i].jm); dopelnij_nazwy(var2,5); }
 
 }
 
@@ -4971,7 +4971,7 @@ else if(ptr=strstr(var,"s_pEtr")){  nr=Cgi_liczba(ptr);   //n_s_pEtrgd1_004
 	 nr=  (*(ptr+5))&0x0f;   unsigned short ush;
 	 nr2= Cgi_liczba(ptr);
 
-	      if(*(ptr+4)=='j'){ sprintf(Const.s_TT[nr].jm, buf_p);  }
+	      if(*(ptr+4)=='j'){ snprintf(Const.s_TT[nr].jm, sizeof Const.s_TT[nr].jm, "%s", buf_p);  }
 	 else if(*(ptr+4)=='d')
 	 {
 		 ush=0;

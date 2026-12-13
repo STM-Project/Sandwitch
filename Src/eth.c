@@ -2538,6 +2538,58 @@ static void cancelWaiting(unsigned int slot)
     }
 }
 
+// Empty POST with one compact table header. Never pass it to the split CGI parser.
+static int saveTranslation(const char *request)
+{
+    const char *p = strstr(request, "\r\nx-tt: ");
+    if(!p) p = strstr(request, "\r\nX-TT: ");
+    if(!p || !strstr(request, "\r\n\r\n")) return 0;
+    p += 8;
+    int channel = *p++ - '0';
+    if((unsigned)channel >= _Size_TT) return 0;
+    struct s_TabelaT next = {0};
+    for(int i = 0; i < 105; ++i)
+    {
+        if(i >= 100 && *p == '\r') break;
+        unsigned value = 0;
+        for(int n = i < 100 ? 6 : 2; n; --n)
+        {
+            unsigned c = *p++;
+            if(c >= '0' && c <= '9') c -= '0';
+            else if(c >= 'A' && c <= 'F') c -= 'A' - 10;
+            else return 0;
+            value = (value << 4) | c;
+        }
+        if(i < 100)
+        {
+            if(((value >> 8) & 32767) > 9999 || (value & 255) > 99) return 0;
+            next.dd[i] = value >> 8;
+            next.mm[i] = value & 255;
+        }
+        else
+        {
+            if(value < 32 || value == 255) return 0;
+            next.jm[i-100] = value;
+        }
+    }
+    if(p[0] != '\r' || p[1] != '\n') return 0;
+    struct s_TabelaT *table = &Const.s_TT[channel];
+    const unsigned char *flash = (const unsigned char *)_AdrFlashToRAM;
+    unsigned offset = (unsigned char *)table - (unsigned char *)&Const;
+    // Flash_in_progr_char_na_32 stores each word most significant byte first.
+    int changed = 0;
+    for(unsigned i = 0; i < sizeof(next); ++i)
+        if(flash[(offset+i)^3] != ((unsigned char *)&next)[i]) changed = 1;
+    *table = next;
+    if(changed)
+    {
+        Flash_in_progr_char_na_32(_AdrFlashToRAM, Const.s_Lan[0].eth, _Size_Zmienne_zapisywalne);
+        for(unsigned i = 0; i < sizeof(next); ++i)
+            if(flash[(offset+i)^3] != ((unsigned char *)&next)[i]) return 0;
+    }
+    return 1;
+}
+
 static int isPageRequest(const unsigned char *data, unsigned int size)
 {
     static const char *const pages[] = {
@@ -3121,7 +3173,8 @@ else if( (packet->tcp.flags==0x18) )
      unsigned int payloadLen = ipLen - headers;
      // PSH is optional on a complete GET. Leave split CGI handling intact.
      if(packet->tcp.flags == TCP_FLAGS_ACK && payloadLen >= 8 &&
-        !memcmp(payload, "GET ", 4) && !memcmp(payload + payloadLen - 4, "\r\n\r\n", 4))
+        (!memcmp(payload, "GET ", 4) || (payloadLen >= 14 && !memcmp(payload, "POST /tt-save ", 14))) &&
+        !memcmp(payload + payloadLen - 4, "\r\n\r\n", 4))
          packet->tcp.flags |= TCP_FLAGS_PSH;
 
      if(packet->tcp.flags==0x02)
@@ -3336,7 +3389,22 @@ else if( (packet->tcp.flags==0x18) )
 
 					//sprintf(buf_p,"ZZZ: %d:%d", ksx,asx); dbg3(buf_p);
 
-					if(pkh=strstr(pkh1,"GET /lpc.cgi"))
+					if(!strncmp((char *)pkh1, "POST /tt-save ", 14))
+                    {
+                        int ok = saveTranslation((const char *)pkh1);
+                        iterix = sprintf((char *)pkh1, "HTTP/1.0 %s\r\nCache-Control: no-store\r\n"
+                                         "Content-Length: 2\r\nConnection: close\r\n\r\n%s",
+                                         ok ? "200 OK" : "400 Bad Request", ok ? "OK" : "NO");
+                        packet->tcp.flags=0x19;
+                        HTTP[ux].kup = 0;
+                        HTTP[ux].seq = HTONL(HTONL(packet->tcp.seqno) + ksx);
+                        HTTP[ux].ack = HTONL(HTONL(packet->tcp.ackno) + iterix);
+                        tcpSend(HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr),
+                                HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport),
+                                (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN + iterix,
+                                (uint8_t*)(&packet->tcp.urgp + 1), 0, ksx);
+                    }
+                    else if(pkh=strstr(pkh1,"GET /lpc.cgi"))
 					{
 	                   //rprintf("\r\n");  rprintf(pkh1);  rprintf("\r\n");
 
