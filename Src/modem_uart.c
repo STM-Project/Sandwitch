@@ -8,6 +8,7 @@
 
 #include "stm32f1xx_hal.h"
 
+#include <string.h>
 #include "modem_uart.h"
 #include "flash_in.h"
 #include "http.h"
@@ -2350,7 +2351,8 @@ int HttpDynTME()  //TME.txt
 												      }
 												  }
 
-  if(strlen(pkh)> _Size_buf_TME) dbg3("\r\nPRZEKROCZONE buf_TME !!!!");
+  if(pkh - buf_TME >= _Size_buf_TME) dbg3("\r\nPRZEKROCZONE buf_TME !!!!");
+  return pkh - buf_TME;
 }
 
 /*
@@ -5913,6 +5915,44 @@ void GprsSend(char *px)
 
 
 
+// The ESP may deliver a single HTTP header in several +IPD frames.
+// Assemble only this link in the existing output area before touching Flash.
+static int wifiTranslationPost(const char *frame)
+{
+    char *request = &buf_rx2[_Size_BufWifi];
+    int used = 0;
+    request[0] = 0;
+    for(int wait = 0; wait < 500; ++wait)
+    {
+        const char *p = strstr(frame, "+IPD,");
+        if(p && p[5] && p[6] == ',')
+        {
+            const char *data = p+7;
+            int length = 0;
+            while(*data >= '0' && *data <= '9')
+            {
+                length = length*10 + (*data++ - '0');
+                if(length >= _Size_BufWifi) return 0;
+            }
+            if(*data == ':' && length && strlen(data+1) >= length)
+            {
+                ++data;
+                frame = data + length;
+                if(p[5] != HttpPort) continue;
+                if(used + length >= _Size_WskFragmentPage) return 0;
+                memcpy(request+used, data, length);
+                used += length;
+                request[used] = 0;
+                if(strstr(request, "\r\n\r\n"))
+                    return !strncmp(request,"POST /tt-save ",14) && HttpSaveTranslation(request);
+                continue;
+            }
+        }
+        HAL_Delay(2);
+    }
+    return 0;
+}
+
 void modem_uart()
 {
 	if(email_enc>0) goto omin_mmm1;
@@ -7521,8 +7561,14 @@ if(email==0){
   {
 	 if(email==0)
 	 {
-	  	HAL_Delay(100);  //dbg3(&buf_rx2[0]);
-	  	delay_funkc[31]=0;    //Test wifi komend¹ AT  czy ok
+        // Start immediately once the request is complete. A queued GET
+        // contains just the request line, without browser headers.
+        for(int wait = 0; wait < 50 && !strstr(ptr, "\r\n\r\n"); ++wait)
+        {
+            if(strstr(ptr, " HTTP/1.1\r\n") && strlen(ptr) < 50) break;
+            HAL_Delay(2);
+        }
+        delay_funkc[31]=0;    //Test wifi komend¹ AT  czy ok
 
 
 	  	if((WhichPage!=6)&&(WhichPage!=8)) scroll=0;
@@ -7535,7 +7581,17 @@ if(email==0){
           //sprintf(buf_p,"\r\nRRRRR: %c",HttpPort);  dbg3(buf_p);
 
 
-  	  if(ptr1=strstr(buf_rx2,"GET / HTTP/"))
+        if((ptr1 = strstr(ptr, ":POST /tt-save ")) && !strstr(ptr, "GET /"))
+      {
+          HttpPort = ptr[7];
+          wybor_bitowy |= 0x0200;
+          WhichPage_p = WhichPage;
+          WhichPage = wifiTranslationPost(ptr) ? HTTP_TT_OK : HTTP_TT_ERROR;
+          SprawdzZadanieGET();
+          ResumptionReceiveDataFromWifi();
+          HttpPageStartSend();
+      }
+      else if(ptr1=strstr(buf_rx2,"GET / HTTP/"))
   	  {
 		  i=0;
   		  porrr:
@@ -7722,7 +7778,7 @@ if(email==0){
   		 // #endif
 
   		 WhichPage_p = WhichPage;
-  		 WhichPage = WhichPageForGET(buf_rx2);    //sprintf(buf_p,"\r\nGGGGG: %d  ",WhichPage ); dbg3(buf_p);
+        WhichPage = WhichPageForGET(ptr1);    //sprintf(buf_p,"\r\nGGGGG: %d  ",WhichPage ); dbg3(buf_p);
   		 zmiana_ekranu();
   		 wybor_bitowy|=0x0200;
 

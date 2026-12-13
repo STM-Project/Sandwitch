@@ -22,6 +22,7 @@ extern UART_HandleTypeDef huart1;
 WWDG_HandleTypeDef hwwdg;
 
 int http_itx;
+extern int it2;
 
 int BufNotIdentity(char *b1, char *b2)
 {
@@ -39,16 +40,56 @@ int BufNotIdentity(char *b1, char *b2)
    return 0;
 }
 
-char *HttpMenuF()
+// Empty POST with one compact table header. Never pass it to the split CGI parser.
+int HttpSaveTranslation(const char *request)
 {
-	if((wybor_bitowy&0x0200)>0) return HttpMenuEsp;   //ESP
-	else                        return HttpMenu;
-}
-
-char *HttpMenu2F()
-{
-	if((wybor_bitowy&0x0200)>0) return HttpMenu2Esp;   //ESP
-	else                        return HttpMenu2;
+    const char *p = strstr(request, "\r\nx-tt: ");
+    if(!p) p = strstr(request, "\r\nX-TT: ");
+    if(!p || !strstr(request, "\r\n\r\n")) return 0;
+    p += 8;
+    int channel = *p++ - '0';
+    if((unsigned)channel >= _Size_TT) return 0;
+    struct s_TabelaT next = {0};
+    for(int i = 0; i < 105; ++i)
+    {
+        if(i >= 100 && *p == '\r') break;
+        unsigned value = 0;
+        for(int n = i < 100 ? 6 : 2; n; --n)
+        {
+            unsigned c = *p++;
+            if(c >= '0' && c <= '9') c -= '0';
+            else if(c >= 'A' && c <= 'F') c -= 'A' - 10;
+            else return 0;
+            value = (value << 4) | c;
+        }
+        if(i < 100)
+        {
+            if(((value >> 8) & 32767) > 9999 || (value & 255) > 99) return 0;
+            next.dd[i] = value >> 8;
+            next.mm[i] = value & 255;
+        }
+        else
+        {
+            if(value < 32 || value == 255) return 0;
+            next.jm[i-100] = value;
+        }
+    }
+    if(p[0] != '\r' || p[1] != '\n') return 0;
+    struct s_TabelaT *table = &Const.s_TT[channel];
+    const unsigned char *flash = (const unsigned char *)_AdrFlashToRAM;
+    unsigned offset = (unsigned char *)table - (unsigned char *)&Const;
+    // Flash_in_progr_char_na_32 stores each word most significant byte first.
+    int changed = 0;
+    for(unsigned i = 0; i < sizeof(next); ++i)
+        if(flash[(offset+i)^3] != ((unsigned char *)&next)[i]) changed = 1;
+    *table = next;
+    if(changed)
+    {
+        Flash_in_progr_char_na_32(_AdrFlashToRAM, Const.s_Lan[0].eth, _Size_Zmienne_zapisywalne);
+        for(unsigned i = 0; i < sizeof(next); ++i)
+            if(flash[(offset+i)^3] != ((unsigned char *)&next)[i]) return 0;
+    }
+    return 1;
 }
 
 void load_page(int page)
@@ -64,6 +105,15 @@ void load_page(int page)
 
 	   for(i=0;i<_Size__s_Czujki_info;i++) HttpCountOffset[i]=0;
 
+    if(page == HTTP_TT_OK || page == HTTP_TT_ERROR)
+    {
+        HttpPagesBuffer[0] = page == HTTP_TT_OK ?
+            "HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK" :
+            "HTTP/1.0 400 Bad Request\r\nCache-Control: no-store\r\nContent-Length: 2\r\nConnection: close\r\n\r\nNO";
+        HttpPagesBuffer[1] = 0;
+        WhichPage = WhichPage_p;
+        return;
+    }
     if(page == HTTP_PAGE_JS)
     {
         HttpPagesBuffer[0] = (char *)HttpJs;
@@ -199,7 +249,7 @@ void load_page(int page)
 	   else if(page==78)   //LAN parametry
 	   {
 			HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenuF();
+		    HttpPagesBuffer[1]=(char *)HttpMenu;
 		    HttpPagesBuffer[2]=HttpUstawIP;  HttpCountOffset[0]=1;
 		    HttpPagesBuffer[3]=HttpStrWWW;
 		    HttpPagesBuffer[4]=Http_zapisz;
@@ -209,7 +259,7 @@ void load_page(int page)
 	   else if(page==79)   //Czas
 	   {
 			HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenuF();
+		    HttpPagesBuffer[1]=(char *)HttpMenu;
 		    HttpPagesBuffer[2]=HttpCzas;
 		    HttpPagesBuffer[3]=HttpEkr;
 		    HttpPagesBuffer[4]=HttpEnd;
@@ -219,7 +269,7 @@ void load_page(int page)
 	   {
 
 		    HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenuF();
+		    HttpPagesBuffer[1]=(char *)HttpMenu;
 		    HttpPagesBuffer[2]=HttpRejestr;
 		    HttpPagesBuffer[3]=Http_zapisz;
 		    HttpPagesBuffer[4]=HttpEnd;
@@ -248,7 +298,7 @@ void load_page(int page)
 	   else if(page==4)  //Wifi parametry
 	   {
 			HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenuF();
+		    HttpPagesBuffer[1]=(char *)HttpMenu;
 		    HttpPagesBuffer[2]=HttpUstawIP;
 		    HttpPagesBuffer[3]=HttpUstawWifiAP;
 		    HttpPagesBuffer[4]=HttpUstawWifiAP;
@@ -283,7 +333,7 @@ void load_page(int page)
 		   if(Const.OutNameLogic[0].name==0xFF)
 		   {
 				HttpPagesBuffer[0]=(char*)HttpStyle;
-			    HttpPagesBuffer[1]=HttpMenuF();
+			    HttpPagesBuffer[1]=(char *)HttpMenu;
 			    HttpPagesBuffer[2]=(char*)HttpEnd;
 			    HttpPagesBuffer[3]=0;
 
@@ -291,7 +341,7 @@ void load_page(int page)
 		   else
 		   {
 				HttpPagesBuffer[0]=(char*)HttpStyle;
-			    HttpPagesBuffer[1]=HttpMenuF();
+			    HttpPagesBuffer[1]=(char *)HttpMenu;
 			    HttpPagesBuffer[2]=(char*)HttpScriptLogic_1;
 			    HttpPagesBuffer[3]=(char*)HttpScriptMenu;
 				HttpPagesBuffer[4]=(char*)HttpWsk_1;
@@ -328,42 +378,17 @@ void load_page(int page)
 		    HttpPagesBuffer[14]=HttpMainScript_2;
 		    HttpPagesBuffer[15]=0;
 	   }*/
-       else if((page == 15 || page == 6) && !(wybor_bitowy & 0x0200))
+       else if(page == 15 || page == 6)
        {
            HttpPagesBuffer[0] = (char *)HttpStyle;
-           HttpPagesBuffer[1] = HttpMenu2F();
+           HttpPagesBuffer[1] = (char *)HttpMenu2;
            HttpPagesBuffer[2] = (char *)HttpWsk_3;
            HttpPagesBuffer[3] = 0;
        }
-       else if(page==15)   //3main ESP
-       {
-            HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenu2F();
-		    HttpPagesBuffer[2]=HttpWsk_3;
-		    for(i=0;i<70;i++)
-		    {
-		    	HttpPagesBuffer[3+i++]=HttpWsk_1;
-		    	HttpPagesBuffer[3+i]=HttpWsk_2;
-		    }
-		    HttpPagesBuffer[3+i]=0;
-
-	   }
-	   else if(page==6)  //main
-	   {
-		    HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenu2F();
-		    for(i=0;i<60;i++)
-		    {
-		    	HttpPagesBuffer[2+i++]=HttpWsk_1;
-		    	HttpPagesBuffer[2+i]=HttpWsk_2;
-		    }
-		    HttpPagesBuffer[2+i]=0;
-
-	   }
-	   else if(page==14)
+       else if(page==14)
 	   {
 			HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenuF();
+		    HttpPagesBuffer[1]=(char *)HttpMenu;
 		    HttpPagesBuffer[2]=HttpUstawGSM;
 		    HttpPagesBuffer[3]=Http_zapisz;
 		    HttpPagesBuffer[4]=HttpKomendyGSM;
@@ -376,25 +401,25 @@ void load_page(int page)
 			HttpPagesBuffer[1]=HttpWsk_1;
 		    HttpPagesBuffer[2]=0;
 	   }
-	   else if(page==16)   //TME.txt
+	   else if(page == 16 || page == 17)
+       {
+           // Fetch requires an HTTP status line, even for the short ESP replies.
+           char *reply = &buf_rx2[_Size_BufWifi];
+           snprintf(reply, _Size_WskFragmentPage, "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n"
+                    "Cache-Control: no-store\r\nConnection: close\r\n\r\n%s", page == 16 ? buf_TME : buf_PK);
+           HttpPagesBuffer[0] = reply;
+           HttpPagesBuffer[1] = 0;
+           WhichPage = WhichPage_p;
+       }
+       else if(page==77)   //GET /SensLora.txt
 	   {
 			HttpPagesBuffer[0]=buf_TME;
-		    HttpPagesBuffer[1]=0;
-	   }
-	   else if(page==77)   //GET /SensLora.txt
-	   {
-			HttpPagesBuffer[0]=buf_TME;
-		    HttpPagesBuffer[1]=0;
-	   }
-	   else if(page==17)   // mobile/pk..
-	   {
-			HttpPagesBuffer[0]=buf_PK;
 		    HttpPagesBuffer[1]=0;
 	   }
 	   else if(page==9)   // Set LoRa
 	   {
 			HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenuF();
+		    HttpPagesBuffer[1]=(char *)HttpMenu;
 		    HttpPagesBuffer[2]=HttpLora;
 		    HttpPagesBuffer[3]=Http_zapisz;
 		    HttpPagesBuffer[4]=HttpEnd;
@@ -404,7 +429,7 @@ void load_page(int page)
 	   {
 
 		   HttpPagesBuffer[0]=HttpStyle;
-		   HttpPagesBuffer[1]=HttpMenuF();
+		   HttpPagesBuffer[1]=(char *)HttpMenu;
 
 		   a=0;  j=0;  b=0;
 		   for(i=0;i<_Size__s_Czujki_info;i++)
@@ -432,7 +457,7 @@ void load_page(int page)
 	   else if((page>400)&&(page<500))
 	   {
 		   HttpPagesBuffer[0]=HttpStyle;
-		   HttpPagesBuffer[1]=HttpMenuF();
+		   HttpPagesBuffer[1]=(char *)HttpMenu;
 
            HttpPagesBuffer[2]=HttpWeCyfr;   HttpCountOffset[0]=page-400-1;
 
@@ -444,7 +469,7 @@ void load_page(int page)
 	   else if((page>1000)&&(page<1100))
 	   {
 		   HttpPagesBuffer[0]=HttpStyle;
-		   HttpPagesBuffer[1]=HttpMenuF();
+		   HttpPagesBuffer[1]=(char *)HttpMenu;
 
            HttpPagesBuffer[2]=HttpWeEOL;   HttpCountOffset[0]=page-1000-1;
 
@@ -456,7 +481,7 @@ void load_page(int page)
 	   else if((page>30)&&(page<35))
 	   {
 		   HttpPagesBuffer[0]=HttpStyle;
-		   HttpPagesBuffer[1]=HttpMenuF();
+		   HttpPagesBuffer[1]=(char *)HttpMenu;
 
            HttpPagesBuffer[2]=HttpEtr;   HttpCountOffset[0]=page-30-1;
 
@@ -473,7 +498,7 @@ void load_page(int page)
 	   else if((page>500)&&(page<600))
 	   {
 		   HttpPagesBuffer[0]=HttpStyle;
-		   HttpPagesBuffer[1]=HttpMenuF();
+		   HttpPagesBuffer[1]=(char *)HttpMenu;
 
            HttpPagesBuffer[2]=HttpWyCyfr;   HttpCountOffset[0]=page-500-1;
 
@@ -485,7 +510,7 @@ void load_page(int page)
 	   else if((page>600)&&(page<700))
 	   {
 		   HttpPagesBuffer[0]=HttpStyle;
-		   HttpPagesBuffer[1]=HttpMenuF();
+		   HttpPagesBuffer[1]=(char *)HttpMenu;
 
            HttpPagesBuffer[2]=HttpTimer;   HttpCountOffset[0]=page-600-1;
 
@@ -498,7 +523,7 @@ void load_page(int page)
 	   else if((page>700)&&(page<800))
 	   {
 		   HttpPagesBuffer[0]=HttpStyle;
-		   HttpPagesBuffer[1]=HttpMenuF();
+		   HttpPagesBuffer[1]=(char *)HttpMenu;
 
            HttpPagesBuffer[2]=HttpTermost;   HttpCountOffset[0]=page-700-1;
 
@@ -508,56 +533,16 @@ void load_page(int page)
 		   HttpPagesBuffer[6]=0;
 
 	   }
-	   else if((page == 18 || page == 19) && !(wybor_bitowy & 0x0200))
+	   else if(page == 18 || page == 19)
        {
            HttpPagesBuffer[0] = HttpStyle;
-           HttpPagesBuffer[1] = HttpMenuF();
+           HttpPagesBuffer[1] = (char *)HttpMenu;
            HttpPagesBuffer[2] = HttpWsk_0;
            HttpPagesBuffer[3] = page == 19 ? Http_zapisz : HttpUstawEmailNad;
            HttpPagesBuffer[4] = HttpEnd;
            HttpPagesBuffer[5] = 0;
        }
-       else if(page==19)   //maski SMS
-	   {
-			HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenuF();
-		    HttpPagesBuffer[2]=HttpWsk_0;
-			   HttpPagesBuffer[3]=HttpWsk_1;
-			   HttpPagesBuffer[4]=HttpWsk_2;
-			   HttpPagesBuffer[5]=HttpWsk_3;
-			   HttpPagesBuffer[6]=HttpWsk_4;
-			   HttpPagesBuffer[7]=HttpWsk_5;
-			   HttpPagesBuffer[8]=HttpWsk_6;
-			   HttpPagesBuffer[9]=HttpWsk_7;
-			   HttpPagesBuffer[10]=HttpWsk_8;
-			   HttpPagesBuffer[11]=HttpWsk_0;
-			   HttpPagesBuffer[12]=HttpWsk_1;
-			   HttpPagesBuffer[13]=HttpWsk_2;
-		    HttpPagesBuffer[14]=Http_zapisz;
-		    HttpPagesBuffer[15]=HttpEnd;
-		    HttpPagesBuffer[16]=0;
-	   }
-	   else if(page==18)   //Maski E-mail
-	   {
-			HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenuF();
-		    HttpPagesBuffer[2]=HttpWsk_0;
-			   HttpPagesBuffer[3]=HttpWsk_1;
-			   HttpPagesBuffer[4]=HttpWsk_2;
-			   HttpPagesBuffer[5]=HttpWsk_3;
-			   HttpPagesBuffer[6]=HttpWsk_4;
-			   HttpPagesBuffer[7]=HttpWsk_5;
-			   HttpPagesBuffer[8]=HttpWsk_6;
-			   HttpPagesBuffer[9]=HttpWsk_7;
-			   HttpPagesBuffer[10]=HttpWsk_8;
-			   HttpPagesBuffer[11]=HttpWsk_0;
-			   HttpPagesBuffer[12]=HttpWsk_1;
-			   HttpPagesBuffer[13]=HttpWsk_2;
-			HttpPagesBuffer[14]=HttpUstawEmailNad;
-		    HttpPagesBuffer[15]=HttpEnd;
-		    HttpPagesBuffer[16]=0;
-	   }
-	   else if(page==3)   //Wykres
+       else if(page==3)   //Wykres
 	   {
 		   if(Var.wykres_nr==0xff)
 		   {
@@ -589,25 +574,14 @@ void load_page(int page)
 	   else if((page>800)&&(page<900))   //Table Translacji
 	   {
 		   HttpPagesBuffer[0]=HttpStyle;
-		   HttpPagesBuffer[1]=HttpMenuF();
-		   if(wybor_bitowy & 0x0200)
-           {
-               HttpPagesBuffer[2]=HttpStartTT;
-               for(i=0;i<20;i++) HttpPagesBuffer[3+i]=HttpWsk_1;
-               HttpPagesBuffer[3+i]=HttpWsk_2;
-               HttpPagesBuffer[4+i]=HttpEnd;
-               HttpPagesBuffer[5+i]=0;
-           }
-           else
-           {
-               HttpPagesBuffer[2]=HttpWsk_1;
-               HttpPagesBuffer[3]=0;
-           }
-	   }
-	   else if(page==902)   //Rotacja
+		   HttpPagesBuffer[1]=(char *)HttpMenu;
+		   HttpPagesBuffer[2]=HttpWsk_1;
+           HttpPagesBuffer[3]=0;
+       }
+       else if(page==902)   //Rotacja
 	   {
 			HttpPagesBuffer[0]=HttpStyle;
-		    HttpPagesBuffer[1]=HttpMenuF();
+		    HttpPagesBuffer[1]=(char *)HttpMenu;
 		    HttpPagesBuffer[2]=HttpWsk_1;
 		    HttpPagesBuffer[3]=HttpWsk_2;
 		    HttpPagesBuffer[4]=HttpWsk_3;
@@ -631,8 +605,8 @@ void load_page(int page)
 
 
 
-    // The Ethernet bundle already supplies the menu on these pages.
-    if(!(wybor_bitowy & 0x0200) && HttpPagesBuffer[0] == HttpStyle && HttpPagesBuffer[1] == HttpMenu)
+    // The shared bundle already supplies the menu on these pages.
+    if(HttpPagesBuffer[0] == HttpStyle && HttpPagesBuffer[1] == HttpMenu)
         for(i = 2; i < _Len_PagesBufferY && HttpPagesBuffer[i]; ++i)
             if(HttpPagesBuffer[i] == HttpEnd) HttpPagesBuffer[i] = "</body></html>";
 #endif
@@ -2226,7 +2200,7 @@ if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpWyborWykres2 itx !!!");
 
 
 
-// Ethernet only. Keep the bit index in t_te independent of display order.
+// Keep the bit index in t_te independent of display order.
 char *HttpNotificationData(int page)
 {
     const int sms = page == 19;
@@ -4777,7 +4751,8 @@ char *CGI_Wpis2(char *ptr1, char *zm)
             dbg3("ok ");
 
     	}
-        return 1;
+        *zm = 0;
+        return ptr;
     }
     else if(ptr=strstr(ptr1,"n_czas_zapisz"))
     {
@@ -5615,7 +5590,7 @@ void Http_cgi(char *buf)   //cgi
 	  				  buf__[2]=0;
 	  				  buf_IPD[3]='D';
 	  				  buf_IPD[4]=',';
-	  				  buf_IPD[5]='0';
+        buf_IPD[5]=HttpPort;
 	  				  buf_IPD[6]=',';
 	  				  buf_IPD[7]=0;
 
@@ -5697,229 +5672,75 @@ void Http_cgi(char *buf)   //cgi
 
 
 
-void HttpOffsetService()
-{
-	 if((WhichPage==18)||(WhichPage==19))
-	 {
-		 if((WhichFragmentPage>2)&&(WhichFragmentPage<5+_Ilosc_Tel+1))  HttpCountOffset[HttpCount-1]=-1;
-	 }
-}
-
 void SendHttpData(char *txt, int size)
 {
 	 while(HAL_UART_Transmit_DMA(&huart1, txt, size)==HAL_BUSY);
 	//while(HAL_UART_Transmit(&huart2, txt, strlen(txt),10)==HAL_BUSY);
 }
 
-int fff()
+// Save only short read requests from other ESP connections. Never replay a
+// write or a relay toggle, and never truncate a URL into a different request.
+static void queueWifiReads(const char *p)
 {
-	int k,i,jj;  char *ptr,*ptr1,id[6];
-
-	jj=0;
-	dfdsfvv:
-	wsk_1s=0;
-	//HAL_IWDG_Refresh(&hiwdg);
-	k=0; while(strstr(buf_rx2,"\r\n>")==0){ HAL_Delay(5); k++; if(k>100) return 1;}
-	HttpDataSendService();
-	k=0; while(strstr(buf_rx2,"\r\nSEND OK")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
-	ptr=buf_rx2;
-
-
-	desax:
-	if(ptr1=strstr(ptr,"+IPD,"))
-	{
-		if(jj<HTTP_Len_Reload)
-		{
-		       if(strstr(ptr,"GET /lpc.cgi")){ ptr=ptr1+5; goto desax; }
-		  else if(strstr(ptr,"GET /"))
-		  {
-			if(HttpReload[0+jj*50]==0)
-			{
-			   k=0;
-		       HttpReload[0+jj*50]=1;
-		       HttpReload[1+jj*50]='\r';
-		       HttpReload[2+jj*50]='\n';
-		       i=0; do{   HttpReload[3+jj*50+i]=*(ptr1+i);  if(i>49) break;  }while(*(ptr1+i++)!='\r');
-		       HttpReload[3+jj*50+i-1]=0;  dbg3("\r\n"); dbg3(&HttpReload[1+jj*50]);
-			}
-			else
-			{
-				jj++; goto desax;
-			}
-		  }
-		  else{ ptr=ptr1+5; goto desax; }
-		  ptr=ptr1+5;  jj++; goto desax;
-		}
-	}
-
-	ResumptionReceiveDataFromWifi();
-	if(HttpCommandSendService()==0) goto dfdsfvv;
-
-	k=0; while(strstr(buf_rx2,"CLOSED")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
-	ResumptionReceiveDataFromWifi(); licz_htt=20;
-
-
-	/*for(i=0;i<jj;i++)
-	{
-       sprintf(buf_p,"\r\n*%d %s",i,&HttpReload[3+i*50]); dbg3(buf_p);
-	}*/
-
-
-
-
-
-
-/*
- 	int k,i,jj;  char *ptr,*ptr1,id[6];
-
-	jj=0;
-	dfdsfvv:
-	HAL_IWDG_Refresh(&hiwdg);
-	k=0; while(strstr(buf_rx2,"\r\n>")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
-	HttpDataSendService();
-	k=0; while(strstr(buf_rx2,"\r\nSEND OK")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
-	ptr=buf_rx2;
-
-	//if(ptr1=strstr(ptr,"+IPD,")) ptr=ptr1+5;
-	desax:
-	if(ptr1=strstr(ptr,"+IPD,"))
-	{
-        id[jj]=*(ptr1+5);
-        if(ptr=strstr(ptr1,"GET /"))
-
-        k=0;
-		do{   HttpReload[1+jj*20+k]=*(ptr+5+k);    }while(*(ptr+5+k++)!=' ');
-		HttpReload[1+jj*20+k-1]=0;  dbg3("\r\n"); dbg3(&HttpReload[1+jj*20]);
-
-		ptr=ptr1+5;  jj++; goto desax;
-	}
-
-	ResumptionReceiveDataFromWifi();
-	if(HttpCommandSendService()==0) goto dfdsfvv;
-
-	k=0; while(strstr(buf_rx2,"CLOSED")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
-	ResumptionReceiveDataFromWifi(); licz_htt=20;
-
-
-	for(i=0;i<jj;i++)
+    while((p = strstr(p, "+IPD,")) != NULL)
     {
-	    sprintf(buf_p,"AT+CIPSEND=%c,10\x0D\x0A",id[i]); dbg3("   "); dbg3(buf_p);
-	    SendDataToModemWifi(buf_p);
-	    k=0; while(strstr(buf_rx2,"\r\n>")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
-	    SendHttpData("0123456789", 10);
-	    k=0; while(strstr(buf_rx2,"\r\nSEND OK")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
-
-	    ResumptionReceiveDataFromWifi();
-	    sprintf(buf_p,"AT+CIPCLOSE=%c\x0D\x0A",id[i]); dbg3("   "); dbg3(buf_p);
-	    SendDataToModemWifi(buf_p);
-	    k=0; while(strstr(buf_rx2,",CLOSED")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
+        const char *frame = p;
+        p += 5;
+        if(*p < '0' || *p > '4' || *p == HttpPort || p[1] != ',') continue;
+        const char *get = p + 2;
+        while(*get >= '0' && *get <= '9') ++get;
+        if(*get++ != ':' || strncmp(get, "GET /", 5)) continue;
+        if(!strncmp(get,"GET /lpc.cgi",12) || !strncmp(get,"GET /mobile/",12) ||
+           !strncmp(get,"GET /lcd ",9) || !strncmp(get,"GET /IRprg",10)) continue;
+        const char *end = strchr(get, '\r');
+        if(!end || end-frame > 44) continue;
+        for(int slot = 0; slot < HTTP_Len_Reload; ++slot)
+        {
+            char *entry = HttpReload + slot*50;
+            if(entry[0]) continue;
+            entry[0] = 1;
+            snprintf(entry+1, 49, "\r\n%.*s\r\n", (int)(end-frame), frame);
+            break;
+        }
     }
-
-	for(i=0;i<jj;i++)
-	{
-       sprintf(buf_p,"\r\n*: %c %s",id[i],&HttpReload[1+i*20]); dbg3(buf_p);
-	}
-    if(jj>0) HttpReload[0]=1;
-    else     HttpReload[0]=0;
-
-
-
-
- */
-
-	return 0;
 }
 
-
-void SprawdzZadanieGET()
+void SprawdzZadanieGET(void)
 {
-	int jj,k;    char *ptr,*ptr1;
-
-	jj=0;
-	ptr=buf_rx2;
-	if(ptr1=strstr(ptr,"+IPD,")) ptr=ptr1+5;
-
-	desax1:
-	if(ptr1=strstr(ptr,"+IPD,"))
-	{
-		if(jj<HTTP_Len_Reload)
-		{
-		       if(strstr(ptr,"GET /lpc.cgi")){ ptr=ptr1+5; goto desax1; }
-		  else if(strstr(ptr,"GET /"))
-		  {
-			if(HttpReload[0+jj*50]==0)
-			{
-			   k=0;
-		       HttpReload[0+jj*50]=1;
-		       HttpReload[1+jj*50]='\r';
-		       HttpReload[2+jj*50]='\n';
-		       i=0; do{   HttpReload[3+jj*50+i]=*(ptr1+i);  if(i>49) break;  }while(*(ptr1+i++)!='\r');
-		       HttpReload[3+jj*50+i-1]=0;  dbg3("\r\n"); dbg3(&HttpReload[1+jj*50]);
-			}
-			else
-			{
-				jj++; goto desax1;
-			}
-		  }
-		  else{ ptr=ptr1+5; goto desax1; }
-		  ptr=ptr1+5;  jj++; goto desax1;
-		}
-	}
+    const char *first = strstr(buf_rx2, "+IPD,");
+    if(first) queueWifiReads(first+5);
 }
 
-/*int fff2()
+static int wifiWait(const char *token, int timeoutMs)
 {
-	int k,i,jj;  char *ptr,*ptr1,id[6],buf[6*50];
-
-	jj=0;
-	dfdsfvv:
-	HAL_IWDG_Refresh(&hiwdg);
-
-
-	ptr=buf_rx2;
-	desax:
-	if(ptr1=strstr(ptr,"+IPD,"))
-	{
-        id[jj]=*(ptr1+5);
-        if(ptr=strstr(ptr1,"GET /"))
-
-        k=0;
-		do{   buf[jj*50+k]=*(ptr+5+k);    }while(*(ptr+5+k++)!=' ');
-		buf[jj*50+k-1]=0;
-
-		ptr=ptr1+5;  jj++; goto desax;
-	}
-
-
-
-	for(i=0;i<jj;i++)
+    for(int elapsed = 0; elapsed < timeoutMs; elapsed += 2)
     {
-	    sprintf(buf_p,"AT+CIPSEND=%c,10\x0D\x0A",id[i]); dbg3("   "); dbg3(buf_p);
-	    SendDataToModemWifi(buf_p);
-	    k=0; while(strstr(buf_rx2,"\r\n>")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
-	    SendHttpData("0123456789", 10);
-	    k=0; while(strstr(buf_rx2,"\r\nSEND OK")==0){ HAL_Delay(5); k++; if(k>1000) return 1;}
-
-	    ResumptionReceiveDataFromWifi();
-	    sprintf(buf_p,"AT+CIPCLOSE=%c\x0D\x0A",id[i]); dbg3("   "); dbg3(buf_p);
-	    SendDataToModemWifi(buf_p);
-	    k=0; while(strstr(buf_rx2,",CLOSED")==0){ HAL_Delay(5); k++; if(k>3000) return 1;}
+        if(strstr(buf_rx2, token)) return 1;
+        if(strstr(buf_rx2, "\r\nERROR\r\n") || strstr(buf_rx2, "\r\nSEND FAIL")) break;
+        HAL_Delay(2);
     }
+    return 0;
+}
 
-	for(i=0;i<jj;i++)
-	{
-       sprintf(buf_p,"\r\n*: %c %s",id[i],&buf[i*50]); dbg3(buf_p);
-	}
+static int wifiSendPage(void)
+{
+    do
+    {
+        wsk_1s = 0;
+        if(!wifiWait("\r\n>", 500)) return 0;
+        HttpDataSendService();
+        if(!wifiWait("\r\nSEND OK", 5000)) return 0;
+        queueWifiReads(buf_rx2);
+        ResumptionReceiveDataFromWifi();
+    } while(!HttpCommandSendService());
 
-
-
-
-
-
-
-
-	return 0;
-}*/
+    char closed[] = "0,CLOSED";
+    closed[0] = HttpPort;
+    int ok = wifiWait(closed, 1000);
+    queueWifiReads(buf_rx2);
+    licz_htt = 20;
+    return ok;
+}
 
 void HttpPageStartSend(void)
 {
@@ -5942,7 +5763,7 @@ void HttpPageStartSend(void)
     		  SendDataToModemWifi(buf_p);  li_WifiCipsend[0]=1;
 
 
-      if(fff()==1) InitUartWifiHttp();
+      if(!wifiSendPage()) InitUartWifiHttp();
 
 	  ResumptionReceiveDataFromWifi();
 	  for(i=0;i<HTTP_Len_Reload;i++)
@@ -5951,7 +5772,8 @@ void HttpPageStartSend(void)
 		  {
 			  if(strstr(&HttpReload[1+i*50],"+IPD,"))
 			  {
-				  sprintf(buf_rx2,&HttpReload[1+i*50]);
+				  strcpy(buf_rx2,&HttpReload[1+i*50]);
+                  it2 = strlen(buf_rx2);
 				  HttpReload[0+i*50]=0;
 				  break;
 			  }
@@ -6088,146 +5910,25 @@ int HttpCommandSendService(void)    //"SEND OK"
 
 
 
-    		 if(WhichPage==6){
-    				if(WhichFragmentPage==1) http_itx=odd-1;
-
-    				if((WhichFragmentPage>1)&&(WhichFragmentPage<10))
-    				{
-    					if(WhichFragmentPage==2)
-    					{
-    						i=MainPanel_temp(&http_itx);
-    						if(i!=-1) WhichFragmentPage--;  else http_itx=odd-1;
-    					}
-    					else if(WhichFragmentPage==3)
-    					{
-    						i=MainPanel_licznik(&http_itx);
-    						if(i!=-1) WhichFragmentPage--;
-    					}
-    				    else if(WhichFragmentPage==4) MainPanel_we();
-    				    else if(WhichFragmentPage==5) MainPanel_eol();
-    				    else if(WhichFragmentPage==6) MainPanel_adc();
-    				    else if(WhichFragmentPage==7) MainPanel_pwm();
-    					else if(WhichFragmentPage==8) MainPanel_pk();
-    					else if(WhichFragmentPage==9){   MainPanel_poz();  http_itx=0;  }
-
-    					HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    				}
-    				else if(WhichFragmentPage>9)
-    				{
-    					i= HttpMainScript(&http_itx);
-    					if(i==-1)
-    				 	{
-    				 		HttpPagesBuffer[WhichFragmentPage+1]=0;
-    				 		sprintf(buf_p,"\r\nKONIEC: %d  ",http_itx); dbg3(buf_p);     a3=strlen(&buf_rx2[_Size_BufWifi]);  sprintf(&buf_rx2[_Size_BufWifi+a3],"\r\n</html>");
-    				 	}
-    				 	else
-    				 	{
-    				 		sprintf(buf_p,"\r\nXXX: %d  %d ",http_itx, i); dbg3(buf_p);
-    				 	}
-    				    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    				}
-    		 }
-
-
-    		 if((WhichPage==18)||(WhichPage==19)){
-    		 	  if(WhichFragmentPage==2)
-    		 	  {	 if(WhichPage==19) HttpMaskiSmsEmail_startA('S');
-    		 	     else              HttpMaskiSmsEmail_startA('E');
-    		          HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    		 	  }
-    		 	  else if(WhichFragmentPage==3)
-    		 	  {	 if(WhichPage==19) HttpMaskiSmsEmail_startAB('S');
-    		 	     else              HttpMaskiSmsEmail_startAB('E');
-    		          HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    		 	  }
-    		 	  else if(WhichFragmentPage==4)
-    		 	  {	 if(WhichPage==19) HttpMaskiSmsEmail_startB('S');
-    		 	     else              HttpMaskiSmsEmail_startB('E');
-    		          HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    		 	  }
-    		 	  else if(WhichFragmentPage==5)
-    		 	  {   HttpMaskiSmsEmail_start_2();
-    		 	      HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    		 	  }
-    		 if((WhichFragmentPage>5)&&(WhichFragmentPage<(5+_Ilosc_Tel+1)))
-    		 {
-    		 	if(WhichPage==19) HttpMaskiSmsEmail_wsad(WhichFragmentPage-5,'S');
-    		 	else              HttpMaskiSmsEmail_wsad(WhichFragmentPage-5,'E');
-    		     HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    		     HttpCount= WhichFragmentPage-5;
-    		 }
-    		 }
-
-
-if(WhichPage==15){
-
-
-	a3= (3+((ddo-(odd-1))/4)+(((ddo-(odd-1))%4)== 0 ? 0 : 1));
-
-
-	      if(WhichFragmentPage==1) http_itx=0;
-	 else if(WhichFragmentPage==2)
-	 {
-		HttpNazwyPortow(&http_itx);
-        if(http_itx==(ddo+1)) http_itx=1;
-        else
-        {	WhichFragmentPage--;
-
-        }
-        HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	 }
-	 else if( (WhichFragmentPage>2) && (WhichFragmentPage<a3)    )
-	 {
-		if(http_itx < (ddo+1))
-		{
-			a1= http_itx+(odd-1);    a2= a1+3;   if(a2>ddo) a2=ddo;
-			HttpMain_22(a1,a2); http_itx+=4;
-			HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-		}
-	 }
-	 else if( (WhichFragmentPage>(a3-1)) && (WhichFragmentPage<(a3+ddo-(odd-1))))
-	 {
-		 NewPanelID_Dyn(WhichFragmentPage+(odd-1)-a3);  http_itx=0;
-		 HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	 }
-	/* else if(WhichFragmentPage>(a3+ddo-(odd-2)))
-	 {
-		 i= HttpMainScript(&http_itx);
-		if(i==-1)
-	 	{
-	 		HttpPagesBuffer[WhichFragmentPage+1]=0;
-	 		sprintf(buf_p,"\r\nKONIEC: %d  ",http_itx); dbg3(buf_p);
-	 	}
-	 	else
-	 	{
-	 		sprintf(buf_p,"\r\nXXX: %d  %d ",http_itx, i); dbg3(buf_p);
-	 	}
-	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	 }*/
-	 else if(WhichFragmentPage>(a3+ddo-(odd-2)))
-	 {
-		if(http_itx==20000)
-		{
-			HttpAntenaLora();
-			HttpPagesBuffer[WhichFragmentPage+1]=0;
-		    sprintf(buf_p,"\r\nKONIEC: %d  ",http_itx); dbg3(buf_p);
-		}
-		else
-		{
-		    i= HttpMainScript(&http_itx);    HAL_IWDG_Refresh(&hiwdg);
-		    if(i==-1)
-	 	    {
-		    	http_itx=20000;
-	 		    sprintf(buf_p,"\r\naaaaaa: %d  ",http_itx); dbg3(buf_p);
-	 	    }
-	 	    else
-	 	    {
-	 		    sprintf(buf_p,"\r\nXXX: %d  %d ",http_itx, i); dbg3(buf_p);
-	 	    }
-		}
-	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	 }
-}
+        // These fragments contain encoded data, never HTML placeholders.
+             char *compact = NULL;
+             if(WhichPage == 6 || WhichPage == 15)
+             {
+                 if(WhichFragmentPage == 1) http_itx = odd - 1;
+                 else
+                 {
+                     compact = HttpPortRows(&http_itx);
+                     // Repeat fragment 2 until the final row has been sent.
+                     if(http_itx < ddo) --WhichFragmentPage;
+                 }
+             }
+             else if(WhichFragmentPage == 2)
+             {
+                 if(WhichPage == 18 || WhichPage == 19)
+                     compact = HttpNotificationData(WhichPage);
+                 else if(WhichPage > 800 && WhichPage < 900)
+                     compact = HttpTranslationData(WhichPage - 801);
+             }
 
 if((WhichPage>30)&&(WhichPage<35))
 {
@@ -6330,19 +6031,6 @@ if(WhichPage==1669)  //Operacje logiczne
 		HttpLogicEntry();
 		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
 	}
-}
-
-if((WhichPage>800)&&(WhichPage<900)){
-    if((WhichFragmentPage>2)&&(WhichFragmentPage<23))
-    {
-	    HttpTabelaTranslacji((WhichFragmentPage-3)*5, WhichPage-801 );
-	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    }
-    else if(WhichFragmentPage==23)
-    {
-	    Http_TT_zapisz(WhichPage-801);
-	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-    }
 }
 
 if(WhichPage==82)     //wybor_wykres
@@ -6720,12 +6408,14 @@ if(WhichPage==902)  //Rotacja
 
 
 
-    		   	  if(HttpPagesBuffer[WhichFragmentPage]==HttpPagesBuffer[WhichFragmentPage-1]) HttpCount++;   else HttpCount=1;
-
-    		   	  HttpOffsetService();
-    		   	  FragmentPagePointer = HttpParser(HttpPagesBuffer[WhichFragmentPage],HttpCount+HttpCountOffset[HttpCount-1]);
-
-    		   	  FragmentPagePacketNumber = strlen(FragmentPagePointer)/PacketLen;
+        if(compact) FragmentPagePointer = compact;
+             else
+             {
+                 if(HttpPagesBuffer[WhichFragmentPage] == HttpPagesBuffer[WhichFragmentPage-1]) ++HttpCount;
+                 else HttpCount = 1;
+                 FragmentPagePointer = HttpParser(HttpPagesBuffer[WhichFragmentPage], HttpCount+HttpCountOffset[HttpCount-1]);
+             }
+             FragmentPagePacketNumber = strlen(FragmentPagePointer)/PacketLen;
     		   	  if(strlen(FragmentPagePointer)%PacketLen==0);  else FragmentPagePacketNumber++;
     		   	  //sprintf(buf_p,"\r\nDLGx%d: %d %d ",WhichFragmentPage,strlen(FragmentPagePointer),FragmentPagePacketNumber);  dbg3(buf_p);
     		   	  FragmentPagePacketCounter=0;
@@ -6741,7 +6431,7 @@ if(WhichPage==902)  //Rotacja
     	    	sprintf(buf_p,"AT+CIPCLOSE=%c\x0D\x0A",HttpPort); dbg3("   "); dbg3(buf_p);
     	    	SendDataToModemWifi(buf_p);  _return=1;
     	    	licz_htt=50;  li_WifiCipsend[1]=1;  //dbg3("\r\nXXXXX11 ");
-       	    	if(WhichPage==2)
+        if(WhichPage==2 && HttpPagesBuffer[0] != HttpJs)
           	    {
        	    	      HAL_Delay(1000);
        	    		  dbg3("\r\n[WWDG]");    //Jump to BOOT
