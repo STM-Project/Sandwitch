@@ -4206,18 +4206,19 @@ void netstackService(void)
 
 // Cloudflare time service, IPv4. No DNS transaction or TCP slot needed.
 #define TIME_HOST 0xa29fc801u
-static uint32_t lastSync, lanAttempt, requestId;
-static uint8_t synced, waitingTime;
+ClockPhase clockPhase;
+static uint32_t phaseStart, requestId, wifiSync;
+static uint8_t wifiFresh;
 
-int clockHasNetworkTime(void)
+void clockStep(ClockPhase next)
 {
-    return synced!=0;
+    clockPhase=next;
+    phaseStart=HAL_GetTick();
 }
 
-int clockIsFresh(void)
+int clockInTime(unsigned timeout)
 {
-    if (synced==1 && HAL_GetTick()-lastSync >= 3600000u) synced=2;
-    return synced==1;
+    return HAL_GetTick()-phaseStart < timeout;
 }
 
 void clockFromUtc(uint32_t utc)
@@ -4236,36 +4237,63 @@ void clockFromUtc(uint32_t utc)
     UstawCzas(date.year-2000,date.month,date.day,date.hours,date.minutes,date.seconds);
     date=saved;
     WpisDatyNaPodtrzymanie();
-    lastSync=HAL_GetTick();
-    synced=1;
-    waitingTime=0;
+    wifiFresh=clockPhase==CLOCK_WIFI_WAIT;
+    wifiSync=HAL_GetTick();
+    clockStep(wifiFresh ? CLOCK_RETRY : CLOCK_SYNCED);
 }
 
+// Only one source can set the clock at a time. After a Wi-Fi success
+// probe Ethernet every minute, retaining Wi-Fi priority over GSM for 1h.
 void clockLanService(void)
 {
-    uint32_t now=HAL_GetTick();
-    if (clockIsFresh() || !IpMyConfig.ip || !IpMyConfig.gateway ||
-        email_enc || retremail || http_wstrz || now-lanAttempt<5000u) return;
-    if (waitingTime && now-lanAttempt<60000u) return;
-    // Refresh a stale MAC after a missed reply (e.g. router replacement).
-    int refresh=waitingTime;
-    lanAttempt=now;
     uint8_t frame[90]={0};
-    if (refresh || arpMatchIp(IpMyConfig.gateway)<0) {
-        waitingTime=0;
+    if (HAL_GetTick()-wifiSync>=3600000u) wifiFresh=0;
+    switch (clockPhase) {
+    case CLOCK_SYNCED:
+    case CLOCK_RETRY:
+        if (clockInTime(clockPhase==CLOCK_SYNCED ? 3600000u : 60000u)) return;
+        clockStep(CLOCK_LAN);
+        break;
+    case CLOCK_NTP:
+        if (clockInTime(5000)) return;
+        goto fallback;
+    case CLOCK_WIFI:
+    case CLOCK_WIFI_WAIT:
+        if (!clockInTime(clockPhase==CLOCK_WIFI ? 6000 : 3500)) clockStep(CLOCK_GSM);
+        return;
+    case CLOCK_GSM:
+    case CLOCK_GSM_WAIT:
+        if (!clockInTime(5000)) clockStep(CLOCK_RETRY);
+        return;
+    default: break;
+    }
+    if (!IpMyConfig.ip || !IpMyConfig.gateway) goto fallback;
+    if (email_enc || retremail || http_wstrz) {
+        if (clockInTime(5000)) return;
+        goto fallback;
+    }
+    if (clockPhase==CLOCK_LAN) {
+        clockStep(CLOCK_ARP);
         SEND_arp_request(IpMyConfig.gateway,frame);
         return;
+    }
+    if (arpMatchIp(IpMyConfig.gateway)<0) {
+        if (clockInTime(3000)) return;
+        goto fallback;
     }
     requestId=clockNonce();
     frame[42]=0x23;
     memcpy(frame+86,&requestId,4);
-    waitingTime=1;
+    clockStep(CLOCK_NTP);
     udpSend(IpMyConfig.ip,TIME_HOST,49152+(requestId&16383),123,48,frame+42,0);
+    return;
+fallback:
+    clockStep(wifiFresh ? CLOCK_RETRY : CLOCK_WIFI);
 }
 
 void clockLanReceive(const uint8_t *frame,unsigned length)
 {
-    if (!waitingTime || HAL_GetTick()-lanAttempt>5000u || length<90) return;
+    if (clockPhase!=CLOCK_NTP || !clockInTime(5000) || length<90) return;
     const struct netEthIpHeader *hdr=(const void *)frame;
     const struct netUdpHeader *udp=(const void *)(frame+34);
     const uint8_t *p=frame+42;

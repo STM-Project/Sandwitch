@@ -5901,6 +5901,53 @@ static int wifiTranslationPost(const char *frame)
 }
 
 #include "wifi_clock.inc"
+
+// Fibocom CCLK: yy/MM/dd,hh:mm:ss+zz, offset in quarter hours.
+// Preserve the modem convention used here: +00 carries local RTC time.
+static void gsmClockReply(const char *p)
+{
+    unsigned v[7];
+    if (strlen(p)<21 || p[20]!='"' || (p[17]!='+' && p[17]!='-')) return;
+    for (unsigned j=0;j<7;++j) {
+        unsigned a=p[3*j]-'0', b=p[3*j+1]-'0';
+        if (a>9 || b>9) return;
+        v[j]=10*a+b;
+    }
+    if (p[2]!='/' || p[5]!='/' || p[8]!=',' || p[11]!=':' || p[14]!=':') return;
+    static const uint8_t days[]={31,28,31,30,31,30,31,31,30,31,30,31};
+    if (v[0]<24 || !v[1] || v[1]>12 || !v[2] ||
+        v[2]>days[v[1]-1]+(v[1]==2 && v[0]%4==0) ||
+        v[3]>23 || v[4]>59 || v[5]>59 || v[6]>56) return;
+    DateTime saved=date;
+    date=(DateTime){.year=2000+v[0],.month=v[1],.day=v[2],
+                    .hours=v[3],.minutes=v[4],.seconds=v[5]};
+    int offset=p[17]=='-' ? -(int)v[6] : (int)v[6];
+    uint32_t local=convertDateToUnixTime()+offset*900;
+    if (local>=1704067200u && local<4102444800u) {
+        convertUnixTimeToDate(local);
+        UstawCzas(date.year-2000,date.month,date.day,date.hours,date.minutes,date.seconds);
+        WpisDatyNaPodtrzymanie();
+    }
+    date=saved;
+}
+
+void gsmClockService(void)
+{
+  char *ptr=strstr(buf_rx,"+CCLK: \"");
+  if (ptr && strchr(ptr,'\r')) {
+      if (clockPhase==CLOCK_GSM_WAIT && clockInTime(5000)) {
+          clockStep(CLOCK_RETRY);
+          gsmClockReply(ptr+8);
+      }
+      ResumptionReceiveDataFromGSM();
+  }
+  if (!ptr && clockPhase==CLOCK_GSM && start==1 && !(wybor_bitowy&0x0020) &&
+      !email && !li_sms && !idx_email_GPRS && !gsm_flag && !wysylka_sms && !dzwon) {
+      clockStep(CLOCK_GSM_WAIT);
+      dbg("AT+CCLK?\r");
+  }
+}
+
 void modem_uart()
 {
 	if(email_enc>0) goto omin_mmm1;
@@ -5965,18 +6012,7 @@ void modem_uart()
 
 	  if((wybor_bitowy&0x0400)>0)
 	  {
-		  if((wybor2_bitowy&0x0200)==0)  //Wpis czasu STM`a do GSM`a tylko raz przy restarcie
-		  {   wybor2_bitowy|=0x0200;
-		      PobierzCzas(buf_p);
-		      #ifdef _Fibocom
-		 	    sprintf(buf_p,"AT+CCLK=\"%02d/%02d/%02d,%02d:%02d:%02d+00\"\x0D",buf_p[0],buf_p[1],buf_p[2], buf_p[4],buf_p[5],buf_p[6]);   // +CCLK: "18/02/26,09:42:01+04"
-		 	    dbg(buf_p);dbg3(buf_p);
-		 	    HAL_Delay(300);
-		 	    dbg3(buf_rx);
-		      #endif
-		  }
-
-		 ObslugaLicznikow();
+		  ObslugaLicznikow();
 
 		 for(i=0;i<_Size_we;i++)
 	     {
@@ -6172,95 +6208,7 @@ void modem_uart()
 
 
 #ifdef _Fibocom
-  if((ptr=strstr(buf_rx,"+CCLK: \"")) && clockHasNetworkTime())
-  {
-      gsm_flag=0;
-      ResumptionReceiveDataFromGSM();
-  }
-  else if(ptr)
-  {
-	  HAL_Delay(10);  dbg3("\r\n"); dbg3(ptr);       // 2*((( 10*(*(ptr+26)&0x0f)+(*(ptr+27)&0x0f) )/4)-1)
-	  gsm_flag=0;
-
-      if( ((*(ptr+26)>0x29)&&(*(ptr+26)<0x3A)) && ((*(ptr+27)>0x29)&&(*(ptr+27)<0x3A)) )
-  	  {
-  		  i= 10*(*(ptr+26)&0x0f)+(*(ptr+27)&0x0f);
-  	  }
-  	  else
-  	  {
-  		  i= (*(ptr+26)&0x0f);
-  	  }
-      if(*(ptr+25)=='-') i= i*(-1);
-      if(i!=0)
-      {
-
-    		 date.year=2000 + 10*(*(ptr+8)&0x0f)+(*(ptr+9)&0x0f);
-    		 date.month=      10*(*(ptr+11)&0x0f)+(*(ptr+12)&0x0f);
-    		 date.day=        10*(*(ptr+14)&0x0f)+(*(ptr+15)&0x0f);
-
-    		 date.hours=      10*(*(ptr+17)&0x0f)+(*(ptr+18)&0x0f);
-    		 date.minutes=    10*(*(ptr+20)&0x0f)+(*(ptr+21)&0x0f);
-    		 date.seconds=    10*(*(ptr+23)&0x0f)+(*(ptr+24)&0x0f);
-
-    	     time=convertDateToUnixTime();
-    	     time+=(15*60*i);
-   	         convertUnixTimeToDate(time);
-
-   	         UstawCzas(date.year-2000, date.month, date.day,    date.hours, date.minutes, date.seconds);
-
-
-      }
-      else
-      {
-    	  UstawCzas(10*(*(ptr+8)&0x0f)+(*(ptr+9)&0x0f), 10*(*(ptr+11)&0x0f)+(*(ptr+12)&0x0f), 10*(*(ptr+14)&0x0f)+(*(ptr+15)&0x0f),  10*(*(ptr+17)&0x0f)+(*(ptr+18)&0x0f), 10*(*(ptr+20)&0x0f)+(*(ptr+21)&0x0f), 10*(*(ptr+23)&0x0f)+(*(ptr+24)&0x0f));
-
-      }
-    //  HAL_Delay(20); dbg3("\r\nGSM_+CCLK: ");
-
-
-
-
-  /*
-	  if( ((*(ptr+26)>0x29)&&(*(ptr+26)<0x3A)) && ((*(ptr+27)>0x29)&&(*(ptr+27)<0x3A)) )
-	  {
-		  i= 10*(*(ptr+26)&0x0f)+(*(ptr+27)&0x0f);
-	  }
-	  else
-	  {
-		  i= (*(ptr+26)&0x0f);
-	  }
-      if(*(ptr+25)=='-') i= i*(-1);   //time zone  korekcja
-
-	  if(time_zone!=i)
-	  {   sprintf(buf_p,"\r\nZMIANA CZASU:  %d -> %d   ", time_zone, i);   dbg3(buf_p);
-		  ZamianaCzasuNaFlash();
-	      time= time+(15*60)*(i-time_zone);   time_zone= i;
-	      ZamianaCzasuZFlash(time);
-	      UstawCzas(rok,mies,dzien,godz,min,sec);
-
-	      PobierzCzas(buf_p);
-	       		 sprintf(buf_p,"AT+CCLK=\"%02d/%02d/%02d,%02d:%02d:%02d+08\"\x0D",buf_p[0],buf_p[1],buf_p[2], buf_p[4],buf_p[5],buf_p[6]);   // +CCLK: "18/02/26,09:42:01+04"
-	       		  dbg(buf_p);dbg3(buf_p);
-	       		  HAL_Delay(300);
-	       		  dbg3(buf_rx);
-	  }
-*/
-
-
-
-	  if(ptr=strstr(buf_rx,"\x0D\x0A>"))   //>
-	  {
-		  dbg3("\r\nGSM:  Wysylam SMS o tresci:\r\n"); //dbg3(buf_sms);   dbg3("\r\n\r\n");
-		  ResumptionReceiveDataFromGSM();
-		  if((wysylka_sms>0)&&(wysylka_sms<10)){
-			    for(i=0;i<160;i++) buf_sms[i]=b_sms[160*(wysylka_sms-1)+i];   /*i_sms[wysylka_sms-1]=0;*/   }
-		  send_buf_sms();  HAL_Delay(500);
-
-	  }
-
-	  ResumptionReceiveDataFromGSM();
-
-  }
+  gsmClockService();
 #endif
 
 
@@ -8434,38 +8382,6 @@ void SysTick__modem_GSM()      //wykonuje sie co 1 sekunde  NIE WYKONYWAC FUNKCJ
    	 }
   }
  //-----------------------------------------------
-
- //if((wybor_bitowy&0x0040)>0)  //jezeli zaloguje sie i otrzyma sms: 'ZGR'
- if(start==1)
- { if((email==0)&&(li_sms==0)){
-   if(idx_email_GPRS==0){
-     if(licz_cclk>3000)
-     {
-	    licz_cclk=0;
-	    PobierzCzas(buf_p);
-	    gsm_flag=1;
-	     sprintf(buf_p,"AT+CCLK?\x0D");   // AT+CCLK=\"08/06/17,14:50:00\"\x0D
-	    dbg(buf_p);
-      }
-      else licz_cclk++;
-   }}
- }
-
- if((wybor_bitowy&0x0020)>0)  //GSM OFF
- {  if((email==0)&&(li_sms==0)){
-	    if(licz_cclk>3000)
-	    {
-		  licz_cclk=0;
-		  PobierzCzas(buf_p);
-		  gsm_flag=1;
-		  sprintf(buf_p,"AT+CCLK?\x0D");   // AT+CCLK=\"08/06/17,14:50:00\"\x0D
-		  dbg(buf_p);
-
-	    }
-	    else licz_cclk++;
-    }
- }
-
 
   for(i=0; i<ARP_TABLE_SIZE; i++)
   {

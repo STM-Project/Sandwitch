@@ -2,8 +2,13 @@
 #define NETWORK_CLOCK_H
 #include <stdint.h>
 void clockFromUtc(uint32_t utc);
-int clockHasNetworkTime(void);
-int clockIsFresh(void);
+typedef enum {
+    CLOCK_LAN, CLOCK_ARP, CLOCK_NTP, CLOCK_WIFI, CLOCK_WIFI_WAIT,
+    CLOCK_GSM, CLOCK_GSM_WAIT, CLOCK_RETRY, CLOCK_SYNCED
+} ClockPhase;
+extern ClockPhase clockPhase;
+void clockStep(ClockPhase next);
+int clockInTime(unsigned timeout);
 void clockLanService(void);
 void clockLanReceive(const uint8_t *frame, unsigned length);
 void convertUnixTimeToDate(uint32_t t);

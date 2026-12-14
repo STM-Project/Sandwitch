@@ -22,6 +22,7 @@ static int wifiClockService(void)
     unsigned elapsed=HAL_GetTick()-attempt;
     if (licz_htt!=20 || !(Const.s_Lan[0].param&4)) {
         waiting=0;
+        if (clockPhase==CLOCK_WIFI && !(Const.s_Lan[0].param&4)) clockStep(CLOCK_GSM);
         return 0;
     }
     if (email || delay_funkc[31]) return 0;
@@ -35,7 +36,7 @@ static int wifiClockService(void)
                 if (elapsed<3000) return 1;
                 memset(frame,' ',it2-(frame-buf_rx2));
             } else {
-                if (elapsed<3000 && !clockIsFresh()) clockPacket((uint8_t *)frame+10,nonce);
+                if (elapsed<3000 && clockPhase==CLOCK_WIFI_WAIT) clockPacket((uint8_t *)frame+10,nonce);
                 memset(frame,' ',58);
             }
         } else if (!frame && elapsed<3000) return 0;
@@ -44,8 +45,9 @@ static int wifiClockService(void)
             clockCommand("AT+CIPCLOSE=4\r\n","OK\r\n");
         return 0;
     }
-    if (clockIsFresh() || frame || elapsed<(attempt?60000u:5000u) ||
+    if (clockPhase!=CLOCK_WIFI || frame ||
         (it2 && buf_rx2[it2-1]!='\n')) return 0;
+    clockStep(CLOCK_WIFI_WAIT);
     attempt=HAL_GetTick();
     ResumptionReceiveDataFromWifi();
     // Never close link 4 if another client already owns it.
