@@ -530,7 +530,7 @@ void load_page(int page)
            HttpPagesBuffer[0] = HttpStyle;
            HttpPagesBuffer[1] = (char *)HttpMenu;
            HttpPagesBuffer[2] = HttpWsk_0;
-           HttpPagesBuffer[3] = page == 19 ? Http_zapisz : HttpUstawEmailNad;
+           HttpPagesBuffer[3] = page == 19 ? Http_zapisz : "</form>";
            HttpPagesBuffer[4] = HttpEnd;
            HttpPagesBuffer[5] = 0;
        }
@@ -2201,7 +2201,7 @@ char *HttpNotificationData(int page)
     char *start = &buf_rx2[_Size_BufWifi], *out = start;
     unsigned minutes = Const.s_Rap[0].godzON1;
     _Static_assert(_Ilosc_Tel == 8 && _Ilosc_Mail == 8 && _Size_te == 18 &&
-                   _Size_WskFragmentPage >= 1500, "Check notification record size");
+                   _Size_port == 33 && _Size_WskFragmentPage >= 1800, "Check notification record size");
 
     out += sprintf(out, "<style id=loading-form>form{display:none}</style>"
                    "<script id=notifications type=text/plain>%c,%02u:%02u",
@@ -2219,6 +2219,17 @@ char *HttpNotificationData(int page)
                        (sms ? Const.s_Rap[0].sms[i] : Const.s_Rap[0].mail[i]) > 0,
                        low | (high << 16));
         out = portText(out, addresses[i], sms ? 17 : 40);
+    }
+    // Keep SMTP text out of the HTML parser and printf format strings.
+    if(!sms)
+    {
+        const struct s_skrzynki *box = &Const.s_Email[0];
+        out += sprintf(out, "\n%u", (unsigned)(Const.s_Lan[0].param >> 4) & 1u);
+        out = portText(out, box->ip, sizeof(box->ip)-1);
+        out = portText(out, box->nad, sizeof(box->nad)-1);
+        out = portText(out, box->has, sizeof(box->has)-1);
+        out = portText(out, box->port, sizeof(box->port)-1);
+        out = portText(out, info_email, sizeof(info_email)-1);
     }
     strcpy(out, "</script>");
     return start;
@@ -3000,14 +3011,7 @@ char* HttpParser(char*buf,int nr)   //asp
 	        *(ptr+i-1+2)=bufff[2];
 	    }
 
-        if(ptr=strstr(ptr2,"v_info_email_ENC"))
-	    {
-        	for(i=0;i<16;i++)  *(ptr+i)= ' ';
-        	for(i=0;i<strlen(info_email);i++)  *(ptr+i)= info_email[i];
-	    }
-
-
-	    if(ptr=strstr(ptr2,"(<<<<*)"))
+        if(ptr=strstr(ptr2,"(<<<<*)"))
 	    {
 	         sprintf(buf_p,"%dpx;  ",174+(53*(ddo-(odd-1)))+10);
 	         for(i=0;i<strlen(buf_p);i++) *(ptr+i)=buf_p[i];
@@ -3172,39 +3176,6 @@ else if(strstr(var,"s_Wifi_par1")) //SELECT Wifi
     }
     goto omin_spr;
 }
-else if(strstr(var,"s_email_ip")){   sprintf(var2,Const.s_Email[nr-1].ip);       dopelnij_nazwy(var2,40);  }
-else if(strstr(var,"s_email_nad")){   sprintf(var2,Const.s_Email[nr-1].nad);       dopelnij_nazwy(var2,40);  }
-else if(strstr(var,"s_email_has")){   sprintf(var2,Const.s_Email[nr-1].has);       dopelnij_nazwy(var2,40);  }
-else if(strstr(var,"s_email_port")){   sprintf(var2,Const.s_Email[nr-1].port);       dopelnij_nazwy(var2,40);  }
-else if(strstr(var,"s_email_odb"))
-{  ptr3=strstr(var,"s_email_odb");     k=(*(ptr3+11))&0x0f;  k--;
-   sprintf(var2,Const.s_Email[nr-1].odb1+41*k);    dopelnij_nazwy(var2,40);
-}
-else if(strstr(var,"s_email_tryb")) //SELECT
-{
-	ile_option=2;
-	m1= (Const.s_Lan[0].param>>4)&0x01;
-
-    for(m=0;m<ile_option;m++)
-    {
-	   if(ptr1=strstr(ptr,"value=\""))
-	   {
-          if(m==m1) sprintf(var2,"selected");
-          else      sprintf(var2,"        ");
-		  j=strlen(var2);
-		  for(i=0;i<j;i++)  *(ptr1+7+5+i)=var2[i];
-	   }
-	   ptr=ptr1+7;
-    }
-    goto omin_spr;
-}
-
-/*else if(strstr(var,"s_email_odb1")){  sprintf(var2,Const.s_Email[nr-1].odb1);      dopelnij_nazwy(var2,40); }
-else if(strstr(var,"s_email_odb2")){  sprintf(var2,Const.s_Email[nr-1].odb2);      dopelnij_nazwy(var2,40); }
-else if(strstr(var,"s_email_odb3")){  sprintf(var2,Const.s_Email[nr-1].odb3);      dopelnij_nazwy(var2,40); }
-else if(strstr(var,"s_email_odb4")){  sprintf(var2,Const.s_Email[nr-1].odb4);      dopelnij_nazwy(var2,40); }
-*/
-
 //------------------------------- Ustaw GSM ------------------------------------------------------
 else if(strstr(var,"s_nrtel"))
 {  ptr3=strstr(var,"s_nrtel");  k=(*(ptr3+7))&0x0f;
@@ -4781,6 +4752,12 @@ void korektaPtnaDS(char *txt)
 	dbg3("\r\n"); dbg3(txt); dbg3("  ");
 }
 
+static void copyMailField(unsigned char *dst, size_t capacity, const char *value)
+{
+    size_t n = strlen(value);
+    if(n < capacity) memcpy(dst, value, n+1);
+}
+
 void CGI_Wpis(char *var, char *buf_p)
 {
   signed short ttemp;  char *ptr,*p1,*ptr3, a;  int nr,nr2,k,k1,k2,h;  char xx[20];
@@ -5395,32 +5372,27 @@ else  if(ptr=strstr(var,"s_GPRShas")){ nr=Cgi_liczba(ptr); sprintf(Const.s_GPRS[
 	     	      	}
 	     	      	//else if(ptr=strstr(var,"s_Wifi_AP_ssid")){ nr=Cgi_liczba(ptr);  sprintf(Const.s_Wifi[nr-1].AP_ssid, buf_p);}
 	     	      	//else if(ptr=strstr(var,"s_Wifi_AP_haslo")){ nr=Cgi_liczba(ptr); sprintf(Const.s_Wifi[nr-1].AP_haslo, buf_p);}
-	     	      	else if(ptr=strstr(var,"s_email_ip")){   nr=Cgi_liczba(ptr);sprintf(Const.s_Email[nr-1].ip, buf_p);}
-	     	      	else if(ptr=strstr(var,"s_email_nad")){   nr=Cgi_liczba(ptr);sprintf(Const.s_Email[nr-1].nad, buf_p);}
-	     	      	else if(ptr=strstr(var,"s_email_has")){   nr=Cgi_liczba(ptr);sprintf(Const.s_Email[nr-1].has, buf_p);}
-	     	      	else if(ptr=strstr(var,"s_email_port")){   nr=Cgi_liczba(ptr);sprintf(Const.s_Email[nr-1].port, buf_p);}
-
-else if(ptr=strstr(var,"s_email_odb"))
-{  k=(*(ptr+11))&0x0f;  k--;      if(k==0){   for(i=0;i<_Ilosc_Mail;i++) Const.s_Rap[0].mail[i]=0;    }
-   nr=Cgi_liczba(ptr);   sprintf(Const.s_Email[nr-1].odb1+41*k, buf_p);
-	 /* Const.s_Ma[0].mail[0]&=~0x7F;
-	  Const.s_Ma[1].mail[0]&=~0x7F;
-	  Const.s_Ma[2].mail[0]&=~0x7F;
-	  Const.s_Ma[3].mail[0]&=~0x7F;
-	  Const.s_Ma[4].mail[0]&=~0x7F;
-	  Const.s_Ma[5].mail[0]&=~0x7F;
-	  Const.s_Ma[6].mail[0]&=~0x7F;
-	  Const.s_Ma[7].mail[0]&=~0x7F;*/
-
-   for(i=0;i<_Ilosc_Tel;i++)
-   {   for(j=0;j<(1+(_Size_te-1)/16);j++){
-	     Const.s_Ma[i].mail[j]=0;
-	   }
-   }
-
-
-}
-	     // ----------- Usatw Maski EMAIL Raport  ----------------------------------
+    else if(strstr(var,"s_email_ip")) copyMailField(Const.s_Email[0].ip, sizeof(Const.s_Email[0].ip), buf_p);
+    else if(strstr(var,"s_email_nad")) copyMailField(Const.s_Email[0].nad, sizeof(Const.s_Email[0].nad), buf_p);
+    else if(strstr(var,"s_email_has")) copyMailField(Const.s_Email[0].has, sizeof(Const.s_Email[0].has), buf_p);
+    else if(strstr(var,"s_email_port")) copyMailField(Const.s_Email[0].port, sizeof(Const.s_Email[0].port), buf_p);
+    else if((ptr=strstr(var,"s_email_odb")))
+    {
+        // The legacy UI used _000. There is only one SMTP account.
+        struct s_skrzynki *box = &Const.s_Email[0];
+        unsigned char *addresses[] = {box->odb1, box->odb2, box->odb3, box->odb4,
+                                      box->odb5, box->odb6, box->odb7, box->odb8};
+        k = ptr[11] - '1';
+        if(k < 0 || k >= _Ilosc_Mail || ptr[12] != '_') return;
+        copyMailField(addresses[k], sizeof(box->odb1), buf_p);
+        if(k == 0)
+            for(i=0; i<_Ilosc_Mail; ++i)
+            {
+                Const.s_Rap[0].mail[i] = 0;
+                memset(Const.s_Ma[i].mail, 0, sizeof(Const.s_Ma[i].mail));
+            }
+    }
+    // ----------- Usatw Maski EMAIL Raport  ----------------------------------
 	     else if(ptr=strstr(var,"s_merrr"))
 	     {
 	     	          k= 100*((*(ptr+7))&0x0f)+10*((*(ptr+8))&0x0f)+((*(ptr+9))&0x0f);
@@ -5605,7 +5577,11 @@ void Http_cgi(char *buf)   //cgi
 
 void SendHttpData(char *txt, int size)
 {
-	 while(HAL_UART_Transmit_DMA(&huart1, txt, size)==HAL_BUSY);
+	 for(int retry=0; retry<100; ++retry)
+     {
+         if(HAL_UART_Transmit_DMA(&huart1, (uint8_t *)txt, size)!=HAL_BUSY) return;
+         HAL_Delay(1);
+     }
 	//while(HAL_UART_Transmit(&huart2, txt, strlen(txt),10)==HAL_BUSY);
 }
 
@@ -5667,10 +5643,11 @@ static int wifiSendPage(void)
 
     char closed[] = "0,CLOSED";
     closed[0] = HttpPort;
-    int ok = wifiWait(closed, 1000);
+    // All payloads have SEND OK. A lost CLOSED event is not a TX failure.
+    wifiWait(closed, 1000);
     queueWifiReads(buf_rx2);
     licz_htt = 20;
-    return ok;
+    return 1;
 }
 
 void HttpPageStartSend(void)

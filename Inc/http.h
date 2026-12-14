@@ -371,7 +371,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "11"
+#define HTTP_UI_VERSION "12"
 static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
@@ -1039,24 +1039,6 @@ static const char HttpUstawWifiAP[]="\
 </div></div>\x0D\x0A\
 ";
 
-static const char HttpUstawEmailNad[]="\
-<div class=\"corner-radius2\" style=\"margin-left: 0px; height: 660px;\">\x0D\x0A\
-<div class=\"corner-radius\" style=\"margin-left: 10px; height: 630px;\">\x0D\x0A\
-  <font class=\"css-font-style\">Skrzynka Nadawcza</font><br>\x0D\x0A\
-  <font class=\"css-font-style2\" ><b>Tryb &nbsp;&nbsp; </b></font><font class=\"css-font-style2\" ><b>IP sewera poczty &nbsp;</b></font><table><tr><td><div id=\"mainselection\"><select name=\"n_s_email_tryb_000\"><option value=\"0\"           >LAN</option><option value=\"1\"           >WiFi</option></select></div></td><td></td><td></td><td></td><td></td><td><input type=\"text\" class=\"textbox\" style=\"width:170px;\" name=\"n_s_email_ip_000\" size=\"17\" maxlength=\"17\" value=\"\"                                           ></td></tr></table>\x0D\x0A\
-  <font class=\"css-font-style2\" ><b>Skrzynka nadawcza &nbsp;</b></font><input type=\"text\" class=\"textbox\" style=\"width:270px;\" name=\"n_s_email_nad_000\" size=\"30\" maxlength=\"40\" value=\"\"                                           >\x0D\x0A\
-  <font class=\"css-font-style2\" ><b>Haslo &nbsp;</b></font><input type=\"text\" class=\"textbox\" style=\"width:270px;\" name=\"n_s_email_has_000\" size=\"30\" maxlength=\"40\" value=\"\"                                           >\x0D\x0A\
-  <font class=\"css-font-style2\" ><b>Port &nbsp;</b></font><input type=\"text\" class=\"textbox\" style=\"width:70px;\" name=\"n_s_email_port_000\" size=\"5\" maxlength=\"5\" value=\"\"                                           >\x0D\x0A\
-<br><br>\x0D\x0A\
-&nbsp;<button type=\"submit\" name=\"n_109_zapisz\" class=\"css_button\">Zapisz</button>\x0D\x0A\
- </form></div></div>\x0D\x0A\
- <div class=\"corner-radius2\" style=\"margin-left: 0px; height: 660px;\">\x0D\x0A\
- <div class=\"corner-radius\" style=\"margin-left: 10px; height: 630px;\">\x0D\x0A\
-  <br><a href=\"lpc.cgi/testemail\" class=\"shiny-button\">Wyslij &nbsp;Email &nbsp;Testowy</a><br>\x0D\x0A\
- <font size=\"4\" color=\"white\">v_info_email_ENC                                                                                    </font>\x0D\x0A\
- <br><br><a href=\"sesjaSMTP.txt\" class=\"shiny-button\">Podglad &nbsp;Sesji &nbsp;SMTP</a><br>\x0D\x0A\
- </div></div>\x0D\x0A\
-";
 /*static const char HttpUstawPunktAP[]="\
 \x0D\x0A\
 <div class=\"corner-radius2\" style=\"margin-left: 0px\">\x0D\x0A\
@@ -1194,6 +1176,7 @@ static const char Http_favicon[]=" ";
 enum { HTTP_PAGE_JS = 1701, HTTP_TT_OK, HTTP_TT_ERROR };
 int HttpSaveTranslation(const char *request);
 void HttpPageStartSend(void);
+void InitUartWifiHttp(void);
 void SendHttpData(char *txt, int size);
 char *HttpLogicParser(char *httpBuff);
 void Http_cgi(char *buf);

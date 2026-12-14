@@ -1442,7 +1442,11 @@ void SendDataToModemWifi(char *txt)
 		ZapisSesjiSMTP(txt, strlen(txt), &adr_flash_SesjaSMTP);
 	}
 	debug_smtp_esp=0;
-	while(HAL_UART_Transmit_DMA(&huart1, txt, strlen(txt))==HAL_BUSY);
+	for(int retry=0; retry<100; ++retry)
+    {
+        if(HAL_UART_Transmit_DMA(&huart1, (uint8_t *)txt, strlen(txt))!=HAL_BUSY) return;
+        HAL_Delay(1);
+    }
 	//while(HAL_UART_Transmit(&huart1, txt, strlen(txt),10)==HAL_BUSY);
 	//dbg3("OK  ");
 }
@@ -2008,51 +2012,29 @@ void InitUartWifi(void)
     	   		ResumptionReceiveDataFromWifi();
 }
 
+void RstWifi(void);
+
 void InitUartWifiHttp(void)
 {
-	UART_HandleTypeDef huart1;
-
-	DMA_HandleTypeDef hdma_usart1_rx;
-	DMA_HandleTypeDef hdma_usart1_tx;
-
-	dbg3("\r\nRST  UART_2 ");
-
-	    HAL_UART_MspDeInit(&huart1);
-    	  HAL_UART_MspInit(&huart1);
-
-    	  huart1.Instance = USART1;
-    	  huart1.Init.BaudRate = 460800;
-    	  huart1.Init.WordLength = UART_WORDLENGTH_8B;
-    	  huart1.Init.StopBits = UART_STOPBITS_1;
-    	  huart1.Init.Parity = UART_PARITY_NONE;
-    	  huart1.Init.Mode = UART_MODE_TX_RX;
-    	  huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
-    	  huart1.Init.OverSampling = UART_OVERSAMPLING_16;
-    	  if (HAL_UART_Init(&huart1) != HAL_OK)
-    	  {
-    	    _Error_Handler(__FILE__, __LINE__);
-    	  }
-
-
-     ResumptionReceiveDataFromWifi();
-    	 // for(i=0;i<_Size_WskFragmentPage;i++) buf_rx2[_Size_BufWifi+i]='a';
-    SendHttpData(&buf_rx2[_Size_BufWifi], PacketLen);
-
-    	  //for(i=0;i<_Size_WskFragmentPage;i++) buf_rx2[_Size_BufWifi+i]=0;
-    	  //SendDataToModemWifi("AT\x0D\x0A");
-    	 // HAL_Delay(300);
-
-    	   ResumptionReceiveDataFromWifi();
-    	  dbg3("\r\nAT ");
-    	      	  SendDataToModemWifi("AT\x0D\x0A");
-    	   		  HAL_Delay(10);
-    	   		  dbg3(buf_rx2);
-    	   		if(strstr(buf_rx2,"busy")||strstr(buf_rx2,"OK"));
-    	   		else
-    	   		{
-    	   			delay_funkc[1]=1;
-    	   		}
-    	   		ResumptionReceiveDataFromWifi();
+    // Never replay the HTTP buffer (it can contain credentials). Recover
+    // using the active UART handle, without scheduling a controller reset.
+    HAL_UART_AbortTransmit(&huart1);
+    ResumptionReceiveDataFromWifi();
+    li_WifiCipsend[0] = li_WifiCipsend[1] = 0;
+    for(int attempt=0; attempt<2; ++attempt)
+    {
+        SendDataToModemWifi("AT\r\n");
+        for(int tick=0; tick<100; ++tick)
+        {
+            HAL_Delay(2);
+            if(strstr(buf_rx2,"\r\nOK\r\n"))
+            {
+                licz_htt=20;
+                return;
+            }
+        }
+    }
+    RstWifi();
 }
 
 void InitUartGSM(void)
@@ -5894,7 +5876,7 @@ void GprsSend(char *px)
     else  pg=&buf_rx[0];
 
     i=0; j=0;
-    while(pg[i]!=0)
+    while(pg[i]!=0 && j<sizeof(info_email)-1)
     {   if(pg[i]=='\r') info_email[j++]=' ';
         else if(pg[i]=='\n');
         else info_email[j++]=pg[i];
@@ -7330,7 +7312,7 @@ if(email==0){
 			  {  port_smtp_p= *(ptr+7)&0x0f;
 				  if(ptr=strstr(ptr,":")){
 				   if((*(ptr+1)>0x20)&&(*(ptr+1)<0x80)){
-				      snprintf(info_email,60,(ptr+1));
+				      snprintf(info_email,60,"%s",ptr+1);
 				      if(strstr(info_email,"450 ")||strstr(info_email,"535 "))
 				      {
 				    	        ResumptionReceiveDataFromWifi();

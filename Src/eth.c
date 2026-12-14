@@ -2603,7 +2603,7 @@ if(packet->tcp.srcport ==   (  ((port_e>>8)&0x00FF)  |  ((port_e<<8)&0xFF00))   
     if(Operation_DATA_SRAM[_Net_pam_podr]>0x0D)
 	{
 	      dbg3("->"); dbg3_roz(&Operation_DATA_SRAM[_Net_pam_podr]);  Operation_DATA_SRAM[_Net_pam_podr+99]=0;
-	      snprintf(info_email,60,&Operation_DATA_SRAM[_Net_pam_podr]);
+	      snprintf(info_email,60,"%s",&Operation_DATA_SRAM[_Net_pam_podr]);
     }
 
 
