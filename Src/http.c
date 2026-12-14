@@ -342,13 +342,9 @@ void load_page(int page)
 		   {
 				HttpPagesBuffer[0]=(char*)HttpStyle;
 			    HttpPagesBuffer[1]=(char *)HttpMenu;
-			    HttpPagesBuffer[2]=(char*)HttpScriptLogic_1;
-			    HttpPagesBuffer[3]=(char*)HttpScriptMenu;
-				HttpPagesBuffer[4]=(char*)HttpWsk_1;
-			    HttpPagesBuffer[5]=(char*)HttpScriptLogic_2;
-			    HttpPagesBuffer[6]=(char*)HttpScriptLogic_3;
-			    HttpPagesBuffer[7]=(char*)HttpScriptLogic_4;
-			    HttpPagesBuffer[8]=0;
+			    HttpPagesBuffer[2]=HttpWsk_1;
+                HttpPagesBuffer[3]=HttpEnd;
+                HttpPagesBuffer[4]=0;
 
 		   }
 	   }
@@ -486,13 +482,9 @@ void load_page(int page)
            HttpPagesBuffer[2]=HttpEtr;   HttpCountOffset[0]=page-30-1;
 
            HttpPagesBuffer[3]=HttpWsk_1;
-           HttpPagesBuffer[4]=HttpWsk_2;
-           HttpPagesBuffer[5]=HttpWsk_3;
-           HttpPagesBuffer[6]=HttpWsk_4;
-           HttpPagesBuffer[7]=HttpWsk_5;
-           HttpPagesBuffer[8]=Http_zapisz;
-		   HttpPagesBuffer[9]=HttpEnd;
-		   HttpPagesBuffer[10]=0;
+           HttpPagesBuffer[4]=Http_zapisz;
+           HttpPagesBuffer[5]=HttpEnd;
+           HttpPagesBuffer[6]=0;
 
 	   }
 	   else if((page>500)&&(page<600))
@@ -583,13 +575,9 @@ void load_page(int page)
 			HttpPagesBuffer[0]=HttpStyle;
 		    HttpPagesBuffer[1]=(char *)HttpMenu;
 		    HttpPagesBuffer[2]=HttpWsk_1;
-		    HttpPagesBuffer[3]=HttpWsk_2;
-		    HttpPagesBuffer[4]=HttpWsk_3;
-		    HttpPagesBuffer[5]=HttpWsk_4;
-		    HttpPagesBuffer[6]=HttpWsk_5;
-		    HttpPagesBuffer[7]=HttpWsk_6;
-		    HttpPagesBuffer[8]=HttpEnd;
-		    HttpPagesBuffer[9]=0;
+		    HttpPagesBuffer[3]=HttpRotSettings;
+           HttpPagesBuffer[4]=HttpEnd;
+           HttpPagesBuffer[5]=0;
 	   }
 	   else
 	   {
@@ -608,7 +596,7 @@ void load_page(int page)
     // The shared bundle already supplies the menu on these pages.
     if(HttpPagesBuffer[0] == HttpStyle && HttpPagesBuffer[1] == HttpMenu)
         for(i = 2; i < _Len_PagesBufferY && HttpPagesBuffer[i]; ++i)
-            if(HttpPagesBuffer[i] == HttpEnd) HttpPagesBuffer[i] = "</body></html>";
+            if(HttpPagesBuffer[i] == HttpEnd) HttpPagesBuffer[i] = "<i hidden id=cfgEnd></i></body></html>";
 #endif
 }
 
@@ -1585,140 +1573,136 @@ for(i=0;i<MAX_INPUT_INITIAL_LOGIC_GATE;i++)
 }
  */
 
-void HttpLogicEntry(void)
+// Both transports use the same fixed-width substitutions. Send just the
+// changed byte runs, keeping the original fragment as a bounded fallback.
+static const char *formKey(const char *source)
 {
-	int i,j,c,itx,top, lg; char ttext[10];  itx=0;    lg=Const.OutNameLogic[0].name;   if(lg>=MAX_SIGOUT) dbg3("\r\nUWAGAA!!!!");
+    if(WhichPage == 18 || WhichPage == 19 || HttpPagesBuffer[0] != HttpStyle) return NULL;
+#define FORM(name) if(source == name) return #name;
+#include "forms_data.inc"
+#undef FORM
+    return NULL;
+}
 
+#define CFG_OPEN "<script type=text/plain class=cfg>"
+#define CFG_CLOSE "</script>"
+static void sendChanges(const char *key, const char *source, char *html, int nr)
+{
+    char delta[768];
+    char *p = delta + sprintf(delta, CFG_OPEN "%s", key);
+    const char *limit = delta + sizeof(delta) - sizeof(CFG_CLOSE);
+    int i = 0;
+    while(source[i])
+    {
+        if(!html[i]) goto fallback;
+        if(source[i] == html[i]) { ++i; continue; }
+        if(limit-p < 12) goto fallback;
+        p += sprintf(p, ",%d:", i);
+        while(source[i] && source[i] != html[i])
+        {
+            if(limit-p < 2 || !html[i]) goto fallback;
+            unsigned char c = html[i++];
+            *p++ = "0123456789ABCDEF"[c >> 4];
+            *p++ = "0123456789ABCDEF"[c & 15];
+        }
+    }
+    if(html[i]) goto fallback;
+    // Encode the available relay/sensor IDs instead of formatting options.
+    if(source == HttpWeCyfr || source == HttpTermost)
+    {
+        if(limit-p < 12 + 5*(_Size_port+2*_Size_te))
+            goto fallback;
+        if(source == HttpWeCyfr)
+        {
+            p += sprintf(p, "\n%d", Const.s_WE[nr-1].pk);
+            for(i=0; i<_Size_port; ++i)
+                if(Const.s_GPIO[i].val == 0) p += sprintf(p,",%d",i+1);
+        }
+        else
+        {
+            p += sprintf(p, "\n%d", Const.s_Term[nr-1].nr_temp);
+            for(i=1; i<_Size_port; ++i)
+            {
+                int humidity=0;
+                for(int j=0; j<2*_Size_te; ++j)
+                    if(Const.s_Czujki[j].addr_DS[8] == i)
+                    {
+                        p += sprintf(p,",%d",i|humidity);
+                        humidity=128;
+                    }
+            }
+        }
+    }
+    strcpy(p, CFG_CLOSE);
+    strcpy(html, delta);
+    return;
+fallback:
+    // These lists exist only in the browser. Never submit an incomplete list.
+    if(source == HttpWeCyfr || source == HttpTermost)
+        strcpy(html, CFG_OPEN "error" CFG_CLOSE);
+}
 
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"<script>\r\nvar txtB=[];var txtC=[];var txtD=[];var txtE=[];var txt=[];var ZdAkt=[];\r\nvar txtA=\"<select name=\\\"n_s_SWX \\\" ><option value='0'          >--- --- --- </option>");
-	itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
+uint32_t FormatHttpImpUlam(int nr_licz, uint32_t val, char *buf);
 
-	for(i=0;i<_Size_port;i++) //nazwy sygnalow wejsciowych
-	{	                        //DS                     //DHT                      //Pt                      //We                      //EOL                      //Li                       //Ti
-		if((Const.s_GPIO[i].val==2)||(Const.s_GPIO[i].val==9)||(Const.s_GPIO[i].val==3)||(Const.s_GPIO[i].val==4)||(Const.s_GPIO[i].val==13)||(Const.s_GPIO[i].val==7)||(Const.s_GPIO[i].val==10))
-		{
-			if((Const.s_GPIO[i].val==9))
-			{
-				 sprintf(&buf_rx2[_Size_BufWifi+itx],"<option value='%d\'          >T: %s</option>",i+1, Const.s_GPIO[i].nazwa);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-				 sprintf(&buf_rx2[_Size_BufWifi+itx],"<option value='%d\'          >W: %s</option>",i+1+60, Const.s_GPIO[i].nazwa);
-			}
-			else sprintf(&buf_rx2[_Size_BufWifi+itx],"<option value='%d\'          >%s</option>",i+1, Const.s_GPIO[i].nazwa);
-
-			itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-			if(itx>_Size_WskFragmentPage){ dbg3(Http_PRZEKROCZONO); buf_rx2[_Size_buf_rx2-1]=0; return; }
-		}
-	}
-
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"</select>\"\r\nvar txtWy=\"<select name=\\\"n_s_SigWy\\\" onchange='this.form.submit()' >");
-	itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	for(i=20;i<_Size__s_gpio;i++)
-	{
-		if(Const.OutNameLogic[0].name==i-20) sprintf(ttext,"selected");
-		else                                sprintf(ttext,"        ");
-		                        //PK                          IR                       PWM
-		if((Const.s_GPIO[i].val==0)||(Const.s_GPIO[i].val==1)||(Const.s_GPIO[i].val==8))
-		{
-			sprintf(&buf_rx2[_Size_BufWifi+itx],"<option value='%d' %s >%s</option>",i-20,ttext,Const.s_GPIO[i].nazwa);
-			itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-			if(itx>_Size_WskFragmentPage){ dbg3(Http_PRZEKROCZONO); buf_rx2[_Size_buf_rx2-1]=0; return; }
-		}
-	}
-
-
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"</select>\"\r\nvar ZdAkt=\"Zdarzenie zaistniale SMS\"\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelLog1=[%d,%d,%d,%d];\r\n",Const.Logic[lg].InitGate[0].logicalOperation\
-																	   	   ,Const.Logic[lg].InitGate[1].logicalOperation\
-																		   ,Const.Logic[lg].InitGate[2].logicalOperation\
-																		   ,Const.Logic[lg].InitGate[3].logicalOperation);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //bramki NAND AND XOR  I sekcji
-
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelLog2=[%d,%d];\r\n",Const.Logic[lg].AddGate[0].logicalOperation\
-																	 ,Const.Logic[lg].AddGate[1].logicalOperation);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //bramki NAND AND XOR  II sekcji
-
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelLog3=[%d];\r\n",Const.Logic[lg].FinGate[0].logicalOperation);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //bramki NAND AND XOR  III sekcji
-
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelLog1=[0,2,3,4];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //bramki NAND AND XOR  I sekcji
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelLog2=[3,0];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);		//bramki NAND AND XOR  II sekcji
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelLog3=[2];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);			//bramki NAND AND XOR  III sekcji
-
-	for(i=0;i<MAX_INITIAL_LOGIC_GATES;i++)
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSel%c=[%d,%d,%d,%d,%d,%d,%d,%d];  ",'A'+i, Const.Logic[lg].InitGate[i].NameInputSignal[0]\
-																								,Const.Logic[lg].InitGate[i].NameInputSignal[1]\
-																								,Const.Logic[lg].InitGate[i].NameInputSignal[2]\
-																								,Const.Logic[lg].InitGate[i].NameInputSignal[3]\
-																								,Const.Logic[lg].InitGate[i].NameInputSignal[4]\
-																								,Const.Logic[lg].InitGate[i].NameInputSignal[5]\
-																								,Const.Logic[lg].InitGate[i].NameInputSignal[6]\
-																								,Const.Logic[lg].InitGate[i].NameInputSignal[7]);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);   //sygnaly wejsciowe operatora A
-
-		    sprintf(&buf_rx2[_Size_BufWifi+itx],"var Bin%c=[%d,%d,%d,%d,%d,%d,%d,%d]; var Out%c=%d\r\n",'A'+i, 0x01&(Var.Logic[lg].IGate[i].binaryInputSignal>>0)\
-		    																					              ,0x01&(Var.Logic[lg].IGate[i].binaryInputSignal>>1)\
-																											  ,0x01&(Var.Logic[lg].IGate[i].binaryInputSignal>>2)\
-																											  ,0x01&(Var.Logic[lg].IGate[i].binaryInputSignal>>3)\
-																											  ,0x01&(Var.Logic[lg].IGate[i].binaryInputSignal>>4)\
-																											  ,0x01&(Var.Logic[lg].IGate[i].binaryInputSignal>>5)\
-																											  ,0x01&(Var.Logic[lg].IGate[i].binaryInputSignal>>6)\
-																											  ,0x01&(Var.Logic[lg].IGate[i].binaryInputSignal>>7),'A'+i, 0x01&(Var.Logic[lg].IGate[i].binaryOutputSignal));  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelI%c=[%d,%d,%d,%d,%d,%d,%d,%d];\r\n",'A'+i, Const.Logic[lg].InitGate[i].inputBuffer[0]\
-																								 ,Const.Logic[lg].InitGate[i].inputBuffer[1]\
-																								 ,Const.Logic[lg].InitGate[i].inputBuffer[2]\
-																								 ,Const.Logic[lg].InitGate[i].inputBuffer[3]\
-																								 ,Const.Logic[lg].InitGate[i].inputBuffer[4]\
-																								 ,Const.Logic[lg].InitGate[i].inputBuffer[5]\
-																								 ,Const.Logic[lg].InitGate[i].inputBuffer[6]\
-																								 ,Const.Logic[lg].InitGate[i].inputBuffer[7]);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);   //sygnaly wejsciowe operatora A
-	}
-
-
-	for(i=0;i<MAX_ADDITIONAL_LOGIC_GATES;i++)
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSel%c=[%d,%d,%d,%d];\r\n",'E'+i,  Const.Logic[lg].AddGate[i].NameInputSignal[0]\
-																					 ,Const.Logic[lg].AddGate[i].NameInputSignal[1]\
-																					 ,Const.Logic[lg].AddGate[i].NameInputSignal[2]\
-																					 ,Const.Logic[lg].AddGate[i].NameInputSignal[3]);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);   //sygnaly wejsciowe operatora A
-
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"var Bin%c=[%d,%d,%d,%d]; var Out%c=%d\r\n",'E'+i,  0x01&(Var.Logic[lg].AGate[i].binaryInputSignal>>0)\
-	    																		               ,0x01&(Var.Logic[lg].AGate[i].binaryInputSignal>>1)\
-	    																		               ,0x01&(Var.Logic[lg].AGate[i].binaryInputSignal>>2)\
-	    																		               ,0x01&(Var.Logic[lg].AGate[i].binaryInputSignal>>3),'E'+i, 0x01&(Var.Logic[lg].AGate[i].binaryOutputSignal));  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelI%c=[%d,%d,%d,%d];\r\n",'E'+i, Const.Logic[lg].AddGate[i].inputBuffer[0]\
-																					 ,Const.Logic[lg].AddGate[i].inputBuffer[1]\
-																					 ,Const.Logic[lg].AddGate[i].inputBuffer[2]\
-																					 ,Const.Logic[lg].AddGate[i].inputBuffer[3]);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);   //sygnaly wejsciowe operatora A
-	}
-
-
-	for(i=0;i<MAX_FINAL_LOGIC_GATES;i++)
-	{
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSel%c=[%d,%d];\r\n",'G'+i,  Const.Logic[lg].FinGate[i].NameInputSignal[0]\
-																			   ,Const.Logic[lg].FinGate[i].NameInputSignal[1]);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);   //sygnaly wejsciowe operatora A
-
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"var Bin%c=[%d,%d]; var Out%c=%d\r\n",'G'+i,  0x01&(Var.Logic[lg].FGate[i].binaryInputSignal>>0)\
-	    																                 ,0x01&(Var.Logic[lg].FGate[i].binaryInputSignal>>1),'G'+i, 0x01&(Var.Logic[lg].FGate[i].binaryOutputSignal));  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-		sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelI%c=[%d,%d];\r\n",'G'+i, Const.Logic[lg].FinGate[i].inputBuffer[0]\
-																			   ,Const.Logic[lg].FinGate[i].inputBuffer[1]);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);   //sygnaly wejsciowe operatora A
-	}
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelIA=[1,2,0,1,0,0,2,1];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);   //sygnaly invert operatora A
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelIB=[1,2,0,1,0,0,0,1];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //sygnaly invert operatora B
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelIC=[1,1,1,1,1,1,2,1];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //sygnaly invert operatora C
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelID=[0,2,0,1,0,0,0,1];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //sygnaly invert operatora D
-
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelE=[0,0,4,4];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);    //sygnaly posr opeartora E
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelIE=[0,2,1,1];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //sygnaly invert opeartora E
-
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelF=[4,3,2,0];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);    //sygnaly posr opeartora F
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelIF=[0,0,0,1];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //sygnaly invert opeartora F
-
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelG=[0,2];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);    //sygnaly posr opeartora G
-	//sprintf(&buf_rx2[_Size_BufWifi+itx],"var tabSelIG=[1,0];\r\n");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  //sygnaly invert opeartora G
-
-	if(itx>_Size_WskFragmentPage){ dbg3(Http_PRZEKROCZONO); buf_rx2[_Size_buf_rx2-1]=0; return; }
-
-
+char *HttpFormData(int page, int fragment)
+{
+    char *start = &buf_rx2[_Size_BufWifi], *p = start;
+    int i, k;
+    if(page >= 31 && page <= 34 && fragment == 3)
+    {
+        int n = page - 31;
+        char a[16], b[16];
+        p += sprintf(p, CFG_OPEN "limits,%d", n+1);
+        p = portText(p, Const.s_Imp[n].jedn, sizeof(Const.s_Imp[n].jedn));
+        for(k=1; k<=4; ++k)
+        {
+            FormatHttpImpUlam(n, Const.s_Imp[n].prog1_ulam[k], a);
+            FormatHttpImpUlam(n, Const.s_Imp[n].prog2_ulam[k], b);
+            p += sprintf(p, "\n%d,%s,%d,%s", Const.s_Imp[n].prog1_dzies[k], a,
+                         Const.s_Imp[n].prog2_dzies[k], b);
+        }
+    }
+    else if(page == 902 && fragment == 2)
+    {
+        p += sprintf(p, CFG_OPEN "rotation");
+        for(i=0; i<_Size_wy; ++i)
+        {
+            int port = t_wy[i];
+            if(port < 1 || port > _Size_port) continue;
+            int mode = Const.s_GPIO[port-1].val;
+            if(mode != 8 && mode != 0) continue;
+            p += sprintf(p, "\n%d,%d,%d,%d", port, i+1, mode, Const.s_Rot[0].ma[i]);
+            p = portText(p, Const.s_GPIO[port-1].nazwa, 30);
+        }
+    }
+    else if(page == 1669 && fragment == 2 && HttpPagesBuffer[2] == HttpWsk_1)
+    {
+        int lg = Const.OutNameLogic[0].name;
+        if(lg >= MAX_SIGOUT) return "<p>Brak wyjscia</p>";
+        p += sprintf(p, CFG_OPEN "logic,%d", lg);
+        for(i=0; i<_Size_port; ++i)
+        {
+            if(p-start > _Size_WskFragmentPage-96) return "<p>Blad danych</p>";
+            p += sprintf(p, "\n%d,%d", i, Const.s_GPIO[i].val);
+            p = portText(p, Const.s_GPIO[i].nazwa, 30);
+        }
+#define GATES(config,state,count,width) do { \
+        for(i=0; i<count; ++i) { \
+            if(p-start > _Size_WskFragmentPage-256) return "<p>Blad danych</p>"; \
+            p += sprintf(p,"\nG,%d,%d,%d",Const.Logic[lg].config[i].logicalOperation, \
+                Var.Logic[lg].state[i].binaryInputSignal, Var.Logic[lg].state[i].binaryOutputSignal); \
+            for(k=0; k<width; ++k) p += sprintf(p,",%d,%d", \
+                Const.Logic[lg].config[i].NameInputSignal[k], Const.Logic[lg].config[i].inputBuffer[k]); \
+        } \
+    } while(0)
+        GATES(InitGate, IGate, 4, 8);
+        GATES(AddGate, AGate, 2, 4);
+        GATES(FinGate, FGate, 1, 2);
+#undef GATES
+    }
+    else return NULL;
+    strcpy(p, CFG_CLOSE);
+    return start;
 }
 
 void HttpRst(int ktr)
@@ -2481,7 +2465,9 @@ char* HttpParser(char*buf,int nr)   //asp
 {
 	char *ptr,*ptr1,*ptr2,*ptr3,var[51],var2[51],bufff[10],m,m1,n,ile_option; int i,j,k,o,pp,po,wilgtemp,h;  char spa[9];
 	ekran_bit|=0x02; delay_funkc[24]=1; //wstrzymuj wyswietlanie tft
-	sprintf(&buf_rx2[_Size_BufWifi],buf);
+	const char *key = formKey(buf);
+    if(key) strcpy(&buf_rx2[_Size_BufWifi], buf);
+    else sprintf(&buf_rx2[_Size_BufWifi],buf);
 	ptr2=&buf_rx2[_Size_BufWifi];      sprintf(bufff,"%03d",nr);
 
    do
@@ -3021,62 +3007,6 @@ char* HttpParser(char*buf,int nr)   //asp
 	    }
 
 
-	    if(ptr=strstr(ptr2,"v_seltempwilg"))
-	    {
-	          k=0;
-	          sprintf(spa,"        ");
-	          if(Const.s_Term[nr-1].nr_temp==0) sprintf(spa,"selected");
-	          sprintf(buf_p,"<option value=\"T00\" %s > ---------- </option>\x0D\x0A",spa);
-	          for(j=0;j<53;j++) *(ptr+k*53+j)=buf_p[j];
-	          k++;
-
-	          for(pp=1;pp<_Size_port;pp++)
-	          {
-	        	po=0;
-	        	for(i=0;i<(2*_Size_te);i++)
-	            {
-	        	  if(Const.s_Czujki[i].addr_DS[8]==pp)
-	        	  {
-	        		  sprintf(spa,"        ");
-	        		  if(po==0)
-	        		  {  po=1;
-	        		     if(Const.s_Term[nr-1].nr_temp==pp) sprintf(spa,"selected");
-	        		     sprintf(buf_p,"<option value=\"T%02d\" %s >Temp. port %d</option>\x0D\x0A",pp,spa,pp);
-	        		     if(pp<10) m=53; else m=54;
-	        		  }
-	        		  else
-	        		  {	 if(Const.s_Term[nr-1].nr_temp==(pp|0x80)) sprintf(spa,"selected");
-	        			 sprintf(buf_p,"<option value=\"W%02d\" %s >Wilgot. port %d</option>\x0D\x0A",pp,spa,pp);
-	        			 if(pp<10) m=55; else m=56;
-	        		  }
-	        		  for(j=0;j<m;j++) *(ptr+k*57+j)=buf_p[j];
-	        		  k++;
-	        	  }
-	            }
-	          }
-	    }
-	    if(ptr=strstr(ptr2,"v_selautowe"))
-	    {
-	        k=0;
-	    	sprintf(spa,"        ");
-	    	if(Const.s_WE[nr-1].pk==0) sprintf(spa,"selected");
-	    	sprintf(buf_p,"<option value=\"P00\" %s > ---- </option>\x0D\x0A",spa);
-	          for(j=0;j<47;j++) *(ptr+k*47+j)=buf_p[j];
-	          k++;
-
-	    	for(i=0;i<_Size_port;i++)
-	    	{
-	    		if(Const.s_GPIO[i].val==0)
-	    		{
-	    			sprintf(spa,"        ");
-	    			if(Const.s_WE[nr-1].pk==i+1) sprintf(spa,"selected");
-	    			sprintf(buf_p,"<option value=\"P%02d\" %s >port %d</option>\x0D\x0A",i+1,spa,i+1);
-       		        if((i+1)<10) m=47; else m=48;
-	      		      for(j=0;j<m;j++) *(ptr+k*49+j)=buf_p[j];
-	      		      k++;
-	    		}
-	    	}
-	    }
 	    if(ptr=strstr(ptr2,"(<<<<*)"))
 	    {
 	         sprintf(buf_p,"%dpx;  ",174+(53*(ddo-(odd-1)))+10);
@@ -4013,7 +3943,8 @@ else if(strstr(var,"s_WE_param1")) //SELECT
 
    }while(1);
 
-	return &buf_rx2[_Size_BufWifi];
+	if(key) sendChanges(key, buf, &buf_rx2[_Size_BufWifi], nr);
+    return &buf_rx2[_Size_BufWifi];
 
 
 }
@@ -5911,7 +5842,7 @@ int HttpCommandSendService(void)    //"SEND OK"
 
 
         // These fragments contain encoded data, never HTML placeholders.
-             char *compact = NULL;
+             char *compact = HttpFormData(WhichPage, WhichFragmentPage);
              if(WhichPage == 6 || WhichPage == 15)
              {
                  if(WhichFragmentPage == 1) http_itx = odd - 1;
@@ -5930,16 +5861,7 @@ int HttpCommandSendService(void)    //"SEND OK"
                      compact = HttpTranslationData(WhichPage - 801);
              }
 
-if((WhichPage>30)&&(WhichPage<35))
-{
-	      if(WhichFragmentPage==3){ HttpLiczProgi_Start();  HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi]; }
-	 else if(WhichFragmentPage==4){ HttpLiczProgi((WhichPage-30),'g'); HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];}
-	 else if(WhichFragmentPage==5){ HttpLiczProgi((WhichPage-30),'d'); HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];}
-	 else if(WhichFragmentPage==6){ HttpLiczProgi((WhichPage-30),'t'); HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];}
-	 else if(WhichFragmentPage==7){ HttpLiczProgi((WhichPage-30),'m'); HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];}
 
-
-}
 
 if((WhichPage>70)&&(WhichPage<78)){
     if((WhichFragmentPage>2)&&(WhichFragmentPage<23))
@@ -6024,14 +5946,7 @@ if((WhichPage==7)||(WhichPage==991))  //RST
 	}
 }
 
-if(WhichPage==1669)  //Operacje logiczne
-{
-	if(WhichFragmentPage==4)
-	{
-		HttpLogicEntry();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-}
+
 
 if(WhichPage==82)     //wybor_wykres
 {  if(WhichFragmentPage==1)
@@ -6374,30 +6289,7 @@ if(WhichPage==990)
 }
 
 
-if(WhichPage==902)  //Rotacja
-{
-	if(WhichFragmentPage==2)
-	{
-		HttpRot_start();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==3)
-	{
-		if(HttpRot_it()==1) WhichFragmentPage--;
-		else                WhichFragmentPage=5;
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==6)
-	{
-		HttpRot_1();  HttpCount--;
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==7)
-	{
-		HttpRot_2();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-}
+
 
 
 
@@ -6654,139 +6546,3 @@ void base64_decode(const char *data,
 }
 
 */
-
-int zmHttpRot;
-void HttpRot_start()
-{
-	int i,j,itx,kx,k;  itx=0;   zmHttpRot=0;
-
-
-sprintf(&buf_rx2[_Size_BufWifi+itx],"<div class=\"corner-radius2\" style=\"margin-left: 0px; width: 440px; height: 1960px;\" >\r\n\
-<div class=\"corner-radius\"  style=\"margin-left: 5px; width: 410px; height: 1930px;\" >\r\n\
-<table><tr><td><font class=\"css-font-style\">&nbsp;Ustalanie Cyklu Rotacji</font></td></tr></table>\r\n\
-<table><tr><td><font size=\"4\" color=\"#9edf0f\" style=\"padding: 0px;\"><b> &nbsp;Cykl rot.&nbsp;</b></font></td><td width=\"27px\"></td>");
-itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-for(i=0;i<8;i++){
-  sprintf(&buf_rx2[_Size_BufWifi+itx],"<td width=\"30px\"><font size=\"4\" color=\"#9edf0f\"><b>%d</b></font></td>\r\n",i+1);
-  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-}
-sprintf(&buf_rx2[_Size_BufWifi+itx],"</tr></table>\r\n<table><tr>\r\n");
-itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-sprintf(&buf_rx2[_Size_BufWifi+itx],"<td width=\"40px\"><font size=\"4\" color=\"#ccc\">Port</font></td>\r\n<td width=\"40px\"><font size=\"4\" color=\"#ccc\">Typ</font></td>\r\n");   itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-sprintf(&buf_rx2[_Size_BufWifi+itx],"</tr></table>\r\n<table>\r\n<td><input type=\"checkbox\" name=\"n_s_xxROTxx\" class=\"regular-checkbox checkbox\" checked /></td>\r\n");
-itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpRot_start itx !!!");
-}
-
-
-int HttpRot_it()
-{
-	int i,j,itx,kx,k;  itx=0;
-
-  k=0;
-  for(i=zmHttpRot;i<_Size_wy;i++)
-  {
-	  if((Const.s_GPIO[t_wy[i]-1].val==8)||(Const.s_GPIO[t_wy[i]-1].val==0))    // IR || PK
-	  {
-
-	      if(Const.s_GPIO[t_wy[i]-1].val==8)  //IR
-	      {
-              sprintf(buf_p,"IR");
-	      }
-	      else if(Const.s_GPIO[t_wy[i]-1].val==0)  //PK
-	      {
-	    	  sprintf(buf_p,"PK");
-	      }
-
-	      sprintf(&buf_rx2[_Size_BufWifi+itx],"<tr><td width=\"40px\"><font size=\"4\" color=\"#ccc\">%02d </font></td><td width=\"40px\"><font size=\"4\" color=\"#ccc\">%s</font></td></td><td width=\"27px\"></td>\r\n",t_wy[i],buf_p);
-	      itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-	      for(j=0;j<8;j++)
-	      {
-	         sprintf(&buf_rx2[_Size_BufWifi+itx],"<td width=\"30px\"><input type=\"checkbox\" id=\"wr_checkboxS%03d_%03d\" name=\"n_s_Rot_akt%03d_%03d\" class=\"regular-checkbox checkbox\"         /><label for=\"wr_checkboxS%03d_%03d\"></label></td>\r\n",j+1,i+1,j+1,i+1,j+1,i+1);
-	         itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	      }
-	      k++;
-	  }
-      if(k==2){  zmHttpRot=i+1;    return 1;   }
-  }
-
-  sprintf(&buf_rx2[_Size_BufWifi+itx],"</tr></table><font size=\"2\" color=\"#eeeeee\"><b>Wybrane porty ustawic jako 'Przekaznik' lub 'Sterowanie IR'</b></font><br><br>\r\n<table><tr>\r\n<td><font class=\"css-font-style2\">Interwal&nbsp;czasowy&nbsp;miedzy&nbsp;cyklami</font></td></tr></table>");
-  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-  return 0;
-
-}
-
-int HttpRot_1()
-{
-	int i,j,itx,kx,k;  itx=0;
-
-
-sprintf(&buf_rx2[_Size_BufWifi+itx],"<table><tr>\r\n\ 
- <td><td width=\"100px\"></td><td><div id=\"mainselection\"><select name=\"n_s_Rot_dob_001\" ><option value=\"00\"          > -- </option><option value=\"01\"          >1 doba</option><option value=\"02\"          >2 doby</option><option value=\"03\"          >3 doby</option><option value=\"04\"          >4 doby</option><option value=\"05\"          >5 dob</option><option value=\"06\"          >6 dob</option><option value=\"07\"          >7 dob</option></select></div></td>\r\n\
- <td><td width=\"40px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_int_001\" size=\"5\" maxlength=\"5\" value=\"00:01\"  onkeypress=\"return maskujKlawisze(event, ':0123456789');\"><font class=\"css-font-style2\">g:m</font></td>\r\n\  
-</tr></table> \r\n\
-<table><tr>\r\n\
- <td><font class=\"css-font-style2\">odmierzany od godziny</font></td>\r\n\ 
-<td width=\"20px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_sta_001\" size=\"5\" maxlength=\"5\" value=\"00:01\"  onkeypress=\"return maskujKlawisze(event, ':0123456789');\"><font class=\"css-font-style2\">g:m</font></td>\r\n\ 
-</tr></table>  <br>\r\n\
- <table><tr>\r\n\
- <td><font class=\"css-font-style2\">Alarmowy prog temperatury</font></td>\r\n\ 
-<td width=\"5px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_max_001\" size=\"5\" maxlength=\"5\" value=\"+50.0\"  onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">°C</font></td>\r\n\ 
-</tr></table> \r\n\
- <table><tr>\r\n\
- <td><font class=\"css-font-style2\">prog zatrzymujacy rotacje</font></td>\r\n\ 
- <td width=\"20px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_min_001\" size=\"5\" maxlength=\"5\" value=\"+50.0\"  onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">°C</font></td>\r\n\ 
- </tr></table><table><tr>\r\n\
- <td><font class=\"css-font-style2\">o czasie zwloki</font></td>\r\n\ 
-<td width=\"20px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_rea_001\" size=\"5\" maxlength=\"5\" value=\"00:01\"  onkeypress=\"return maskujKlawisze(event, ':0123456789');\"><font class=\"css-font-style2\">m:s</font></td>\r\n\ 
-</tr></table>\r\n\
-<table><tr>\r\n\
-<td><font class=\"css-font-style2\">i histerezie</font></td>\r\n\ 
-<td width=\"20px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_hist_001\" size=\"5\" maxlength=\"5\" value=\"+00.5\"  onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">°C</font></td>\r\n\ 
-</tr></table>\r\n\
- <table><tr><td><font class=\"css-font-style2\">dla czujnika temperatury z portu nr </font><font size=\"5\" color=\"#eeeeee\">1</font><br><font size=\"2\" color=\"#eeeeee\"><b>( port 1&nbsp; nalezy ustawic jako &nbsp;' Temperatura ' )</b></font></td></tr></table><br> \r\n\
- <table><tr><td><font class=\"css-font-style2\">Alarm przekaznikowy z portu nr </font><font size=\"5\" color=\"#eeeeee\">33</font><br><font size=\"2\" color=\"#eeeeee\"><b>( port 33&nbsp; nalezy ustawic jako &nbsp;' Termostat ' )</b></font></td></tr></table> \r\n ");
-itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-	  sprintf(&buf_rx2[_Size_BufWifi+itx],"<br><br><button type=\"submit\" name=\"n_109_zapisz\" class=\"css_button\">Zapisz</button>\r\n</form>\r\n</div></div>\r\n");
-	  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
- if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpRot_1 itx !!!");
-
-}
-
-int HttpRot_2()
-{
-	int i,j,itx,kx,k;  itx=0;
-
-	  sprintf(&buf_rx2[_Size_BufWifi+itx],"<div class=\"corner-radius2\" style=\"margin-left: 0px width: 430px; height: 940px;\">\r\n\
- <div class=\"corner-radius\" style=\"margin-left: 35px width: 400px; height: 910px;\">\r\n\
- <table><tr><td><font class=\"css-font-style\">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Nazwy Portów  </font></td></tr></table>\r\n\
- <table><tr><td><font size=\"4\" color=\"#ccc\" style=\"padding: 20px;\">PK - &nbsp;&nbsp;wyjscie przekaznikowe</font></td></tr></table>\r\n\
- <table><tr><td><font size=\"4\" color=\"#ccc\" style=\"padding: 20px;\">IR - &nbsp;&nbsp;wyjscie IRDA</font></td></tr></table>\r\n\
- <table>\r\n");
-	  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-	  for(i=0;i<_Size_wy;i++)
-	  {  if((Const.s_GPIO[t_wy[i]-1].val==8)||(Const.s_GPIO[t_wy[i]-1].val==0))    // IR || PK
-	     {
-		      sprintf(&buf_rx2[_Size_BufWifi+itx],"<tr><td><font size=\"4\" color=\"#ccc\">&nbsp;- &nbsp; </font><font size=\"4\" color=\"#eee\"> %s</font></td></tr>\r\n",Const.s_GPIO[t_wy[i]-1].nazwa);
-		 	  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	     }
-	  }
-
-	  sprintf(&buf_rx2[_Size_BufWifi+itx],"</table>\r\n\
- </div></div>\r\n");
-      itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
- if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpRot_2 itx !!!");
-
-}
-
-
-

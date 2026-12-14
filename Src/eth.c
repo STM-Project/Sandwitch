@@ -1797,6 +1797,14 @@ void f_open()
 
 
 
+char *form = HttpFormData(WhichPage, WhichFragmentPage);
+if(form)
+{
+    WskPage[ux] = form;
+    ++WhichFragmentPage;
+    WskPagesFrag[ux] = 0;
+    return;
+}
 if(WhichPage == 15 || WhichPage == 6)
 {
     if(WhichFragmentPage == 1) http_itx = odd - 1;
@@ -1809,16 +1817,7 @@ if(WhichPage == 15 || WhichPage == 6)
         return;
     }
 }
-if((WhichPage>30)&&(WhichPage<35))
-{
-	      if(WhichFragmentPage==3){ HttpLiczProgi_Start();  HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi]; }
-	 else if(WhichFragmentPage==4){ HttpLiczProgi((WhichPage-30),'g'); HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];}
-	 else if(WhichFragmentPage==5){ HttpLiczProgi((WhichPage-30),'d'); HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];}
-	 else if(WhichFragmentPage==6){ HttpLiczProgi((WhichPage-30),'t'); HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];}
-	 else if(WhichFragmentPage==7){ HttpLiczProgi((WhichPage-30),'m'); HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];}
 
-
-}
 
 
 
@@ -1900,14 +1899,7 @@ if((WhichPage==7)||(WhichPage==991))  //RST
 	}
 }
 
-if(WhichPage==1669)  //Operacje logiczne
-{
-	if(WhichFragmentPage==4)
-	{
-		HttpLogicEntry();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-}
+
 
 if(WhichPage > 800 && WhichPage < 900 && WhichFragmentPage == 2)
 {
@@ -2279,30 +2271,7 @@ if(WhichPage==990)
 }
 
 
-if(WhichPage==902)  //Rotacja
-{
-	if(WhichFragmentPage==2)
-	{
-		HttpRot_start();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==3)
-	{
-		if(HttpRot_it()==1) WhichFragmentPage--;
-		else                WhichFragmentPage=5;
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==6)
-	{
-		HttpRot_1();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==7)
-	{
-		HttpRot_2();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-}
+
 
 
 

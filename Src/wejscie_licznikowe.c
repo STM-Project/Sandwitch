@@ -324,41 +324,6 @@ int stan_licznika_Tim4_Etr()
 	return __HAL_TIM_GET_COUNTER(&htim4);
 }
 
-void HttpLiczProgi_Start()
-{
-	int i,j,itx,kx,ap;  itx=0;
-
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"<div class=\"corner-radius4\" style=\"margin-left: 0px;width: 550px;height: 830px;\">\r\n\
- <div class=\"corner-radius3\" style=\"margin-left: 10px;width: 520px;height: 800px;\">\r\n\
- <font class=\"css-font-style\" style=\"font-family: Courier\"><b>Progi Alarmowe dla powiadamiania  </b></font><br>\r\n\
- <font size=\"3\" color=\"#eeeeee\" >&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --</font><br>\r\n");   itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-}
-
-void HttpLiczProgi(int Etr_nr, char cc)
-{
-	int i,j,itx,kx,ap;  itx=0;
-
-     if(cc=='g') sprintf(buf_p,"godzinny");
-else if(cc=='d') sprintf(buf_p,"dobowy");
-else if(cc=='t') sprintf(buf_p,"tygodniowy");
-else if(cc=='m') sprintf(buf_p,"miesieczny");
-
- sprintf(&buf_rx2[_Size_BufWifi+itx],"<font class=\"css_list\">Prog 1 (%s)</font>&nbsp;&nbsp;\r\n\
- <input type=\"text\" class=\"textbox\" style=\"width: 70px\" name=\"n_s_pEtr%cd1_%03d\" size=\"7\" maxlength=\"7\" value=\"       \">\r\n\
- <font class=\"css_list\" style=\"padding: 0px;color:#e0e0e0;\" ><b>.</b></font>\r\n\
- <input type=\"text\" class=\"textbox\" style=\"width: 50px\" name=\"n_s_pEtr%cu1_%03d\" size=\"5\" maxlength=\"5\" value=\"     \">&nbsp;\r\n\
- <font class=\"css_list\" style=\"padding: 0px;color:#e0e0e0;\" >%s</font><br>\r\n\
- <font class=\"css_list\">Prog 2 (%s)</font>&nbsp;&nbsp;\r\n\
- <input type=\"text\" class=\"textbox\" style=\"width: 70px\" name=\"n_s_pEtr%cd2_%03d\" size=\"7\" maxlength=\"7\" value=\"       \">\r\n\
- <font class=\"css_list\" style=\"padding: 0px;color:#e0e0e0;\" ><b>.</b></font>\r\n\
- <input type=\"text\" class=\"textbox\" style=\"width: 50px\" name=\"n_s_pEtr%cu2_%03d\" size=\"5\" maxlength=\"5\" value=\"     \">&nbsp;\r\n\
- <font class=\"css_list\" style=\"padding: 0px;color:#e0e0e0;\" >%s</font><br>\r\n\
- <br>\r\n",buf_p,cc,Etr_nr,cc,Etr_nr,Const.s_Imp[Etr_nr-1].jedn,buf_p,cc,Etr_nr,cc,Etr_nr,Const.s_Imp[Etr_nr-1].jedn);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
- if(cc=='m'){ sprintf(&buf_rx2[_Size_BufWifi+itx],"</div></div>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]); }
-
-}
-
 void LicznikRej()
 {
    #ifdef _REJ

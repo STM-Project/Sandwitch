@@ -371,7 +371,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "10"
+#define HTTP_UI_VERSION "11"
 static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
@@ -673,6 +673,8 @@ static const char HttpMapaLora_4[]="\
 
 
 
+char *HttpFormData(int page, int fragment);
+static const char HttpRotSettings[]="<table><tr>\r\n <td><td width=\"100px\"></td><td><div id=\"mainselection\"><select name=\"n_s_Rot_dob_001\" ><option value=\"00\"          > -- </option><option value=\"01\"          >1 doba</option><option value=\"02\"          >2 doby</option><option value=\"03\"          >3 doby</option><option value=\"04\"          >4 doby</option><option value=\"05\"          >5 dob</option><option value=\"06\"          >6 dob</option><option value=\"07\"          >7 dob</option></select></div></td>\r\n <td><td width=\"40px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_int_001\" size=\"5\" maxlength=\"5\" value=\"00:01\"  onkeypress=\"return maskujKlawisze(event, ':0123456789');\"><font class=\"css-font-style2\">g:m</font></td>\r\n</tr></table> \r\n<table><tr>\r\n <td><font class=\"css-font-style2\">odmierzany od godziny</font></td>\r\n<td width=\"20px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_sta_001\" size=\"5\" maxlength=\"5\" value=\"00:01\"  onkeypress=\"return maskujKlawisze(event, ':0123456789');\"><font class=\"css-font-style2\">g:m</font></td>\r\n</tr></table>  <br>\r\n <table><tr>\r\n <td><font class=\"css-font-style2\">Alarmowy prog temperatury</font></td>\r\n<td width=\"5px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_max_001\" size=\"5\" maxlength=\"5\" value=\"+50.0\"  onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">°C</font></td>\r\n</tr></table> \r\n <table><tr>\r\n <td><font class=\"css-font-style2\">prog zatrzymujacy rotacje</font></td>\r\n <td width=\"20px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_min_001\" size=\"5\" maxlength=\"5\" value=\"+50.0\"  onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">°C</font></td>\r\n </tr></table><table><tr>\r\n <td><font class=\"css-font-style2\">o czasie zwloki</font></td>\r\n<td width=\"20px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_rea_001\" size=\"5\" maxlength=\"5\" value=\"00:01\"  onkeypress=\"return maskujKlawisze(event, ':0123456789');\"><font class=\"css-font-style2\">m:s</font></td>\r\n</tr></table>\r\n<table><tr>\r\n<td><font class=\"css-font-style2\">i histerezie</font></td>\r\n<td width=\"20px\"></td><td><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Rot_hist_001\" size=\"5\" maxlength=\"5\" value=\"+00.5\"  onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">°C</font></td>\r\n</tr></table>\r\n <table><tr><td><font class=\"css-font-style2\">dla czujnika temperatury z portu nr </font><font size=\"5\" color=\"#eeeeee\">1</font><br><font size=\"2\" color=\"#eeeeee\"><b>( port 1&nbsp; nalezy ustawic jako &nbsp;' Temperatura ' )</b></font></td></tr></table><br> \r\n <table><tr><td><font class=\"css-font-style2\">Alarm przekaznikowy z portu nr </font><font size=\"5\" color=\"#eeeeee\">33</font><br><font size=\"2\" color=\"#eeeeee\"><b>( port 33&nbsp; nalezy ustawic jako &nbsp;' Termostat ' )</b></font></td></tr></table> \r\n <br><br><button type=\"submit\" name=\"n_109_zapisz\" class=\"css_button\">Zapisz</button>\r\n</form>\r\n</div></div>\r\n";
 static const char HttpStartTT[]="\
 \
 <div class=\"corner-radius4\" style=\"margin-left: 0px;width: 370px;height: 5430px;\">\x0D\x0A\
@@ -1592,6 +1594,7 @@ div { margin: 20px; }\x0D\x0A\
 "
 "const deviceId=document.getElementById('device-id');\n"
 "if(deviceId) deviceId.insertAdjacentHTML('beforebegin',`<ul><li><a href='#' id='current'>Menu&nbsp;&#9660;</a><ul><li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><small>Nr ident. ${deviceId.textContent}</small></li></ul></li></ul>`);\n"
+#include "forms_ui.inc"
 #include "translation_ui.inc"
 #include "notifications_ui.inc"
 #include "ports_ui.inc"
