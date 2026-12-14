@@ -128,14 +128,19 @@ unsigned short enc28j60PhyRead(unsigned char address)
 	enc28j60Write(MICMD, MICMD_MIIRD);
 
 	// wait until the PHY read completes
-	while(enc28j60Read(MISTAT) & MISTAT_BUSY);
+	for (unsigned polls=0; enc28j60Read(MISTAT) & MISTAT_BUSY; ++polls) {
+        if (polls>=64) {
+            enc28j60Write(MICMD,0);
+            return 0;
+        }
+    }
 
 	// quit reading
 	enc28j60Write(MICMD, 0x00);
 
 	// get data value
 	data  = enc28j60Read(MIRDL);
-	data |= enc28j60Read(MIRDH);
+	data |= (unsigned short)enc28j60Read(MIRDH) << 8;
 	// return the data
 	return data;
 }
@@ -422,8 +427,15 @@ void enc28j60WriteBuffer(unsigned short len, unsigned char* data)
 void enc28j60PacketSend(uint16_t len, unsigned char* packet)
 	{
        // Check no transmit in progress
+        uint32_t started=HAL_GetTick();
         while (enc28j60ReadOp(ENC28J60_READ_CTRL_REG, ECON1) & ECON1_TXRTS)
         {
+                // A failed transmission must not block ESP or the RTC.
+                if (HAL_GetTick()-started>=20u) {
+                        enc28j60WriteOp(ENC28J60_BIT_FIELD_SET, ECON1, ECON1_TXRST);
+                        enc28j60WriteOp(ENC28J60_BIT_FIELD_CLR, ECON1, ECON1_TXRST);
+                        return;
+                }
                 // Reset the transmit logic problem. See Rev. B4 Silicon Errata point 12.
                 if( (enc28j60Read(EIR) & EIR_TXERIF) ) {
                         enc28j60WriteOp(ENC28J60_BIT_FIELD_SET, ECON1, ECON1_TXRST);

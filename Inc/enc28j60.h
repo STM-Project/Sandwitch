@@ -130,6 +130,8 @@ unsigned short NextPacketPtr;
 #define PHHID2           0x03
 #define PHCON2           0x10
 #define PHSTAT2          0x11
+#define PHSTAT2_LSTAT    0x0400
+unsigned short enc28j60PhyRead(unsigned char address);
 #define PHIE             0x12
 #define PHIR             0x13
 #define PHLCON           0x14

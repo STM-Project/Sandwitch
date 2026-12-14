@@ -4239,6 +4239,7 @@ void clockFromUtc(uint32_t utc)
     WpisDatyNaPodtrzymanie();
     wifiFresh=clockPhase==CLOCK_WIFI_WAIT;
     wifiSync=HAL_GetTick();
+    dbg3(wifiFresh ? "\r\nNTP WiFi OK" : "\r\nNTP LAN OK");
     clockStep(wifiFresh ? CLOCK_RETRY : CLOCK_SYNCED);
 }
 
@@ -4247,7 +4248,23 @@ void clockFromUtc(uint32_t utc)
 void clockLanService(void)
 {
     uint8_t frame[90]={0};
-    if (HAL_GetTick()-wifiSync>=3600000u) wifiFresh=0;
+    static uint32_t lastPoll;
+    static uint8_t link, checked;
+    uint32_t now=HAL_GetTick();
+    if (now-wifiSync>=3600000u) wifiFresh=0;
+    if (!checked || now-lastPoll>=1000u) {
+        lastPoll=now;
+        checked=1;
+        unsigned status=enc28j60PhyRead(PHSTAT2);
+        unsigned up=status!=0xffff && (status & PHSTAT2_LSTAT);
+        if (up!=link) {
+            link=up;
+            if (up && clockPhase!=CLOCK_WIFI_WAIT && clockPhase!=CLOCK_GSM_WAIT)
+                clockStep(CLOCK_LAN);
+            if (!up && clockPhase==CLOCK_SYNCED) clockStep(CLOCK_WIFI);
+        }
+    }
+    if (!link && clockPhase<=CLOCK_NTP) goto fallback;
     switch (clockPhase) {
     case CLOCK_SYNCED:
     case CLOCK_RETRY:
@@ -4259,7 +4276,7 @@ void clockLanService(void)
         goto fallback;
     case CLOCK_WIFI:
     case CLOCK_WIFI_WAIT:
-        if (!clockInTime(clockPhase==CLOCK_WIFI ? 6000 : 3500)) clockStep(CLOCK_GSM);
+        if (!clockInTime(clockPhase==CLOCK_WIFI ? 20000 : 4500)) clockStep(CLOCK_GSM);
         return;
     case CLOCK_GSM:
     case CLOCK_GSM_WAIT:
@@ -4267,7 +4284,7 @@ void clockLanService(void)
         return;
     default: break;
     }
-    if (!IpMyConfig.ip || !IpMyConfig.gateway) goto fallback;
+    if (!link || !IpMyConfig.ip || !IpMyConfig.gateway) goto fallback;
     if (email_enc || retremail || http_wstrz) {
         if (clockInTime(5000)) return;
         goto fallback;
