@@ -1984,7 +1984,7 @@ void ResetFlash()  //rst
 	    Const.s_Czujki[i].alarm_pk= 0;
 
 	    if((Const.s_Rej[0].param&0x01)==0){
-	    	for(j=0;j<_Size__s_Czujki_info;j++) Const.s_Czujki[i].addr_DS[j]=0;
+            for(j=0;j<sizeof(Const.s_Czujki[i].addr_DS);j++) Const.s_Czujki[i].addr_DS[j]=0;
 	    }
 
    }

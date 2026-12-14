@@ -102,6 +102,7 @@
 "  const index={0:p.relay,4:p.input,5:p.adc,7:p.count,8:p.relay,10:p.relay,11:p.relay,13:p.eol}[m];\n"
 "  const link=add(r,'a','shiny-button',p.id);\n"
 "  if(dashboard)link.remove();\n"
+"  if(m===2 && p.id<=2)add(r,'small','','DEMO');\n"
 "  link.href=m===1?'3main':route+pad(index===undefined?p.id:index+1);\n"
 "  if(m===1){\n"
 "    const value=add(r,'span','',p.duty);\n"

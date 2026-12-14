@@ -11,6 +11,11 @@
 #include "define.h"
 #include "stm32f1xx_hal.h"
 
+int IsDemoPort(int port);
+int16_t MeasurementValue(int port, int sensor);
+int IloscCzujnikow(void);
+void Wprowaz_Jedno_Temp(char port);
+void AT25SF_ReadArray(uint32_t adr, uint8_t *data, uint32_t len);
 uint32_t adr_flash, adr_flash_read, adr_flash_end, adr_flash_start;
 uint32_t adr_flash_2, adr_flash_2_read, adr_flash_2_end, adr_flash_2_start;
 uint32_t adr_flash_3, adr_flash_3_read, adr_flash_3_end, adr_flash_3_start;

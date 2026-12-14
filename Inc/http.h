@@ -371,7 +371,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "12"
+#define HTTP_UI_VERSION "13"
 static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
@@ -1173,7 +1173,7 @@ static const char Http_favicon[]=" ";
 #define HTTP_ASSET_HEADER(type) "HTTP/1.0 200 OK\r\nContent-Type: " type "\r\n" \
     "Cache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n"
 
-enum { HTTP_PAGE_JS = 1701, HTTP_TT_OK, HTTP_TT_ERROR };
+enum { HTTP_PAGE_JS = 1701, HTTP_TT_OK, HTTP_TT_ERROR, HTTP_PLOT, HTTP_PLOT_JS };
 int HttpSaveTranslation(const char *request);
 void HttpPageStartSend(void);
 void InitUartWifiHttp(void);
@@ -1190,7 +1190,7 @@ char *HttpNotificationData(int page);
 
 char *HttpPortRows(int *cursor);
 static const char Http_start[]=HTTP_HTML_HEADER;
-#define HTTP_HEAD "\
+#define HTTP_HEAD_FOR(path) "\
 <!DOCTYPE html>\x0D\x0A\
 <html>\x0D\x0A\
 <head><title>Sandwitch UI " HTTP_UI_VERSION "</title>\x0D\x0A\
@@ -1198,10 +1198,16 @@ static const char Http_start[]=HTTP_HTML_HEADER;
 <link rel=icon href=data:,>\x0D\x0A\
 <script>document.addEventListener('DOMContentLoaded',function(){\
 var tries=0;function loadUI(){var s=document.createElement('script');\
-s.src='" HTTP_JS_PATH "';s.onerror=function(){s.remove();\
+s.src='" path "';s.onerror=function(){s.remove();\
 if(++tries<3)setTimeout(loadUI,250*tries);\
 else document.body.insertAdjacentHTML('afterbegin','<button onclick=location.reload()>Ponow pobieranie interfejsu</button>')};\
 document.head.appendChild(s)}loadUI()})</script>\r\n"
+
+#define HTTP_HEAD HTTP_HEAD_FOR(HTTP_JS_PATH)
+#define PLOT_JS_PATH "/charts-" HTTP_UI_VERSION ".js"
+static const char HttpPlotJs[]=HTTP_ASSET_HEADER("application/javascript; charset=utf-8")
+#include "plots_ui.inc"
+;
 
 static const char HttpStyle[]=HTTP_HTML_HEADER HTTP_HEAD "</head>\r\n";
 

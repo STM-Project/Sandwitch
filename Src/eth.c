@@ -1829,36 +1829,6 @@ if((WhichPage == 18 || WhichPage == 19) && WhichFragmentPage == 2)
     return;
 }
 
-if(WhichPage==3)  //Wykres
-{
-	if(WhichFragmentPage==1)
-	{
-		HttpWykresStart_0();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==2)
-	{
-		HttpWykresStart_1();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==3)
-	{
-		HttpWykresStart_2();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==4)
-	{
-		HttpWykresStart_3();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if((WhichFragmentPage>4)&&(WhichFragmentPage<83))
-	{
-		HttpWykresDane();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-		HAL_IWDG_Refresh(&hiwdg);
-	}
-}
-
 if(WhichPage==997)  //Wykres dla liczników
 {
 	if(WhichFragmentPage==1)
@@ -2276,7 +2246,7 @@ if(WhichPage==990)
 
 
 
-	WskPage[ux]=HttpParser( HttpPagesBuffer[WhichFragmentPage], HttpCount + HttpCountOffset[HttpCount-1]);
+	WskPage[ux]=(WhichPage==82 || WhichPage==7 || WhichPage==991) ? &buf_rx2[_Size_BufWifi] : HttpParser( HttpPagesBuffer[WhichFragmentPage], HttpCount + HttpCountOffset[HttpCount-1]);
     WhichFragmentPage++;
     WskPagesFrag[ux]=0;
 
@@ -2511,7 +2481,7 @@ static int isPageRequest(const unsigned char *data, unsigned int size)
 {
     static const char *const pages[] = {
         "/ ", "/main ", "/3main ", "/lan ", "/wifi ", "/czas ", "/gsm ",
-        "/maskisms ", "/maskimail ", "/logic ", "/rej ", "/Rot ", HTTP_JS_PATH " "
+        "/maskisms ", "/maskimail ", "/logic ", "/rej ", "/Rot ", "/pomiar ", "/wykres1 ", "/plot/", PLOT_JS_PATH " ", HTTP_JS_PATH " "
     };
     static const char *const detail[] = {
         "/temp", "/we", "/wypk", "/tim", "/term", "/nap", "/etr", "/eol"

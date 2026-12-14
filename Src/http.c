@@ -92,6 +92,11 @@ int HttpSaveTranslation(const char *request)
     return 1;
 }
 
+// One short, read-only request at a time. Archive offsets are record
+// numbers relative to the selected interval, never raw flash addresses.
+static char plotQuery[20];
+static char *plotResponse(void);
+
 void load_page(int page)
 {
     int i,j;
@@ -114,9 +119,16 @@ void load_page(int page)
         WhichPage = WhichPage_p;
         return;
     }
-    if(page == HTTP_PAGE_JS)
+    if(page == HTTP_PLOT)
     {
-        HttpPagesBuffer[0] = (char *)HttpJs;
+        HttpPagesBuffer[0]=plotResponse();
+        HttpPagesBuffer[1]=0;
+        WhichPage=WhichPage_p;
+        return;
+    }
+    if(page == HTTP_PAGE_JS || page == HTTP_PLOT_JS)
+    {
+        HttpPagesBuffer[0] = (char *)(page==HTTP_PLOT_JS ? HttpPlotJs : HttpJs);
         HttpPagesBuffer[1] = 0;
         // Asset requests must preserve the page used by form submissions.
         WhichPage = WhichPage_p;
@@ -393,7 +405,7 @@ void load_page(int page)
 	   }
 	   else if((page==7)||(page==991))
 	   {
-			HttpPagesBuffer[0]="   ";
+			HttpPagesBuffer[0]=Http_start;
 			HttpPagesBuffer[1]=HttpWsk_1;
 		    HttpPagesBuffer[2]=0;
 	   }
@@ -534,23 +546,12 @@ void load_page(int page)
            HttpPagesBuffer[4] = HttpEnd;
            HttpPagesBuffer[5] = 0;
        }
-       else if(page==3)   //Wykres
-	   {
-		   if(Var.wykres_nr==0xff)
-		   {
-			   HttpPagesBuffer[0]="brak danych do wykresu";
-			   HttpPagesBuffer[1]=0;
-		   }
-		   else
-		   {
-		      HttpPagesBuffer[0]=Http_start;
-		      HttpPagesBuffer[1]=HttpWsk_2;
-		      HttpPagesBuffer[2]=HttpWsk_3;
-		      for(i=0;i<20;i++) HttpPagesBuffer[3+i]=HttpWsk_4;
-		      HttpPagesBuffer[3+i+0]=0;
-		   }
-	   }
-	   else if(page==997)   //Wykres
+       else if(page==3)
+       {
+           HttpPagesBuffer[0]=HTTP_HTML_HEADER HTTP_HEAD_FOR(PLOT_JS_PATH) "</head><body><main id=plots>Wczytywanie danych...</main></body></html>";
+           HttpPagesBuffer[1]=0;
+       }
+       else if(page==997)   //Wykres
 	   {
 		      HttpPagesBuffer[0]=Http_start;
 		      HttpPagesBuffer[1]=HttpWsk_2;
@@ -604,6 +605,17 @@ int WhichPageForGET(char *pt)
 {
 	int ret,m;  char *ptr;
 
+    if(strstr(pt,"GET " PLOT_JS_PATH " ")) return HTTP_PLOT_JS;
+    if((ptr=strstr(pt,"GET /plot/")))
+    {
+        ptr+=10;
+        size_t n=0;
+        while(ptr[n] && ptr[n]!=' ' && n<sizeof(plotQuery)-1) ++n;
+        if(!n || ptr[n]!=' ') return HTTP_TT_ERROR;
+        memcpy(plotQuery,ptr,n);
+        plotQuery[n]=0;
+        return HTTP_PLOT;
+    }
     if(strstr(pt, "GET " HTTP_JS_PATH " ")) return HTTP_PAGE_JS;
 
 	    if(ptr=strstr(pt,"GET /temp"))
@@ -1712,7 +1724,7 @@ void HttpRst(int ktr)
 	if(ktr==1){
 		 sprintf(&buf_p[0],"rstDPT");
 		 sprintf(&buf_p[10],"rstDPN");
-		 sprintf(&buf_p[100],"dane pomiarowe");
+		 sprintf(&buf_p[100],"dane pomiarowe oraz archiwa licznikow impulsow");
 	}
 	else if(ktr==2){
 		 sprintf(&buf_p[0],"rstRZT");
@@ -1770,15 +1782,14 @@ void HttpWyborWykres()
 itx=0;
 itx = sprintf(&buf_rx2[_Size_BufWifi], "%s", HTTP_HEAD);
 
-sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.x{border-radius: 30px;float:left;width: 370px;height: 220px;padding: 1px;border: solid 4px #808080;background-color: #eeeeee;text-align: center;overflow: auto;font-size: 40px;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.y{border-radius: 0px;float:left;width: 400px;height: 250px;text-align: center;overflow: auto;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
+sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>body .x{height:auto;overflow:visible;border-radius:30px;float:none;width:min(370px,calc(100vw - 34px));min-height: 320px;padding: 10px 4px;border: solid 4px #808080;background-color: #eeeeee;text-align: center;overflow-wrap:anywhere;font-size: 28px;line-height:1.35;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
+sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>body .y{height:auto;overflow:visible;float:left;width:min(400px,calc(100vw - 16px));min-height: 360px;text-align: center;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
 
 i=IloscCzujnikow();
-if(adr_flash_start==0) addr=0;
-else                   addr= adr_flash_start-(i+4);
+addr = adr_flash_start < adr_flash ? adr_flash_start : 0;
 AT25SF_ReadArray(4096+addr, buf_p,  4 );  //4 bo czas zapisywany jest w 4-rech bajtach
 time=   0xff000000&(((uint32_t)buf_p[0])<<24) | 0x00ff0000&(((uint32_t)buf_p[1])<<16) | 0x0000ff00&(((uint32_t)buf_p[2])<<8) | 0x000000ff&((uint32_t)buf_p[3]);
-if(adr_flash>0){
+if(adr_flash_end>adr_flash_start){
   ZamianaCzasuZFlash(time);
   j=podaj_dzien(rok,mies,dzien);
        if(j==1) sprintf(&buf_p[90],"Po");
@@ -1808,11 +1819,11 @@ for(i=0;i<6;i++)
 }
 
 i=IloscCzujnikow();
-if(adr_flash_end==0) addr=0;
+if(adr_flash_end<i+4) addr=0;
 else                 addr=adr_flash_end-(i+4);
 AT25SF_ReadArray(4096+addr, &buf_p[20],  4 );    //4 bo czas zapisywany jest w 4-rech bajtach
 time=   0xff000000&(((uint32_t)buf_p[20])<<24) | 0x00ff0000&(((uint32_t)buf_p[21])<<16) | 0x0000ff00&(((uint32_t)buf_p[22])<<8) | 0x000000ff&((uint32_t)buf_p[23]);
-if(adr_flash>0){
+if(adr_flash_end>adr_flash_start){
   ZamianaCzasuZFlash(time);
   j=podaj_dzien(rok,mies,dzien);
        if(j==1) sprintf(&buf_p[90],"Po");
@@ -1848,307 +1859,86 @@ if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpWyborWykres itx !!!");
 
 
 
-void HttpWykresStart_0()
+static char *plotResponse(void)
 {
-	int i,j,itx,kx;  itx=0;   char *ptr,*ptr1,*ptr2,*ptr3;    buf_rx2[_Size_BufWifi]=0;
-
- itx=0;
- itx = sprintf(&buf_rx2[_Size_BufWifi], "%s", HTTP_HEAD);
-
- sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.x{border-radius: 30px;float:left;width: 420px;height: 570px;padding: 1px;border: solid 4px #a0a0a0;background-color: #eeeeee;text-align: center;overflow: auto;font-size: 40px;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
- sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<style>.y{border-radius: 0px;left:center;width: 450px;height: 600px;text-align: center;overflow: auto;}</style>");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-
-
-
- sprintf(&buf_rx2[_Size_BufWifi+itx],"<title>Wykres</title></head>\x0D\x0A\
-  <body onload=\"init()\"><div align=\"center\"><h2><a href=\"pomiar\" return false><button type=\"button\"><--</button></a> &nbsp; Archiwizacja Danych Pomiarowych</h2><font size=\"4\" color=\"blue\">%s</font><br><br><div id=\"tu_menu\"><center><font size=\"5\" color=\"blue\">Wgrywam dane ... prosze czekac</font></center></div><canvas id=\"can\" height=\"400\"\x0D\x0A\
-  width=\"%d\">\x0D\x0A\
-  </canvas></div>",Const.s_Czujki[Var.wykres_nr].nazwa, Const.s_Wykr[Var.wykres_nr].szerwykr);
- itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
- sprintf(&buf_rx2[_Size_BufWifi+itx],"<br><br><font size=\"4\" color=\"blue\">Wybor czujnika:</font> &nbsp;");  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-
- if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpWykresStart_0 itx !!!");
-
+    unsigned char channel[_Size__s_Czujki_info], port[_Size__s_Czujki_info], kind[_Size__s_Czujki_info];
+    _Static_assert(_Size__s_Czujki_info<=36 && _Size_WskFragmentPage>=3000,
+                   "Check plot metadata size and channel capacity");
+    unsigned n=0;
+    for(int p=1; p<=_Size_port; ++p)
+    {
+        int j=WyszukajNrCzujkiDlaPortu(p), mode=Const.s_GPIO[p-1].val;
+        if(j<0 || (mode!=2 && mode!=3 && mode!=9)) continue;
+        channel[n]=j; port[n]=p; kind[n++]=mode;
+        if(mode==9 && (j=WyszukajNrCzujkiDlaPortu_2(p))>=0)
+        {
+            channel[n]=j; port[n]=p; kind[n++]=10;
+        }
+    }
+    char *start=&buf_rx2[_Size_BufWifi];
+    char *out=start+sprintf(start,"HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+    unsigned stride=4+2*n;
+    unsigned end=adr_flash_end, begin=adr_flash_start;
+    if(end>adr_flash || end>_Temp_Flash_Size-4096 || begin>end ||
+       begin%stride || end%stride) begin=end=0;
+    unsigned count=(end-begin)/stride;
+    if(!strcmp(plotQuery,"m"))
+    {
+        out+=sprintf(out,"%u,%u,%u,%u",n,Const.s_Rej[0].intr,Const.s_Rej[0].param&3,Var.wykres_nr);
+        for(unsigned i=0;i<n;++i)
+        {
+            int j=channel[i];
+            out+=sprintf(out,"\n%d,%d,%d,%d",j,port[i],kind[i],IsDemoPort(port[i]));
+            out=portText(out,Const.s_Czujki[j].nazwa,30);
+        }
+    }
+    else if(!strcmp(plotQuery,"l"))
+    {
+        out+=sprintf(out,"%u",count);
+        for(unsigned i=0;i<n;++i)
+            out+=sprintf(out,",%d",MeasurementValue(port[i],channel[i]));
+    }
+    else if(plotQuery[0]=='a')
+    {
+        char *q=plotQuery+1;
+        unsigned index=0, first=0;
+        while(*q>='0' && *q<='9' && index<100) index=index*10+(*q++-'0');
+        if(index>=n || q==plotQuery+1 || *q++!='/' || !*q) return "HTTP/1.0 400 Bad Request\r\nConnection: close\r\n\r\n";
+        while(*q>='0' && *q<='9' && first<1000000) first=first*10+(*q++-'0');
+        if(*q) return "HTTP/1.0 400 Bad Request\r\nConnection: close\r\n\r\n";
+        int j=channel[index];
+        const struct s_Wykres *w=&Const.s_Wykr[j];
+        unsigned rows=first<count ? count-first : 0;
+        if(rows>96) rows=96;
+        out+=sprintf(out,"%u,%u,%u,%u,%u,%u,%d,%d,%u\n",count,first,w->prgmax,w->prgmin,
+            w->zawezen,w->szerwykr,Const.s_Czujki[j].prog_max1,Const.s_Czujki[j].prog_min1,rows);
+        // Six bytes per sample: packed RTC (big endian), signed measurement.
+        // Read whole groups of rows, keeping the recorder's cursor untouched.
+        unsigned char block[256];
+        unsigned pos=4096+begin+first*stride;
+        while(rows)
+        {
+            unsigned batch=sizeof(block)/stride;
+            if(batch>rows) batch=rows;
+            AT25SF_ReadArray(pos,block,batch*stride);
+            for(unsigned r=0;r<batch;++r)
+            {
+                const unsigned char *src=block+r*stride;
+                for(int b=0;b<6;++b)
+                {
+                    unsigned char v=src[b<4 ? b : b+2*index];
+                    *out++="0123456789ABCDEF"[v>>4];
+                    *out++="0123456789ABCDEF"[v&15];
+                }
+            }
+            pos+=batch*stride;
+            rows-=batch;
+        }
+    }
+    else return "HTTP/1.0 400 Bad Request\r\nConnection: close\r\n\r\n";
+    *out=0;
+    return start;
 }
-
-void HttpWykresStart_1()  //Tu MAX 40 wartosci temp  -  jesli wiecej to trzeba w¹tek   ten 'HttpWykresStart_1'  podzielic na kilka pakietów !!!!!!!
-{
-	int i,j,itx,kx;  itx=0;   char *ptr,*ptr1,*ptr2,*ptr3;    buf_rx2[_Size_BufWifi]=0;
-
-  for(i=0;i<_Size__s_gpio;i++)
-  {
-	       j= WyszukajNrCzujkiDlaPortu(i+1);
-		   if(j!=-1)
-		   {
-	    	  if(Const.s_GPIO[i].val==9)
-	    	  {
-	    		 sprintf(&buf_rx2[_Size_BufWifi+itx],"<a href=\"lpc.cgi/wykres1_%02d\"; return false><button type=\"button\">%s</button></a> &nbsp;",j,Const.s_Czujki[j].nazwa);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-	    	     j= WyszukajNrCzujkiDlaPortu_2(i+1);
-	    	     if(j!=-1)
-	    	     {
-	    	    	 sprintf(&buf_rx2[_Size_BufWifi+itx],"<a href=\"lpc.cgi/wykres1_%02d\"; return false><button type=\"button\">%s</button></a> &nbsp;",j,Const.s_Czujki[j].nazwa);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-	    	     }
-	    	  }
-		      else if((Const.s_GPIO[i].val==2)||(Const.s_GPIO[i].val==3))
-		      {
-		    	  sprintf(&buf_rx2[_Size_BufWifi+itx],"<a href=\"lpc.cgi/wykres1_%02d\"; return false><button type=\"button\">%s</button></a> &nbsp;",j,Const.s_Czujki[j].nazwa);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-		      }
-		   }
-  }
-
-  if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpWykresStart_1 itx !!!");
-}
-
-
-
-void HttpWykresStart_2()
-{
-	int i,j,itx,kx;  itx=0;   char *ptr,*ptr1,*ptr2,*ptr3;    buf_rx2[_Size_BufWifi]=0;
-
-sprintf(&buf_rx2[_Size_BufWifi+itx],"<br><br><br><br><br><br><div class=\"y\"><div class=\"x\"><br><form method=\"get\" action=\"lpc.cgi/A117\" data-ajax=\"false\"><font size=\"5\" color=\"black\">Przedzial wyswietlanych wartosci </font><div id=\"mainselection\"><select style=\"background: #909090;\" name=\"n_s_Wykr_prgmax_0%02d\" >",Var.wykres_nr+1);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-for(i=0;i<11;i++)
-{
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"<option value=\"%d\"          >%d</option>",(1100-i*100),(1100-i*100));
-	itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-}
-for(i=0;i<9;i++)
-{
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"<option value=\"%d\"          >%d</option>",(90-i*10),(90-i*10));
-	itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-}
-sprintf(&buf_rx2[_Size_BufWifi+itx],"</select> &nbsp;&nbsp; <select style=\"background: #909090;\" name=\"n_s_Wykr_prgmin_0%02d\" >",Var.wykres_nr+1);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-    sprintf(&buf_rx2[_Size_BufWifi+itx],"<option value=\"00\"          >-00</option>");
-    itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-for(i=0;i<20;i++)
-{
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"<option value=\"%d\"          >-%d</option>",((i+1)*10),((i+1)*10));
-	itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-}
-
-sprintf(&buf_rx2[_Size_BufWifi+itx],"</select></div><br><font size=\"5\" color=\"black\">Ilosc probek na jednostke czasu</font><br> <input class=\"textboxB\" style=\"width:40px; background-color:#909090;\" type=\"text\" name=\"n_s_Wykr_zaw_0%02d\" size=\"3\" maxlength=\"3\"   value=\"%d\"      > <font size=\"4\" color=\"black\">(1-500)</font><br><br>",Var.wykres_nr+1,Const.s_Wykr[Var.wykres_nr].zawezen);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-sprintf(&buf_rx2[_Size_BufWifi+itx],"<font size=\"5\" color=\"black\">Szerokosc Wykresu</font><br> <input class=\"textboxB\" style=\"width:60px; background-color:#909090;\" type=\"text\" name=\"n_s_Wykr_sze_0%02d\" size=\"5\" maxlength=\"5\"   value=\"%d\"      > <font size=\"4\" color=\"black\">(1000 - 30000)</font><br><br>",Var.wykres_nr+1,Const.s_Wykr[Var.wykres_nr].szerwykr);  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-sprintf(&buf_rx2[_Size_BufWifi+itx],"<button  class=\"css_button\" type=\"submit\" name=\"n_109_zapisz\">Ustaw</button></form></font></div></div>");
-itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpWykresStart_2 itx !!!");
-//sprintf(buf_p,"\r\nHttpWykresStart_2   %d  ",itx);  dbg3(buf_p);
-//sprintf(buf_p,"\r\nHttpWykresStart_1:   Var.wykres_nr: %d  %d    ---%d ",Var.wykres_nr, Const.s_Wykr[Var.wykres_nr].zawezen,itx);  dbg3(buf_p);
-
-}
-
-void HttpWykresStart_3()
-{
-	int i,j,itx,kx,p,cc;  itx=0;  char bug1[7],bug2[7],a;    buf_rx2[_Size_BufWifi]=0;
-
-     p= Const.s_Czujki[Var.wykres_nr].addr_DS[8];
-     if(Const.s_GPIO[p-1].val==3)  //Pt1000
-     {
-    	  wartTemp_odwrotnie_Pt(bug1,Const.s_Czujki[Var.wykres_nr].prog_max1);
-    	  wartTemp_odwrotnie_Pt(bug2,Const.s_Czujki[Var.wykres_nr].prog_min1);
-     }
-     else
-     {
-    	  wartTemp_odwrotnie(bug1,Const.s_Czujki[Var.wykres_nr].prog_max1);
-    	  wartTemp_odwrotnie(bug2,Const.s_Czujki[Var.wykres_nr].prog_min1);
-     }
-     if((bug1[1]=='0')&&((bug1[2]>0x2F)&&(bug1[2]<0x3A))) bug1[1]=' ';
-     if((bug2[1]=='0')&&((bug2[2]>0x2F)&&(bug2[2]<0x3A))) bug2[1]=' ';
-
-// if(Const.s_Wykr[Var.wykres_nr].prgmax>100) cc=60; else cc=20;
- cc=(Const.s_Wykr[Var.wykres_nr].prgmax+Const.s_Wykr[Var.wykres_nr].prgmin)/10;
- if(cc<10);
- else
- {
-	 ergtythyht3:
-	 if((cc%10)!=0){ cc--; goto ergtythyht3; }
- }
-   sprintf(&buf_rx2[_Size_BufWifi+itx],"</body><script>var i,j,k,k1,k2,can,ctx,przes1,przes2,przes3,krtn, ilosc_pomiarow,rozciag_zawez,Const_width,Samples,minVal,maxVal,xScalar, yScalar,y,const_y;var prg_max, prg_min;\x0D\x0A\			
- Const_width=4000;Samples = 144;\x0D\x0A\
- prg_max =%s;\x0D\x0A\
- prg_min =%s;\x0D\x0A\
- ilosc_pomiarow = 144*3000;\x0D\x0A\
- rozciag_zawez = %d;\x0D\x0A\
- function Round(n,k){var factor=Math.pow(10,k);return Math.round(n*factor)/factor;}\x0D\x0A\
- function init(){maxVal = %d;minVal= -%d;var stepSize = %d;var colHead = 50;var rowHead = 60;var margin = 10;var header = \"[°C]\";\x0D\x0A\
- can = document.getElementById(\"can\");\x0D\x0A\
- ctx = can.getContext(\"2d\");\x0D\x0A\
- ctx.fillStyle = \"black\"\x0D\x0A\
- yScalar = (can.height - colHead - margin) / (maxVal-minVal);\x0D\x0A\
- xScalar = (Const_width - rowHead) / (rozciag_zawez * Samples + 1);\x0D\x0A\
- ctx.strokeStyle = \"rgba(128,128,255, 0.5)\";\x0D\x0A\
- ctx.beginPath();\x0D\x0A\
- ctx.font = \"14pt Helvetica\"\x0D\x0A\
- ctx.fillText(header, 0, colHead - margin);\x0D\x0A\
- ctx.font = \"12pt Helvetica\"\x0D\x0A\
- var count =  0;\x0D\x0A\
- for (scale = maxVal; scale >= minVal; scale -= stepSize) {\x0D\x0A\
- y = colHead + (yScalar * count * stepSize);\x0D\x0A\
- ctx.fillText(Round(scale, 4), margin,y + margin);\x0D\x0A\
- ctx.moveTo(rowHead, y);\x0D\x0A\
- ctx.lineTo(can.width, y);\x0D\x0A\
- count++;\x0D\x0A\
- }\x0D\x0A\ 
- var count =  0;\x0D\x0A\
- for (scale = maxVal; scale >= minVal; scale -= 1) {\x0D\x0A\
- y = colHead + (yScalar * count * 1);\x0D\x0A\
- if(scale==0){ \x0D\x0A\
- ctx.moveTo(rowHead, y);\x0D\x0A\
- ctx.lineTo(can.width, y);\x0D\x0A\
- ctx.moveTo(rowHead, y);\x0D\x0A\
- ctx.lineTo(can.width, y);\x0D\x0A\
- }\x0D\x0A\
- count++;\x0D\x0A\
- }\x0D\x0A\
- ctx.font = \"9pt Helvetica\"\x0D\x0A\
- j=0;k=0;\x0D\x0A\
- przes1=2;\x0D\x0A\
- for (i = przes1; i <= ilosc_pomiarow+przes1; i++) { \x0D\x0A\  
- var x = i * ((Const_width - rowHead) / (Samples + 1));\x0D\x0A\
- if((i-przes1)==(2*parseInt(k/2)))\x0D\x0A\
- {\x0D\x0A\
- if(dataValue[rozciag_zawez*6*j]!=undefined){\x0D\x0A\
- ctx.fillText(dataValue[rozciag_zawez*6*j], x, colHead - margin);\x0D\x0A\
- ctx.fillText(dataValue[rozciag_zawez*6*j+1], x, colHead - margin -20);}\x0D\x0A\
- j++;\x0D\x0A\
- }\x0D\x0A\
- k++;\x0D\x0A\
- }\x0D\x0A\
- for (i = przes1; i <= 8*144+przes1; i++) {\x0D\x0A\
- var x = i * ((Const_width - rowHead) / (Samples + 1));\x0D\x0A\
- ctx.moveTo(x, colHead);\x0D\x0A\
- ctx.lineTo(x, can.height - margin);\x0D\x0A\
- }\x0D\x0A\
- ctx.stroke();\x0D\x0A\
- ctx.font = \"9pt Helvetica\";\x0D\x0A\
- ctx.textBaseline = \"bottom\";\x0D\x0A\
- k1=0; k2=0;\x0D\x0A\	 
- przes2=2;\x0D\x0A\
- j=0;\x0D\x0A\
- for (i = przes2; i < ilosc_pomiarow+przes2; i++) {\x0D\x0A\
- y = can.height - dataValue[3*j+2] * yScalar;\x0D\x0A\
- if(dataValue[3*j+2]>0) const_y=60+k1*12+k2*12;\x0D\x0A\
- else const_y=30+k1*12+k2*12;\x0D\x0A\
- if(dataValue[3*j+2]!=9999){if(rozciag_zawez==1){\x0D\x0A\
-    if(dataValue[3*j+2]>0) ctx.fillText(Math.abs(dataValue[3*j+2]), (xScalar) * (i )-1, (345*(maxVal-dataValue[3*j+2])/(maxVal-minVal)) +43);\x0D\x0A\
-	else ctx.fillText(Math.abs(dataValue[3*j+2]), (xScalar) * (i )-1, (345*(maxVal-dataValue[3*j+2])/(maxVal-minVal)) +67);}}\x0D\x0A\
- j++;\x0D\x0A\
- }\x0D\x0A\
- ctx.translate(0, can.height - margin); \x0D\x0A\
- ctx.scale( xScalar, -1 * yScalar);\x0D\x0A\
- j=0;\x0D\x0A\
- przes3=0;\x0D\x0A\
- for (i = przes3; i < ilosc_pomiarow+przes3; i++) { \x0D\x0A\
- if(dataValue[3*j+2]>prg_max) ctx.fillStyle = \"#ff0066\";\x0D\x0A\
- else if(dataValue[3*j+2]<prg_min) ctx.fillStyle = \"#6633ff\";\x0D\x0A\
- else                          ctx.fillStyle = \"#66cc66\";\x0D\x0A\				
- if(dataValue[3*j+2]!=9999) ctx.fillRect(i + 2*rozciag_zawez, -minVal, 0.5, dataValue[3*j+2]);\x0D\x0A\
- j++;\x0D\x0A\
- }\x0D\x0A\
- }\x0D\x0A",bug1,bug2, Const.s_Wykr[Var.wykres_nr].zawezen, Const.s_Wykr[Var.wykres_nr].prgmax, Const.s_Wykr[Var.wykres_nr].prgmin,cc);
-itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
- if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpWykresStart_3 itx !!!");
-
-//sprintf(buf_p,"\r\nHttpWykresStart_2   %d  ",itx);  dbg3(buf_p);
-	//sprintf(buf_p,"\r\nHttpWykresStart_2:   Var.wykres_nr: %d  %d  ---%d ",Var.wykres_nr, Const.s_Wykr[Var.wykres_nr].zawezen,itx);  dbg3(buf_p);
-
-}
-
-
-void HttpWykresDane() // ["12:09","06.16",+10.5,"12:00","06.17",+11.5,.....
-{
-	int i,j,itx,kx,k;  itx=0;  char a;   buf_rx2[_Size_BufWifi]=0;
-
-	if(WhichFragmentPage==5)
-	{   adr_flash_read=adr_flash_start;  IteracjaFlashZewnOdczyt(&adr_flash);
-	   if((adr_flash==0)||(adr_flash_start==adr_flash_end)){ dbg3("\r\nKoniec Wykres "); WhichFragmentPage=22; sprintf(&buf_rx2[_Size_BufWifi+itx],"            "); itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);  goto HttpWykresDane_bbb2; }
-	   sprintf(&buf_rx2[_Size_BufWifi+itx],"var dataValue = [");    itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-
-		k=0;
-	    for(i=0;i<_Size__s_gpio;i++)
-		{
-			       j= WyszukajNrCzujkiDlaPortu(i+1);
-				   if(j!=-1)
-				   {
-			    	  if(Const.s_GPIO[i].val==9)
-			    	  {
-				    	  if( Var.wykres_nr==j){ Var.offs= 2*k;  break;}  //temp z DHT
-                          k++;
-
-			    	     j= WyszukajNrCzujkiDlaPortu_2(i+1);
-			    	     if(j!=-1)
-			    	     {
-			    	    	 if( Var.wykres_nr==j){ Var.offs= 2*k;   break;}    //Wilg z DHT
-	                         k++;
-			    	     }
-			    	  }
-				      else if((Const.s_GPIO[i].val==2)||(Const.s_GPIO[i].val==3))
-				      {
-				    	  if( Var.wykres_nr==j){ Var.offs= 2*k;   break;}    //temp z DS
-                          k++;
-				      }
-				   }
-		}
-	  /*  if(k==0)
-	    {  dbg3("\r\nKoniec Wykres aaa "); WhichFragmentPage=22;    sprintf(buf_p,"\r\nXXX: %d  %d  ", Var.wykres_nr, offs); dbg3(buf_p);
-
-	       sprintf(&buf_rx2[_Size_BufWifi+itx],"            "); itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-	       goto HttpWykresDane_bbb2;
-	    }*/
-
-	    sprintf(buf_p,"\r\nXXX: %d  %d  ", Var.wykres_nr, Var.offs); dbg3(buf_p);
-
-	}
-
-	k=IloscCzujnikow(); k+=4;      //4 bo czas zapisywany jest w 4-rech bajtach
-	HttpWykresDane_aaa:
-	AT25SF_ReadArray(4096+adr_flash_read, buf_p, k );
-    adr_flash_read+=k;
-
-    time=   0xff000000&(((uint32_t)buf_p[0])<<24) | 0x00ff0000&(((uint32_t)buf_p[1])<<16) | 0x0000ff00&(((uint32_t)buf_p[2])<<8) | 0x000000ff&((uint32_t)buf_p[3]);
-    ZamianaCzasuZFlash(time);
-
-
-    // offs= 2*Var.wykres_nr;// Tu nr Czujki !!!!!
-       ttemp=   0xff00&(((uint16_t)buf_p[4+Var.offs+0])<<8) | 0x00ff&(((uint16_t)buf_p[4+Var.offs+1])<<0);
-
-
-
-	 a=SprawdzKtoraCzujkaZapisu(Var.offs/2);
-   	 if((a=='T')||(a=='D')){ if(ttemp==0x7FFF) sprintf(&buf_p[90],"9999");  else{ wartTemp_odwrotnie (&buf_p[90], ttemp); if(buf_p[90+1]=='0') buf_p[90+1]=' ';  }  }
-   	 else if(a=='P'){ if(ttemp==0x7FFF) sprintf(&buf_p[90],"9999");  else sprintf(&buf_p[90],"%d",ttemp);   }
-
-
-
-	sprintf(&buf_rx2[_Size_BufWifi+itx],"\"%02d:%02d\",\"%02d.%02d\",%s,",godz,min,dzien,mies,&buf_p[90]);    itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
-
-	if(adr_flash_read==adr_flash_end){ dbg3("\r\nKoniec Wykres ");  WhichFragmentPage=22; goto HttpWykresDane_bbb;  }
-	if(itx < (_Size_WskFragmentPage-100)) goto HttpWykresDane_aaa;  //Nie wiem dlaczego 500 a nie np 100 !!!!!!
-	else
-	{  sprintf(buf_p,"\r\nAAA:  %d  %d",adr_flash_read, adr_flash_end); dbg3(buf_p);
-	   if(WhichFragmentPage>5) WhichFragmentPage--;
-	   goto HttpWykresDane_bbb2;
-	}
-
-	HttpWykresDane_bbb:
-	sprintf(&buf_rx2[_Size_BufWifi+itx-1],"];</script><script>var tyt=[];tyt[0]=\" \";document.getElementById(\"tu_menu\").innerHTML=tyt;</script></html>");    itx+=strlen(&buf_rx2[_Size_BufWifi+itx-1]);  itx--;
-	HttpWykresDane_bbb2:
-	buf_rx2[_Size_BufWifi+itx]=0;
-
-	 if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO HttpWykresDane itx !!!");
-
-}
-
-
-
 
 
 void HttpWyborWykres2()
@@ -2163,7 +1953,7 @@ j=0;
 for(i=0;i<_Size_imp;i++){ if(Const.s_GPIO[t_imp[i]-1].val==7) j=1;  }
 
 if(j==1){
- sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<div class=\"y\" style=\"height:350px\"><div class=\"x\"style=\"height:320px\"><font size=\"5\" color=\"black\"> Dane Licznikowe</font><br>");
+ sprintf(&buf_rx2[_Size_BufWifi+itx],"\r\n<div class=\"y\" style=\"min-height:400px\"><div class=\"x\" style=\"min-height:370px\"><font size=\"5\" color=\"black\"> Dane Licznikowe</font><br>");
  itx+=strlen(&buf_rx2[_Size_BufWifi+itx]);
  sprintf(&buf_rx2[_Size_BufWifi+itx],"\
  <a href=\"liczgodz.txt\" return false><font size=\"5\" color=\"green\">Godzinne.txt</font></a><br>\
@@ -4724,7 +4514,7 @@ char *CGI_Wpis2(char *ptr1, char *zm)
     }
    	else if(ptr=strstr(ptr1,"rstDPT"))
     {
-   		Const.s_Rej[0].param&=~(0x01<<k);   wybor2_bitowy|=0x0001;  WhichPage=80;
+        Const.s_Rej[0].param &= ~1u;   wybor2_bitowy|=0x0001;  WhichPage=80;
    		Flash_in_progr_char_na_32(_AdrFlashToRAM, Const.s_Lan[0].eth ,_Size_Zmienne_zapisywalne);
    		ZapisFlashLicznikStart();
     }
@@ -5146,20 +4936,29 @@ else if(ptr=strstr(var,"s_Rej_"))
 //---------------- Wykres ----------------------
 else if(ptr=strstr(var,"s_Wykr_prgm"))
 {
-   nr=Cgi_liczba(ptr);    k = wybierz_cyfry(buf_p);
+   nr=Cgi_liczba(ptr);
+   if(nr<1 || nr>_Size__s_Czujki_info) return;
+   Var.wykres_nr=nr-1;
+   k = wybierz_cyfry(buf_p);
    if(*(ptr+11)=='a'){    Const.s_Wykr[nr-1].prgmax = k;  }
    else              {    Const.s_Wykr[nr-1].prgmin = k;  }
 
 }
 else if(ptr=strstr(var,"s_Wykr_zaw"))
 {
-   nr=Cgi_liczba(ptr);    k = wybierz_cyfry(buf_p);
+   nr=Cgi_liczba(ptr);
+   if(nr<1 || nr>_Size__s_Czujki_info) return;
+   Var.wykres_nr=nr-1;
+   k = wybierz_cyfry(buf_p);
    Const.s_Wykr[nr-1].zawezen = k;
 
 }
 else if(ptr=strstr(var,"s_Wykr_sze"))
 {
-   nr=Cgi_liczba(ptr);    k = wybierz_cyfry(buf_p);
+   nr=Cgi_liczba(ptr);
+   if(nr<1 || nr>_Size__s_Czujki_info) return;
+   Var.wykres_nr=nr-1;
+   k = wybierz_cyfry(buf_p);
    Const.s_Wykr[nr-1].szerwykr = k;
 
 }
@@ -5633,7 +5432,7 @@ static int wifiSendPage(void)
 {
     do
     {
-        wsk_1s = 0;
+        // Leave the pending one-second recorder tick for modem_uart().
         if(!wifiWait("\r\n>", 500)) return 0;
         HttpDataSendService();
         if(!wifiWait("\r\nSEND OK", 5000)) return 0;
@@ -5691,7 +5490,6 @@ void HttpPageStartSend(void)
 			  }
 		  }
 	  }
-	  wsk_1s=0;
 }
 
 int HttpRefreshSend(int size)
@@ -5851,36 +5649,6 @@ if((WhichPage>70)&&(WhichPage<78)){
 	    Http_TT_zapisz(WhichPage-71);
 	    HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
     }
-}
-
-if(WhichPage==3)  //Wykres
-{
-	if(WhichFragmentPage==1)
-	{
-		HttpWykresStart_0();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==2)
-	{
-		HttpWykresStart_1();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==3)
-	{
-		HttpWykresStart_2();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==4)
-	{
-		HttpWykresStart_3();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if((WhichFragmentPage>4)&&(WhichFragmentPage<83))
-	{
-		HttpWykresDane();
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-		HAL_IWDG_Refresh(&hiwdg);
-	}
 }
 
 if(WhichPage==997)  //Wykres dla liczników
@@ -6277,6 +6045,7 @@ if(WhichPage==990)
 
 
 
+        if(WhichPage==82 || WhichPage==7 || WhichPage==991) compact=&buf_rx2[_Size_BufWifi];
         if(compact) FragmentPagePointer = compact;
              else
              {
@@ -6300,7 +6069,7 @@ if(WhichPage==990)
     	    	sprintf(buf_p,"AT+CIPCLOSE=%c\x0D\x0A",HttpPort); dbg3("   "); dbg3(buf_p);
     	    	SendDataToModemWifi(buf_p);  _return=1;
     	    	licz_htt=50;  li_WifiCipsend[1]=1;  //dbg3("\r\nXXXXX11 ");
-        if(WhichPage==2 && HttpPagesBuffer[0] != HttpJs)
+        if(WhichPage==2 && HttpPagesBuffer[0] == HttpRefreshUpload)
           	    {
        	    	      HAL_Delay(1000);
        	    		  dbg3("\r\n[WWDG]");    //Jump to BOOT
