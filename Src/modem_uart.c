@@ -5900,6 +5900,7 @@ static int wifiTranslationPost(const char *frame)
     return 0;
 }
 
+#include "wifi_clock.inc"
 void modem_uart()
 {
 	if(email_enc>0) goto omin_mmm1;
@@ -6171,7 +6172,12 @@ void modem_uart()
 
 
 #ifdef _Fibocom
-  if(ptr=strstr(buf_rx,"+CCLK: \""))   //+CCLK: "18/09/30,16:06:07+04"      //+CCLK: "18/09/30,14:07:54+08"
+  if((ptr=strstr(buf_rx,"+CCLK: \"")) && clockHasNetworkTime())
+  {
+      gsm_flag=0;
+      ResumptionReceiveDataFromGSM();
+  }
+  else if(ptr)
   {
 	  HAL_Delay(10);  dbg3("\r\n"); dbg3(ptr);       // 2*((( 10*(*(ptr+26)&0x0f)+(*(ptr+27)&0x0f) )/4)-1)
 	  gsm_flag=0;
@@ -6738,6 +6744,7 @@ OK
     //AT+UART=460800,8,1,0,0
    //AT+UART=115200,8,1,0,0
 
+if (wifiClockService()) return;
 if(licz_htt<10000)
 {
 

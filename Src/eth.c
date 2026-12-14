@@ -8,6 +8,7 @@
 #include "stm32f1xx_hal.h"
 #include <string.h>
 #include "eth.h"
+#include "network_clock.h"
 #include "http.h"
 #include "enc28j60.h"
 #include <modem_uart.h>
@@ -4023,6 +4024,7 @@ void netstackIPProcess(unsigned int len, struct netEthIpHeader* packet)
 	else if( packet->ip.proto == IP_PROTO_UDP )
 	{
 
+        clockLanReceive((const uint8_t *)packet,len);
 		dbg3("NET Rx: UDP/IP packet\r\n");
 		//debugPrintHexTable(NetBufferLen-14, &NetBuffer[14]);
 		//netstackUDPIPProcess(len, ((udpip_hdr*)&packet->ip) );
@@ -4195,8 +4197,98 @@ void netstackService(void)
 	  }
 
     serviceHttpRetry();
+    clockLanService();
 
 }
 
 
 
+
+// Cloudflare time service, IPv4. No DNS transaction or TCP slot needed.
+#define TIME_HOST 0xa29fc801u
+static uint32_t lastSync, lanAttempt, requestId;
+static uint8_t synced, waitingTime;
+
+int clockHasNetworkTime(void)
+{
+    return synced!=0;
+}
+
+int clockIsFresh(void)
+{
+    if (synced==1 && HAL_GetTick()-lastSync >= 3600000u) synced=2;
+    return synced==1;
+}
+
+void clockFromUtc(uint32_t utc)
+{
+    if (utc < 1704067200u || utc >= 4102444800u-7200u) return;
+    DateTime saved=date;
+    convertUnixTimeToDate(utc);
+    // Europe/Warsaw: switches at 01:00 UTC on the last Sunday of Mar/Oct.
+    unsigned month=date.month;
+    int summer=month>3 && month<=10;
+    if ((month==3 || month==10) &&
+        (int)date.day - date.dayOfWeek%7 >= 25 &&
+        (date.dayOfWeek!=7 || date.hours))
+        summer=month==3;
+    convertUnixTimeToDate(utc+3600u*(1+summer));
+    UstawCzas(date.year-2000,date.month,date.day,date.hours,date.minutes,date.seconds);
+    date=saved;
+    WpisDatyNaPodtrzymanie();
+    lastSync=HAL_GetTick();
+    synced=1;
+    waitingTime=0;
+}
+
+void clockLanService(void)
+{
+    uint32_t now=HAL_GetTick();
+    if (clockIsFresh() || !IpMyConfig.ip || !IpMyConfig.gateway ||
+        email_enc || retremail || http_wstrz || now-lanAttempt<5000u) return;
+    if (waitingTime && now-lanAttempt<60000u) return;
+    // Refresh a stale MAC after a missed reply (e.g. router replacement).
+    int refresh=waitingTime;
+    lanAttempt=now;
+    uint8_t frame[90]={0};
+    if (refresh || arpMatchIp(IpMyConfig.gateway)<0) {
+        waitingTime=0;
+        SEND_arp_request(IpMyConfig.gateway,frame);
+        return;
+    }
+    requestId=clockNonce();
+    frame[42]=0x23;
+    memcpy(frame+86,&requestId,4);
+    waitingTime=1;
+    udpSend(IpMyConfig.ip,TIME_HOST,49152+(requestId&16383),123,48,frame+42,0);
+}
+
+void clockLanReceive(const uint8_t *frame,unsigned length)
+{
+    if (!waitingTime || HAL_GetTick()-lanAttempt>5000u || length<90) return;
+    const struct netEthIpHeader *hdr=(const void *)frame;
+    const struct netUdpHeader *udp=(const void *)(frame+34);
+    const uint8_t *p=frame+42;
+    if (hdr->ip.vhl!=0x45 || htons(hdr->ip.len)!=76 ||
+        (htons(hdr->ip.ipoffset)&0x3fff) || htonl(hdr->ip.srcipaddr)!=TIME_HOST ||
+        htonl(hdr->ip.destipaddr)!=IpMyConfig.ip || htons(udp->srcport)!=123 ||
+        htons(udp->destport)!=49152+(requestId&16383) || htons(udp->udplen)!=56) return;
+    uint32_t sum=(TIME_HOST>>16)+(TIME_HOST&65535)+(IpMyConfig.ip>>16)+
+                 (IpMyConfig.ip&65535)+IP_PROTO_UDP+56;
+    if (udp->udpchksum && netChecksum_udp_tcp((uint8_t *)udp,56,sum)) return;
+    clockPacket(p,requestId);
+}
+
+uint32_t clockNonce(void)
+{
+    return HAL_GetTick() ^ *(volatile uint32_t *)UID_BASE;
+}
+
+void clockPacket(const uint8_t *p,uint32_t nonce)
+{
+    if ((p[0]&0x38)<0x18 || (p[0]&0x38)>0x20 || (p[0]&7)!=4 || (p[0]>>6)==3 || !p[1] || p[1]>15 ||
+        memcmp(p+28,&nonce,4) || p[24] || p[25] || p[26] || p[27]) return;
+    uint32_t stamp;
+    memcpy(&stamp,p+40,4);
+    if (stamp) clockFromUtc(htonl(stamp)-2208988800u);
+}
