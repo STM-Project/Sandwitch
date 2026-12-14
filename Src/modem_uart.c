@@ -64,7 +64,7 @@
 #define __csq        15
 //#endif
 
-int wsk_co_sek, uartwifirst;   int ResetWifiAT;
+int wsk_co_sek, uartwifirst;
 
 #define HTTP_START        0
 #define HTTP_STYLE        1
@@ -438,7 +438,6 @@ void start_modem_uart()
 	ZmRstWifi=1;
 	wsk_co_sek=0;
 	uartwifirst=0;
-	ResetWifiAT=0;
 	Lora_wstrz_synch=0;
 	dzwonBlok=0;
 
@@ -2009,76 +2008,19 @@ void InitUartDbg(void)
 
 }
 
-void InitUartWifi(void)
-{
-	UART_HandleTypeDef huart1;
-
-	DMA_HandleTypeDef hdma_usart1_rx;
-	DMA_HandleTypeDef hdma_usart1_tx;
-
-	dbg3("\r\nRST  UART_2 ");
-
-	    HAL_UART_MspDeInit(&huart1);
-    	  HAL_UART_MspInit(&huart1);
-
-    	  huart1.Instance = USART1;
-    	  huart1.Init.BaudRate = 460800;
-    	  huart1.Init.WordLength = UART_WORDLENGTH_8B;
-    	  huart1.Init.StopBits = UART_STOPBITS_1;
-    	  huart1.Init.Parity = UART_PARITY_NONE;
-    	  huart1.Init.Mode = UART_MODE_TX_RX;
-    	  huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
-    	  huart1.Init.OverSampling = UART_OVERSAMPLING_16;
-    	  if (HAL_UART_Init(&huart1) != HAL_OK)
-    	  {
-    	    _Error_Handler(__FILE__, __LINE__);
-    	  }
-
-
-// ResumptionReceiveDataFromWifi();
-    	 // for(i=0;i<_Size_WskFragmentPage;i++) buf_rx2[_Size_BufWifi+i]='a';
-// SendHttpData(&buf_rx2[_Size_BufWifi], PacketLen);
-
-    	  //for(i=0;i<_Size_WskFragmentPage;i++) buf_rx2[_Size_BufWifi+i]=0;
-    	  //SendDataToModemWifi("AT\x0D\x0A");
-    	 // HAL_Delay(300);
-
-    	   ResumptionReceiveDataFromWifi();
-    	  dbg3("\r\nAT ");
-    	      	  SendDataToModemWifi("AT\x0D\x0A");
-    	   		  HAL_Delay(10);
-    	   		  dbg3(buf_rx2);
-    	   		if(strstr(buf_rx2,"busy")||strstr(buf_rx2,"OK"));
-    	   		else
-    	   		{
-    	   			//ZapisZdarzenia(_ZdaTest,_Esp2,0);
-    	   			if(ResetWifiAT==1)
-    	   			{
-    	   				//delay_funkc[33]=1;
-    	   				delay_funkc[1]=1;
-    	   			}
-    	   			else
-    	   			{
-    	   				delay_funkc[1]=1;
-    	   			}
-
-    	   		}
-    	   		ResumptionReceiveDataFromWifi();
-}
-
 void RstWifi(void);
 
+// Recover only USART1 and the ESP. Never arm the controller restart
+// timer for a lost AT reply, and never retransmit the previous payload.
 void InitUartWifiHttp(void)
 {
-    // Never replay the HTTP buffer (it can contain credentials). Recover
-    // using the active UART handle, without scheduling a controller reset.
-    HAL_UART_AbortTransmit(&huart1);
+    HAL_UART_Abort(&huart1);
     ResumptionReceiveDataFromWifi();
     li_WifiCipsend[0] = li_WifiCipsend[1] = 0;
-    for(int attempt=0; attempt<2; ++attempt)
+    for(int attempt=0; attempt<3; ++attempt)
     {
         SendDataToModemWifi("AT\r\n");
-        for(int tick=0; tick<100; ++tick)
+        for(int tick=0; tick<200; ++tick)
         {
             HAL_Delay(2);
             if(strstr(buf_rx2,"\r\nOK\r\n"))
@@ -3731,7 +3673,6 @@ void TasksRealize(void)   //op
   				else{
   				   for(j=0;j<_Ilosc_Mail;j++){ i_mail[j]=0; for(i=0;i<_Dlg_buf_Mail;i++) b_mail[i+_Dlg_buf_Mail*j]=0; }
   				}
-  				// InitUartWifi();
   			 	   RstWifi();
   				 dbg3("\r\nEmail ESP stop");
   			}
@@ -3866,7 +3807,7 @@ void TasksRealize(void)   //op
   	  wybor_bitowy&=~0x2000;  //zerujemy powtorke
   	  delay_funkc[12]=0;
 
-  	  InitUartWifi();   RstWifi();
+      RstWifi();
 
   }
   if(delay_funkc[30]==20)  // // zawieszenie   mail ESP podczas powtorki AT+CIPSTART.... i nic wiecej
@@ -3877,12 +3818,10 @@ void TasksRealize(void)   //op
   	  delay_funkc[12]=0;
 
   }
-  if(delay_funkc[31]==5)  //Test wifi komend¹ AT  czy ok
+  if(delay_funkc[31]==5)
   {
-  	  delay_funkc[31]=0;  dbg3("\r\nRST uarty   ");  /* ZapisZdarzenia(_ZdaTest,_Esp1,0);*/   ResetWifiAT=1;
-  	  InitUartWifi();
-  	  InitUartDbg();
-
+      delay_funkc[31]=0;
+      InitUartWifiHttp();
   }
   if(delay_funkc[32]==20)  //Odblokuj 'Wyslij_zdarzenia'
   {
@@ -3890,56 +3829,12 @@ void TasksRealize(void)   //op
 
 
   }
-  if(delay_funkc[33]==5)  //RST wifi bo nie odpowiada na AT
+  // Server startup timed out. Retry the ESP even if the router is
+  // offline for hours, leaving the recorder and Ethernet running.
+  if(delay_funkc[34]==120)
   {
-  	  delay_funkc[33]=0;
-
-
-
-  	 UART_HandleTypeDef huart1;
-
-  	DMA_HandleTypeDef hdma_usart1_rx;
-  	DMA_HandleTypeDef hdma_usart1_tx;
-
-  	   HAL_UART_MspDeInit(&huart1);
-       HAL_UART_MspInit(&huart1);
-
-      	  huart1.Instance = USART1;
-      	  huart1.Init.BaudRate = 460800;
-      	  huart1.Init.WordLength = UART_WORDLENGTH_8B;
-      	  huart1.Init.StopBits = UART_STOPBITS_1;
-      	  huart1.Init.Parity = UART_PARITY_NONE;
-      	  huart1.Init.Mode = UART_MODE_TX_RX;
-      	  huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
-      	  huart1.Init.OverSampling = UART_OVERSAMPLING_16;
-      	  if (HAL_UART_Init(&huart1) != HAL_OK)
-      	  {
-      	    _Error_Handler(__FILE__, __LINE__);
-      	  }
-          ResumptionReceiveDataFromWifi();
-
-
-
-
-      RstWifi();   ResetWifiAT=0;
-
-  }
-  if(delay_funkc[34]==120)  //
-  {
-  	  delay_funkc[34]=0;
-
-	  dbg3("\r\nwhile(1)");
-
-	  hiwdg.Instance = IWDG;
-	  hiwdg.Init.Prescaler = IWDG_PRESCALER_4;
-	  hiwdg.Init.Reload = 4095;
-	  if (HAL_IWDG_Init(&hiwdg) != HAL_OK)
-	  {
-	    _Error_Handler(__FILE__, __LINE__);
-	  }
-
-
-	  while(1);
+      delay_funkc[34]=0;
+      if(Const.s_Lan[0].param & 0x0C) RstWifi();
   }
   if(delay_funkc[35]==10)  //zerowanie flagi 'idx_email_GPRS' a zatem zamykanie polaczenia GPRS jesli sam sie nie zamknie
   {
@@ -4312,7 +4207,7 @@ int RaportStanu(int *part_len, int rodz)
 void RRRRRWIFI()
 {
 	  if(buf_p[4]==3)
-	  {  if(ZmRstWifi==0){  ZmRstWifi=1;    init_ENC();   InitUartWifi(); RstWifi(); }
+	  {  if(ZmRstWifi==0){  ZmRstWifi=1;    init_ENC();   RstWifi(); }
 	  }
 	  else ZmRstWifi=0;
 }
@@ -5733,17 +5628,20 @@ void TM_GPIO_SetPinAsOutputi(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin) {
 
 }
 
-void RstWifi()
+void RstWifi(void)
 {
-    	  dbg3("\r\nRST wifi ");     wybor_bitowy&=~0x8000;    delay_funkc[34]=1;
-
-    	  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_8, GPIO_PIN_SET);  //WIFI   CH_PD
-    	  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_RESET);  //start reset WIFI
-    	  HAL_Delay(5000);
-    	  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_SET);
-    	  licz_htt=0;
-
-    	    dbg3("  ok.. ");  // delay_funkc[1]=1;
+    dbg3("\r\nRST wifi ");
+    wybor_bitowy &= ~0x8000;
+    delay_funkc[4]=delay_funkc[21]=delay_funkc[31]=0;
+    uartwifirst=0;
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_8, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_RESET);
+    HAL_UART_Abort(&huart1);
+    HAL_Delay(100);
+    licz_htt=0;
+    delay_funkc[34]=1;
+    ResumptionReceiveDataFromWifi();
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_SET);
 }
 
 void debugPrintHexTable(unsigned short length, unsigned char *buffer)
@@ -6008,12 +5906,12 @@ void modem_uart()
 
 	   if(li_WifiCipsend[0]>6)
 	   {
-		   li_WifiCipsend[0]=0; // InitUartWifi();
+		   li_WifiCipsend[0]=0; // InitUartWifiHttp();
 	   }
 
 	   if(li_WifiCipsend[1]>6)
 	   {
-		   li_WifiCipsend[1]=0; // InitUartWifi();
+		   li_WifiCipsend[1]=0; // InitUartWifiHttp();
 	   }
 
 
@@ -6048,7 +5946,7 @@ void modem_uart()
 	     {
 		     if((email_enc==0)&&(email==0))
 		     {
-		    	 SendDataToModemWifi("AT\x0D\x0A");    delay_funkc[31]=1;  dbg3("\r\nSEND AT wifi ...");   uartwifirst=0;  ResetWifiAT=0;  ResumptionReceiveDataFromDebug();
+                 SendDataToModemWifi("AT\x0D\x0A");    delay_funkc[31]=1;  dbg3("\r\nSEND AT wifi ...");   uartwifirst=0;    ResumptionReceiveDataFromDebug();
 		     }
 	     }
 	     else uartwifirst++;
@@ -6877,7 +6775,7 @@ if(licz_htt<10000)
 
 		///if(ptr=strstr_hex(&buf_rx2[0],"\r\nready"))
 		//{
-		   dbg3(ptr); dbg3("\r\nWIFI:  ATE0 ");  delay_funkc[1]=0;
+		   dbg3(ptr); dbg3("\r\nWIFI:  ATE0 ");
 		   ResumptionReceiveDataFromWifi();
 	       SendDataToModemWifi("ATE0\x0D\x0A");
 	       licz_htt=1;   delay_funkc[21]=0;  HAL_Delay(1000);
@@ -7764,7 +7662,7 @@ if(email==0){
   		    else Http_cgi(buf_rx2);
   		    omin_htp_cgi:
 			ResumptionReceiveDataFromWifi();
-			if(HttpRefreshSend(HttpWhichPage())==1)  InitUartWifi();
+			if(HttpRefreshSend(HttpWhichPage())==1)  InitUartWifiHttp();
 
   	  }
   	/*  else if(strstr(buf_rx2,"GET /jquery"))
@@ -7990,7 +7888,7 @@ if(email==0){
       if(strstr(buf_rx3,"uart wifi"))   //dbg
       {
          	 dbg3("\r\nRST UART wifi ");
-         	InitUartWifi();
+             InitUartWifiHttp();
            	  ResumptionReceiveDataFromDebug();
 
       }
@@ -8332,7 +8230,7 @@ if(email==0){
       if(strstr(buf_rx3,"33"))
       {
     	  dbg3("\r\n33 ");
-    	  RstWifi();   ResetWifiAT=0;
+          RstWifi();
     	    ResumptionReceiveDataFromDebug();
       }
       if(strstr(buf_rx3,"44"))
@@ -8427,7 +8325,6 @@ void FunctionDelayService()
   if(delay_funkc[30]>0){ if(delay_funkc[30]==20);  else delay_funkc[30]++; }   // zawieszenie   mail ESP podczas powtorki AT+CIPSTART.... i nic wiecej
   if(delay_funkc[31]>0){ if(delay_funkc[31]==5);  else delay_funkc[31]++; }   //Test wifi komend¹ AT  czy ok
   if(delay_funkc[32]>0){ if(delay_funkc[32]==20);  else delay_funkc[32]++; }   //Odblokuj 'Wyslij_zdarzenia'
-  if(delay_funkc[33]>0){ if(delay_funkc[33]==5);  else delay_funkc[33]++; }   //RST wifi bo nie odpowiada na AT
   if(delay_funkc[34]>0){ if(delay_funkc[34]==120);  else delay_funkc[34]++; }   //
   if(delay_funkc[35]>0){ if(delay_funkc[35]==10);  else delay_funkc[35]++; }   //
 

@@ -5436,6 +5436,8 @@ static int wifiSendPage(void)
         if(!wifiWait("\r\n>", 500)) return 0;
         HttpDataSendService();
         if(!wifiWait("\r\nSEND OK", 5000)) return 0;
+        // A slow transfer can span the watchdog period. Feed only on progress.
+        HAL_IWDG_Refresh(&hiwdg);
         queueWifiReads(buf_rx2);
         ResumptionReceiveDataFromWifi();
     } while(!HttpCommandSendService());
