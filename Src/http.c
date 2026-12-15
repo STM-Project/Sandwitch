@@ -615,7 +615,7 @@ int WhichPageForGET(char *pt)
 	int ret,m;  char *ptr;
 
     ptr=strstr(pt,"GET /");
-    if(ptr && !strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/' || ptr[7]=='-')){
+    if(ptr && !strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/')){
         irResponse=ir_request(ptr);
         return IR_PAGE;
     }
@@ -4029,7 +4029,7 @@ void GPIO_PK(int p)
 	  NrPortuNaPortZewn(t_wy[p], &GPIOx, &GPIO_Pin);
 
 	  rr = WyszukujPortElement(t_ir, _Size_ir, t_wy[p]);
-	  if(rr<_Size_ir){
+	  if(rr>=0 && rr<_Size_ir){
 	     if((Const.s_WY[p/16].val&(1<<(p-16*(p/16))))>0)
 	     {
 		    sprintf(buf_p,"\r\nIR zal %d  ",rr); dbg3(buf_p);

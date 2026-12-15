@@ -18,6 +18,7 @@ typedef struct {
 static volatile Frame ring[SLOTS];
 static volatile unsigned seq, active, ticks, lease;
 static volatile uint32_t edge;
+static volatile unsigned edges_per_tick;
 static char reply[820];
 static const char hex[]="0123456789abcdef";
 
@@ -35,6 +36,12 @@ static void finish(void)
 void EXTI2_IRQHandler(void)
 {
     EXTI->PR=TSOP_GPIO_nr;
+    // Mask a noisy input until SysTick, even if the receiver is absent.
+    if(!lease || ++edges_per_tick>24){
+        EXTI->IMR &= ~TSOP_GPIO_nr;
+        active=0;
+        return;
+    }
     uint32_t now=DWT->CYCCNT;
     unsigned high=!!(TSOP_GPIO->IDR & TSOP_GPIO_nr);
     unsigned dt=(now-edge)/ticks;
@@ -57,6 +64,11 @@ void ir_tick(void)
     uint32_t mask=__get_PRIMASK();
     __disable_irq();
     if(active && DWT->CYCCNT-edge>=ticks*GAP) finish();
+    if(edges_per_tick>24){
+        EXTI->PR=TSOP_GPIO_nr;
+        EXTI->IMR |= TSOP_GPIO_nr;
+    }
+    edges_per_tick=0;
     if(!--lease){
         EXTI->IMR &= ~TSOP_GPIO_nr;
         active=0;
@@ -64,12 +76,23 @@ void ir_tick(void)
     __set_PRIMASK(mask);
 }
 
+static void cycle_clock(void)
+{
+    ticks=SystemCoreClock/1000000;
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
+
 static void listen(void)
 {
     if(!lease){
-        ticks=SystemCoreClock/1000000;
-        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+        edges_per_tick=0;
+        cycle_clock();
+        GPIO_InitTypeDef input = {0};
+        input.Pin=TSOP_GPIO_nr;
+        input.Mode=GPIO_MODE_INPUT;
+        input.Pull=GPIO_PULLUP;
+        HAL_GPIO_Init(TSOP_GPIO,&input);
         __HAL_RCC_AFIO_CLK_ENABLE();
         AFIO->EXTICR[0]=(AFIO->EXTICR[0]&~AFIO_EXTICR1_EXTI2)|AFIO_EXTICR1_EXTI2_PB;
         EXTI->RTSR |= TSOP_GPIO_nr;
@@ -92,7 +115,7 @@ static unsigned ports(void)
 }
 
 // Keep interrupts enabled for simultaneous optical feedback and UART reception.
-static int transmit(const char *p)
+static int transmit(const char *p, int feedback)
 {
     unsigned channel=*p++-'0';
     if(channel>=_Size_ir || !(ports() & (1u<<channel))) return 0;
@@ -119,7 +142,8 @@ static int transmit(const char *p)
     uint16_t pin=0;
     NrPortuNaPortZewn(t_ir[channel],&gpio,&pin);
     if(!gpio || !pin) return 0;
-    listen();
+    if(feedback) listen();
+    else cycle_clock();
     // Avoid driving a pin if a debugger has disabled the cycle counter.
     uint32_t probe=DWT->CYCCNT;
     __NOP();
@@ -171,17 +195,17 @@ char *ir_request(const char *r)
     if(!stop || !a || a>=stop)
         return "HTTP/1.0 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Sandwitch\"\r\nConnection: close\r\n\r\n";
     if(!strncmp(r,"GET /ir ",8))
-        return "HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
-        "<!doctype html><html lang=pl><meta name=viewport content='width=device-width,initial-scale=1'><title>Analizator IR</title><body><script src=" IR_SCRIPT "></script></body></html>";
-    if(!strncmp(r,"GET " IR_SCRIPT " ",sizeof("GET " IR_SCRIPT " ")-1))
-        return "HTTP/1.0 200 OK\r\nContent-Type: application/javascript; charset=utf-8\r\nCache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n"
+        // A single response avoids a second GET during ESP CIPCLOSE.
+        return "HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: private, max-age=300\r\nConnection: close\r\n\r\n"
+        "<!doctype html><html lang=pl><meta name=viewport content='width=device-width,initial-scale=1'><title>Analizator IR</title>"
+        "<link rel=icon href='data:,'><body style='background:#08121c;color:white'>Analizator IR &middot; Wczytywanie...<script>"
 #include "ir_ui.inc"
-        ;
+        "</script></body></html>";
     const char *h=strstr(r,"\r\nX-IR: 1\r\n");
     if(!h) h=strstr(r,"\r\nx-ir: 1\r\n");
     if(h && h<stop){
-        if(!strncmp(r,"GET /ir/start ",14)){
-            listen();
+        if(!strncmp(r,"GET /ir/start ",14) || !strncmp(r,"GET /ir/ports ",14)){
+            if(r[8]=='s') listen();
             sprintf(reply,OK "%u,%u",seq,ports());
             return reply;
         }
@@ -191,10 +215,10 @@ char *ir_request(const char *r)
             while(*p>='0' && *p<='9' && p-r<19) after=after*10+(*p++-'0');
             if(*p==' '){ listen(); return read_frame(after); }
         }
-        if(!strncmp(r,"GET /ir/t",9)){
+        if(!strncmp(r,"GET /ir/t",9) || !strncmp(r,"GET /ir/x",9)){
             unsigned before=seq;
             uint32_t sent=HAL_GetTick();
-            if(transmit(r+9)){
+            if(transmit(r+9,r[8]=='x')){
                 sprintf(reply,OK "%u,%lu",before,(unsigned long)sent);
                 return reply;
             }

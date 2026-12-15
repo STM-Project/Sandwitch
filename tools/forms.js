@@ -29,18 +29,54 @@
    return html+'</div></div>';
   }
   function rotation(rows){
-   let html='<input type=checkbox name=n_s_xxROTxx class="regular-checkbox checkbox" checked><table style="color:#ccc"><tr><th>Port</th><th>Typ</th>';
-   for(let j=1;j<=8;j++) html+='<th width=30>'+j+'</th>';
-   html+='<th>Nazwa portu</th></tr>';
+   const matrix=document.createElement('section');
+   let html='<h2>Rotacja</h2><p>Zaznacz wyj&#347;cia aktywne w kolejnych etapach cyklu.</p><input hidden type=checkbox name=n_s_xxROTxx checked><div class=steps><table><thead><tr><th>Port</th><th>Typ</th>';
+   for(let j=1;j<=8;j++) html+='<th>'+j+'</th>';
+   html+='<th>Nazwa portu</th></tr></thead><tbody>';
    for(const [port,index,mode,mask,name] of rows){
-    html+=`<tr><td>${port}</td><td>${+mode?'IR':'PK'}</td>`;
+    html+='<tr><th>'+Number(port)+'</th><td><b>'+(+mode?'IR':'PK')+'</b></td>';
     for(let j=0;j<8;j++){
      const id=pad(j+1)+'_'+pad(index);
-     html+=`<td><input type=checkbox id="wr_checkboxS${id}" name="n_s_Rot_akt${id}" class="regular-checkbox checkbox" ${mask>>j&1?'checked':''}><label for="wr_checkboxS${id}"></label></td>`;
+     html+='<td><input aria-label="Port '+Number(port)+', etap '+(j+1)+'" type=checkbox name="n_s_Rot_akt'+id+'" '+(mask>>j&1?'checked':'')+'></td>';
     }
     html+='<td>'+text(name)+'</td></tr>';
    }
-   return html+'</table><p style="color:#eee">Wybrane porty ustawic jako Przekaznik lub Sterowanie IR</p>';
+   matrix.innerHTML=html+'</tbody></table></div>'+(rows.length?'':'<p>Ustaw co najmniej jeden port jako przeka&#378;nik lub sterowanie IR.</p>');
+   return matrix;
+  }
+  function rotationLayout(matrix){
+   const style=document.createElement('style');
+   style.textContent=`
+    #rot{max-width:980px;margin:20px auto;color:#e5eff8;font:16px system-ui;text-align:left}
+    #rot section{background:#102131;border:1px solid #264459;border-radius:14px;padding:18px;margin:12px 0}
+    #rot h2,#rot h3{margin:0 0 12px}#rot p{color:#abc3d5;margin:6px 0 14px;font-size:14px}
+    #rot .steps{overflow:auto}#rot table{border-collapse:collapse;width:100%;color:inherit;font:inherit}
+    #rot th,#rot td{text-align:center;padding:6px;min-width:34px;border-bottom:1px solid #284253}
+    #rot thead,#rot tr:hover{background:#19344a}#rot thead{color:#a6c4d9}
+    #rot tr>:last-child{text-align:left;min-width:128px}#rot b{color:#75efda;font-size:13px}
+    #rot input[type=checkbox]{width:25px;height:25px;accent-color:#61e5d4;cursor:pointer;vertical-align:middle}
+    #rot .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+    #rot label{display:grid;gap:6px;color:#bad0e0;font-size:14px}
+    #rot select,#rot input[type=text]{box-sizing:border-box;width:100%!important;height:42px;padding:8px 12px;background:#081621;color:white;border:1px solid #426078;border-radius:7px;font:17px system-ui}
+    #rot button{background:#75efda;color:#081621;border:0;border-radius:8px;padding:12px 26px;font:bold 16px system-ui;cursor:pointer}
+   `;
+   const fields=(title,items,note)=>{
+    const card=document.createElement('section');
+    card.innerHTML='<h3>'+title+'</h3><div class=fields></div><p>'+note+'</p>';
+    for(const [key,caption] of items){
+     const label=document.createElement('label');
+     label.innerHTML=caption;
+     label.append(form.elements.namedItem('n_s_Rot_'+key+'_001'));
+     card.querySelector('.fields').append(label);
+    }
+    return card;
+   };
+   const save=form.querySelector('button[name=n_109_zapisz]');
+   const schedule=fields('Harmonogram',[['dob','Cykl dobowy'],['int','Interwa&#322; (gg:mm)'],['sta','Godzina startu (gg:mm)']],'Interwa&#322; obowi&#261;zuje przy wy&#322;&#261;czonym cyklu dobowym.');
+   const alarm=fields('Temperatura i alarm',[['max','Pr&#243;g alarmu (&deg;C)'],['min','Zatrzymanie rotacji (&deg;C)'],['rea','Op&#243;&#378;nienie (mm:ss)'],['hist','Histereza (&deg;C)']],'Port 1 ustaw jako Temperatura, a port 33 jako Termostat (alarm).');
+   form.id='rot';
+   save.className='';
+   form.replaceChildren(style,matrix,schedule,alarm,save);
   }
   function logic(selected,rows){
    let txtA=`<select name="n_s_SWX " ><option value='0'          >--- --- --- </option>`;
@@ -67,13 +103,13 @@
    Object.assign(window,{txtA:txtA+'</select>',txtWy:txtWy+'</select>',txtB:[],txtC:[],txtD:[],txtE:[],txt:[],ZdAkt:'Zdarzenie zaistniale SMS',tabSelLog1:ops.slice(0,4),tabSelLog2:ops.slice(4,6),tabSelLog3:ops.slice(6)});
    return decoder.decode(bytes(templates.HttpScriptLogic_1));
   }
-  let draw=false;
+  let draw=false,matrix;
   for(const node of nodes){
    const [header,...rows]=node.textContent.split('\n').map(line=>line.split(','));
    const [key,...changes]=header;
    let html;
    if(key==='limits') html=limits(header,rows);
-   else if(key==='rotation') html=rotation(rows);
+   else if(key==='rotation'){matrix=rotation(rows);node.remove();continue}
    else if(key==='logic'){html=logic(header[1],rows);draw=true}
    else {
     const data=bytes(templates[key]);
@@ -97,6 +133,7 @@
    node.insertAdjacentHTML('beforebegin',html);
    node.remove();
   }
+  if(matrix)rotationLayout(matrix);
   if(draw){
    const script=document.createElement('script');
    script.textContent=(templates.HttpScriptLogic_2+templates.HttpScriptLogic_3+templates.HttpScriptLogic_4).split('</script>')[0].replace('setInterval(loadXMLDoc, 10)','setTimeout(loadXMLDoc, 0)');

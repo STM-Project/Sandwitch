@@ -7,22 +7,34 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  p.on('pageerror',e=>errors.push(e.message));
  const data=[9000,4500,...Array(32).fill([560,1690]).flat(),560];
  const raw=data.map(v=>v.toString(16).padStart(4,'0')).join('');
+ const fs=require('node:fs');
+ const js=fs.readFileSync('IR/ir_ui.js','utf8');
+ const html=process.argv[2]?fs.readFileSync(process.argv[2],'utf8'):'<body><script>'+js+'</script></body>';
+ assert.ok(html.includes(js));
  let sends=0;
+ const paths=[];
  await p.route('http://device/**',async route=>{
  const req=route.request(),path=new URL(req.url()).pathname;
- if(path==='/ir')return route.fulfill({contentType:'text/html',body:'<body><script src="/ir-1.js"></script></body>'});
- if(path==='/ir-1.js')return route.fulfill({contentType:'application/javascript',path:'IR/ir_ui.js'});
+ paths.push(path);
+ if(path==='/ir')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
  if(!path.startsWith('/ir/'))return route.abort();
  assert.equal(req.headers()['x-ir'],'1');
  const id=Number(path.slice(5))+1;
  let body='-';
- if(path==='/ir/start')body='0,1';
- else if(path.startsWith('/ir/t')){assert.equal(path,'/ir/t038'+raw);body='5,3000';sends++}
+ if(path==='/ir/start'||path==='/ir/ports')body='0,1';
+ else if(path.startsWith('/ir/x')){assert.equal(path,'/ir/x038'+raw);body='5,3000';sends++}
  else if(id<=5||sends===1)body=id+','+id*500+','+raw;
  return route.fulfill({body});
  });
  await p.goto('http://device/ir');
  p.setDefaultTimeout(7500);
+ await p.waitForSelector('#wave');
+ await p.waitForTimeout(800);
+ assert.deepEqual(paths,['/ir']);
+ await p.click('#ports');
+ await p.waitForFunction(()=>document.querySelector('#port').options.length===1);
+ assert.deepEqual(paths,['/ir','/ir/ports']);
+ await p.click('#pause');
  await p.waitForSelector('#rows section:nth-child(5)');
  assert.match(await p.innerText('#info'),/NEC/);
  await p.click('#pause');await p.click('#plus');

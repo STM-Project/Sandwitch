@@ -7669,17 +7669,17 @@ if(email==0){
 
   	  else if(ptr1=strstr(buf_rx2,"GET /"))
   	  {
-		  i=0;
-  		  porrr2:
-  		  if(*(ptr1-i++)=='\n'); else goto porrr2;
-  		  ptr=(ptr1-i); ptr1=strstr(ptr,"\r\n+IPD,");
-  		  HttpPort=ptr1[7]; // sprintf(buf_p,"\r\nRRRRR: %c",HttpPort);  dbg3(buf_p);
-
-  		 // #ifdef _DebugEnable
-  		  //   dbg3(&buf_rx2[0]);
-  		 // #endif
-
-  		 WhichPage_p = WhichPage;
+		  // Only use a complete ESP connection prefix in the receive buffer.
+          // An interrupted UART receive must never scan below buf_rx2.
+          char *frame = ptr1;
+          while(frame > (char *)buf_rx2 && frame[-1] != '\n') --frame;
+          if(strncmp(frame, "+IPD,", 5) || frame[5] < '0' || frame[5] > '4' ||
+             frame[6] != ',' || frame >= (char *)ptr1 || ptr1[-1] != ':'){
+              ResumptionReceiveDataFromWifi();
+              return;
+          }
+          HttpPort=frame[5];
+          WhichPage_p = WhichPage;
         WhichPage = WhichPageForGET(ptr1);    //sprintf(buf_p,"\r\nGGGGG: %d  ",WhichPage ); dbg3(buf_p);
   		 zmiana_ekranu();
   		 wybor_bitowy|=0x0200;

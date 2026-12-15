@@ -690,24 +690,20 @@ void Flash_mapa_write(void)
 
 int Flash_read_to_BufIrda(int nr)
 {
-   unsigned long Address_;  int i,j;
-
-	Address_ = _AdrFlashToIR + nr*FLASH_PAGE_SIZE;
-
-	buf_irda[0] =  *(__IO uint32_t*)Address_;
-	Address_=Address_+2;
-
-	HAL_Delay(1);
-	j = buf_irda[0];   if(j>990) return 0;
-
-
-	 for(i=0;i<j;i++)
-	 {
-	   buf_irda[i+1] =  *(__IO uint32_t*)Address_;
-	   Address_=Address_+2;
-	 }
-
-	 return 1;
+    buf_irda[0] = 0;
+    if(nr < 0 || nr >= 2*_Size_ir) return 0;
+    const volatile uint16_t *page = (const volatile uint16_t *)(_AdrFlashToIR + nr*FLASH_PAGE_SIZE);
+    unsigned count = page[0];
+    // Sender consumes pairs. Reserve room for a final idle time on odd captures.
+    if(!count || count + (count & 1u) >= sizeof(buf_irda)/sizeof(buf_irda[0])) return 0;
+    for(unsigned i=1; i<=count; ++i){
+        uint16_t us = page[i];
+        if(!us || us > 60000) return 0;
+        buf_irda[i] = us;
+    }
+    if(count & 1u) buf_irda[count+1] = 0;
+    buf_irda[0] = count;
+    return 1;
 }
 
 int Flash_read_to_BufIrda_2(void)

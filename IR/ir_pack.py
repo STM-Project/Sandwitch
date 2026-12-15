@@ -1,4 +1,4 @@
-"""Regenerate the embedded asset. Bump IR_SCRIPT after changing ir_ui.js."""
+"""Regenerate the embedded asset."""
 from pathlib import Path
 import json
 

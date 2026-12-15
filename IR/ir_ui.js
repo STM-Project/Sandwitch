@@ -81,8 +81,8 @@ canvas{width:100%;height:240px;background:#071621;touch-action:none;cursor:grab}
 pre,code{overflow-wrap:anywhere;white-space:pre-wrap}pre{max-height:180px;overflow:auto}#test{color:#ffb561}
 small{color:#adc2d7}#library{max-width:200px}#rows code{flex:1;min-width:170px}#rows section{margin:5px 0}
 </style>
-<header><h1>Analizator IR</h1><a href="/3main">Sandwitch</a><span id="state" role="status">Łączenie…</span></header>
-<section><button id="pause">Wstrzymaj</button><button id="clear">Nowa seria</button>
+<header><h1>Analizator IR</h1><a href="/3main">Sandwitch</a><span id="state" role="status">Nasłuch wyłączony</span></header>
+<section><button id="pause">Włącz nasłuch</button><button id="clear">Nowa seria</button>
 <small>TSOP1738 · Naciśnij przycisk 5 razy, co najmniej 0,3 s między naciśnięciami.</small></section>
 <article><section><strong id="info">Oczekiwanie na sygnał</strong><span id="test"></span></section>
 <p><code id="bits"></code></p>
@@ -93,7 +93,7 @@ small{color:#adc2d7}#library{max-width:200px}#rows code{flex:1;min-width:170px}#
 <section><button id="copy">Kopiuj RAW</button><button id="paste">Wklej RAW</button><button id="csv">Eksport CSV</button>
 <input id="label" placeholder="Nazwa przycisku" maxlength="60"><button id="save">Zapisz lokalnie</button>
 <select id="library" aria-label="Zapisane ramki"></select><button id="load">Wczytaj</button></section>
-<article><section><select id="port" aria-label="Wyjście IR"></select>
+<article><section><button id="ports">Pobierz wyjścia</button><select id="port" aria-label="Wyjście IR"></select>
 <select id="freq" aria-label="Nośna">${[36,37,38,39,40].map(n=>`<option value="${n}">${n} kHz</option>`).join('')}</select>
 <button id="send">Odtwórz</button><button id="loop">Test TX → RX</button></section>
 <p><small>Skieruj diodę na odbiornik. Turkus oznacza oryginał, pomarańczowy sygnał odebrany. Nośna jest szacowana z protokołu.</small></p>
@@ -103,7 +103,7 @@ const $=id=>document.getElementById(id);
 const canvas=$('wave'),ctx=canvas.getContext('2d');
 const total=d=>d.reduce((a,b)=>a+b,0);
 let data=[],echo=[],history=[],scale=1,offset=0,drag=null;
-let paused=false,busy=false,cursor=null,last=null;
+let paused=true,busy=false,cursor=null,last=null;
 const msg=s=>$('message').textContent=s;
 const duration=()=>Math.max(1,total(data),total(echo));
 const span=()=>duration()/scale;
@@ -175,11 +175,11 @@ function rows(){
   $('toggle').textContent=history.length<5?`${history.length}/5`:a.length?'Naprzemienne bity (od 1) · '+a.join(', '):'Brak stałej alternacji w pięciu ramkach';
 }
 function pause(value){
-  paused=value;$('pause').textContent=paused?'Wznów':'Wstrzymaj';
+  paused=value;$('pause').textContent=paused?'Włącz nasłuch':'Wstrzymaj';
   $('state').textContent=paused?'Pauza':'Nasłuch';
 }
-$('pause').onclick=()=>{if(!busy){pause(!paused);if(!paused)cursor=null}};
-$('clear').onclick=()=>{if(!busy){history=[];last=null;cursor=null;rows();pause(false)}};
+$('pause').onclick=()=>{if(!busy){pause(!paused);if(!paused){cursor=null;last=null}}};
+$('clear').onclick=()=>{if(!busy){history=[];last=null;cursor=null;rows()}};
 const packed=d=>d.map(t=>t.toString(16).padStart(4,'0')).join('');
 function download(text,name){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
@@ -242,9 +242,8 @@ async function read(id){
   return {seq:+seq,time:+time,data:raw.match(/..../g).map(v=>parseInt(v,16))};
 }
 let pending=null;
-async function poll(){
-  if(cursor===null){
-    const s=await request('start');
+async function outputs(start){
+    const s=await request(start?'start':'ports');
     if(!/^\d+,\d+$/.test(s)) throw Error('Błąd startu IR');
     const [id,mask]=s.split(',').map(Number);
     const options=[];
@@ -253,7 +252,16 @@ async function poll(){
     $('port').replaceChildren(...options);
     if(options.some(o=>o.value===old))$('port').value=old;
     if(!mask)msg('Brak wyjść skonfigurowanych jako IR');
-    cursor=id;
+    if(start)cursor=id;
+}
+$('ports').onclick=async()=>{
+  if(busy||pending)return;
+  busy=true;
+  try{await outputs(false)}catch(e){msg(e.message)}finally{busy=false}
+};
+async function poll(){
+  if(cursor===null){
+    await outputs(true);
   }else{
     const f=await read(cursor);
     if(paused||busy||cursor===null)return;
@@ -272,18 +280,19 @@ async function poll(){
 }
 async function run(){
   if(!paused&&!busy&&!document.hidden){
-    try{pending=poll();await pending}catch(e){$('state').textContent=e.message;cursor=null}
+    try{pending=poll();await pending}catch(e){pause(true);$('state').textContent=e.message;cursor=null}
     finally{pending=null}
   }
   setTimeout(run,350);
 }
 async function send(test){
-  if(busy||!data.length||!$('port').value)return;
+  if(busy||!data.length)return;
+  if(!$('port').value){msg('Najpierw pobierz wyjścia IR');return}
   busy=true;pause(true);echo=[];draw();$('test').textContent='';
   try{
     if(pending)await pending;
     msg('Nadawanie…');
-    const ack=await request('t'+$('port').value+$('freq').value+packed(data));
+    const ack=await request((test?'x':'t')+$('port').value+$('freq').value+packed(data));
     if(!/^\d+,\d+$/.test(ack))throw Error('Niepotwierdzona transmisja');
     const [id,sent]=ack.split(',').map(Number);
     msg('Wysłano');

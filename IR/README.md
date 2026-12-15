@@ -1,7 +1,7 @@
 # Analizator IR
 
 Otwórz `/ir` z menu urządzenia przez Ethernet lub Wi-Fi. Użyj danych logowania panelu.
-Do odtwarzania wybierz port skonfigurowany jako „Sterowanie IR”. Numery PWM 1–3
+Otwarcie strony nie włącza nasłuchu. Użyj „Włącz nasłuch” po podłączeniu TSOP. Bez odbiornika kliknij „Pobierz wyjścia”, a następnie wczytaj lub wklej RAW. Do odtwarzania wybierz port skonfigurowany jako „Sterowanie IR”. Numery PWM 1–3
 i OC 1–4 odpowiadają istniejącej tablicy t_ir. Odbiornik TSOP1738 jest na PB2.
 
 Przytrzymanie klawisza może generować wiele ramek. Do porównania naciśnij ten
@@ -26,10 +26,11 @@ Po pięciu sekundach bez zapytań ustaje nasłuch. Interfejs HTTP stosuj w zaufa
 
 Z katalogu głównego uruchom `node IR/ir_test.js` oraz `node IR/ir_browser_test.js`
 (Playwright, Chromium w /usr/bin). Test przeglądarkowy symuluje odpowiedzi HTTP.
-Po zmianie JavaScript zaktualizuj IR_SCRIPT oraz ścieżkę w teście, wykonaj
+Po zmianie JavaScript wykonaj
 `python3 IR/ir_pack.py`, następnie `bash IR/ir_build.sh` (GNU Arm 14, newlib nano).
 Pierwszy wiersz wskazuje katalog z fw.elf i fw.hex.
 
+Sandwitch-IR-ESP-1122334455667788.bin zawiera nagłówek 2048 B do zdalnej aktualizacji urządzenia o tym numerze seryjnym.
 Sandwitch-IR.hex jest aplikacją dla STM32F103VE z istniejącym bootloaderem.
 Adresy są zakodowane w HEX. Nie kasuj całej pamięci. Zachowaj bootloader poniżej
 0x0800A000 oraz strony IR i danych od 0x08070000. Przed instalacją wykonaj kopię.
