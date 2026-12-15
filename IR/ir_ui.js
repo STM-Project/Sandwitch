@@ -258,8 +258,7 @@ async function outputs(start){
       if(!(Number(mask)&(1<<i)))continue;
       const bytes=(names.shift()||'').match(/../g)||[];
       const name=decoder.decode(Uint8Array.from(bytes,v=>parseInt(v,16))).trim();
-      const pin=i<3?'PWM '+(i+1):'OC '+(i-2);
-      options.push(new Option('Port '+(21+i)+' · '+pin+(name?' · '+name:''),i));
+      options.push(new Option('Port '+(21+i)+' IR'+(i+1)+(name?' '+name:''),i));
     }
     setOutputs(options);
     msg(options.length?'':'Brak wyjść skonfigurowanych jako Sterowanie IR');
