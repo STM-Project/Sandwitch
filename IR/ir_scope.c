@@ -206,7 +206,19 @@ char *ir_request(const char *r)
     if(h && h<stop){
         if(!strncmp(r,"GET /ir/start ",14) || !strncmp(r,"GET /ir/ports ",14)){
             if(r[8]=='s') listen();
-            sprintf(reply,OK "%u,%u",seq,ports());
+            unsigned mask=ports();
+            char *out=reply+sprintf(reply,OK "%u,%u",seq,mask);
+            // At most seven 30-byte names. Hex preserves commas and CP1250.
+            for(unsigned i=0;i<_Size_ir;i++){
+                if(!(mask & (1u<<i))) continue;
+                const unsigned char *name=Const.s_GPIO[t_ir[i]-1].nazwa;
+                *out++=',';
+                for(unsigned j=0;j<30 && name[j] && name[j]!=0xff;j++){
+                    *out++=hex[name[j]>>4];
+                    *out++=hex[name[j]&15];
+                }
+            }
+            *out=0;
             return reply;
         }
         if(!strncmp(r,"GET /ir/r",9)){

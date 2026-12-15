@@ -1,7 +1,7 @@
 # Analizator IR
 
 Otwórz `/ir` z menu urządzenia przez Ethernet lub Wi-Fi. Użyj danych logowania panelu.
-Otwarcie strony nie włącza nasłuchu. Użyj „Włącz nasłuch” po podłączeniu TSOP. Bez odbiornika kliknij „Pobierz wyjścia”, a następnie wczytaj lub wklej RAW. Do odtwarzania wybierz port skonfigurowany jako „Sterowanie IR”. Numery PWM 1–3
+Otwarcie strony nie włącza nasłuchu. Użyj „Włącz nasłuch” po podłączeniu TSOP. Lista wyjść pobiera się automatycznie. Po zmianie konfiguracji kliknij „Odśwież”. Bez odbiornika możesz wczytać lub wkleić RAW. Do odtwarzania wybierz port skonfigurowany jako „Sterowanie IR”. Numery PWM 1–3
 i OC 1–4 odpowiadają istniejącej tablicy t_ir. Odbiornik TSOP1738 jest na PB2.
 
 Przytrzymanie klawisza może generować wiele ramek. Do porównania naciśnij ten

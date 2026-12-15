@@ -93,9 +93,9 @@ small{color:#adc2d7}#library{max-width:200px}#rows code{flex:1;min-width:170px}#
 <section><button id="copy">Kopiuj RAW</button><button id="paste">Wklej RAW</button><button id="csv">Eksport CSV</button>
 <input id="label" placeholder="Nazwa przycisku" maxlength="60"><button id="save">Zapisz lokalnie</button>
 <select id="library" aria-label="Zapisane ramki"></select><button id="load">Wczytaj</button></section>
-<article><section><button id="ports">Pobierz wyjścia</button><select id="port" aria-label="Wyjście IR"></select>
+<article><section><label for="port">Wyjście IR</label><select id="port" style="min-width:145px" disabled></select><button id="ports">Odśwież</button>
 <select id="freq" aria-label="Nośna">${[36,37,38,39,40].map(n=>`<option value="${n}">${n} kHz</option>`).join('')}</select>
-<button id="send">Odtwórz</button><button id="loop">Test TX → RX</button></section>
+<button id="send" disabled>Odtwórz</button><button id="loop" disabled>Test TX → RX</button></section>
 <p><small>Skieruj diodę na odbiornik. Turkus oznacza oryginał, pomarańczowy sygnał odebrany. Nośna jest szacowana z protokołu.</small></p>
 <div id="message" role="status"></div></article>
 <h2>Ostatnie naciśnięcia · kolejność transmisji</h2><div id="rows"></div><p id="toggle"></p>`;
@@ -242,23 +242,38 @@ async function read(id){
   return {seq:+seq,time:+time,data:raw.match(/..../g).map(v=>parseInt(v,16))};
 }
 let pending=null;
-async function outputs(start){
-    const s=await request(start?'start':'ports');
-    if(!/^\d+,\d+$/.test(s)) throw Error('Błąd startu IR');
-    const [id,mask]=s.split(',').map(Number);
-    const options=[];
-    for(let i=0;i<7;i++) if(mask&(1<<i))options.push(new Option(i<3?'PWM '+(i+1):'OC '+(i-2),i));
-    const old=$('port').value;
-    $('port').replaceChildren(...options);
-    if(options.some(o=>o.value===old))$('port').value=old;
-    if(!mask)msg('Brak wyjść skonfigurowanych jako IR');
-    if(start)cursor=id;
+function setOutputs(options){
+  const select=$('port'),old=select.value;
+  select.replaceChildren(...options);
+  if(options.some(o=>o.value===old))select.value=old;
+  select.disabled=$('send').disabled=$('loop').disabled=!options.length;
 }
-$('ports').onclick=async()=>{
+async function outputs(start){
+  try{
+    const s=await request(start?'start':'ports');
+    if(!/^\d+,\d+(?:,(?:[0-9a-f]{2}){0,30})*$/.test(s))throw Error('Błąd danych wyjść IR');
+    const [id,mask,...names]=s.split(',');
+    const options=[],decoder=new TextDecoder('windows-1250');
+    for(let i=0;i<7;i++){
+      if(!(Number(mask)&(1<<i)))continue;
+      const bytes=(names.shift()||'').match(/../g)||[];
+      const name=decoder.decode(Uint8Array.from(bytes,v=>parseInt(v,16))).trim();
+      const pin=i<3?'PWM '+(i+1):'OC '+(i-2);
+      options.push(new Option('Port '+(21+i)+' · '+pin+(name?' · '+name:''),i));
+    }
+    setOutputs(options);
+    msg(options.length?'':'Brak wyjść skonfigurowanych jako Sterowanie IR');
+    if(start)cursor=Number(id);
+  }catch(e){setOutputs([]);throw e}
+}
+async function refreshOutputs(){
   if(busy||pending)return;
   busy=true;
   try{await outputs(false)}catch(e){msg(e.message)}finally{busy=false}
-};
+}
+$('ports').onclick=refreshOutputs;
+// Let the ESP finish closing the HTML connection before fetching metadata.
+setTimeout(()=>{if(paused&&!$('port').options.length)refreshOutputs()},1200);
 async function poll(){
   if(cursor===null){
     await outputs(true);
@@ -287,7 +302,7 @@ async function run(){
 }
 async function send(test){
   if(busy||!data.length)return;
-  if(!$('port').value){msg('Najpierw pobierz wyjścia IR');return}
+  if(!$('port').value){msg('Brak wybranego wyjścia IR');return}
   busy=true;pause(true);echo=[];draw();$('test').textContent='';
   try{
     if(pending)await pending;
