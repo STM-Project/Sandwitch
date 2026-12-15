@@ -32,6 +32,7 @@
   */
 /* Includes ------------------------------------------------------------------*/
 #include "stm32f1xx_hal.h"
+#include "../IR/ir_scope.h"
 #include "stm32f1xx.h"
 #include "stm32f1xx_it.h"
 
@@ -217,6 +218,7 @@ timer_main++;
 
   /* USER CODE END SysTick_IRQn 0 */
   HAL_IncTick();
+  ir_tick();
   HAL_SYSTICK_IRQHandler();
   /* USER CODE BEGIN SysTick_IRQn 1 */
 

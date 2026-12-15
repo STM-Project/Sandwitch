@@ -6,6 +6,7 @@
  */
 #include <modem_uart.h>
 #include "stm32f1xx_hal.h"
+#include "../IR/ir_scope.h"
 #include <string.h>
 
 #include "http.h"
@@ -94,6 +95,7 @@ int HttpSaveTranslation(const char *request)
 
 // One short, read-only request at a time. Archive offsets are record
 // numbers relative to the selected interval, never raw flash addresses.
+static char *irResponse;
 static char plotQuery[20];
 static char *plotResponse(void);
 
@@ -117,6 +119,13 @@ void load_page(int page)
             "HTTP/1.0 400 Bad Request\r\nCache-Control: no-store\r\nContent-Length: 2\r\nConnection: close\r\n\r\nNO";
         HttpPagesBuffer[1] = 0;
         WhichPage = WhichPage_p;
+        return;
+    }
+    if(page == IR_PAGE)
+    {
+        HttpPagesBuffer[0]=irResponse;
+        HttpPagesBuffer[1]=0;
+        WhichPage=WhichPage_p;
         return;
     }
     if(page == HTTP_PLOT)
@@ -605,6 +614,11 @@ int WhichPageForGET(char *pt)
 {
 	int ret,m;  char *ptr;
 
+    ptr=strstr(pt,"GET /");
+    if(ptr && !strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/' || ptr[7]=='-')){
+        irResponse=ir_request(ptr);
+        return IR_PAGE;
+    }
     if(strstr(pt,"GET " PLOT_JS_PATH " ")) return HTTP_PLOT_JS;
     if((ptr=strstr(pt,"GET /plot/")))
     {
@@ -5396,7 +5410,7 @@ static void queueWifiReads(const char *p)
         const char *get = p + 2;
         while(*get >= '0' && *get <= '9') ++get;
         if(*get++ != ':' || strncmp(get, "GET /", 5)) continue;
-        if(!strncmp(get,"GET /lpc.cgi",12) || !strncmp(get,"GET /mobile/",12) ||
+        if(!strncmp(get,"GET /ir",7) || !strncmp(get,"GET /lpc.cgi",12) || !strncmp(get,"GET /mobile/",12) ||
            !strncmp(get,"GET /lcd ",9) || !strncmp(get,"GET /IRprg",10)) continue;
         const char *end = strchr(get, '\r');
         if(!end || end-frame > 44) continue;

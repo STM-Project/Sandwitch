@@ -376,7 +376,7 @@ static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
 <table><tr><td>\x0D\x0A\
-	 <div class='menu'>\x0D\x0A\
+	 <a href='/ir' style='color:#6df'>Analizator IR</a><div class='menu'>\x0D\x0A\
      <small style=\"color:#aaa;font:12px Arial\">UI " HTTP_UI_VERSION "</small><span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
 	</div>\x0D\x0A\
 	<br>\x0D\x0A\
@@ -398,7 +398,7 @@ static const char HttpMenu2[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
 <table><tr><td>\x0D\x0A\
-	 <div class='menu'>\x0D\x0A\
+	 <a href='/ir' style='color:#6df'>Analizator IR</a><div class='menu'>\x0D\x0A\
      <small style=\"color:#aaa;font:12px Arial\">UI " HTTP_UI_VERSION "</small><span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
 	</div>\x0D\x0A\
 	<br>\x0D\x0A\
@@ -1593,7 +1593,7 @@ static const char HttpMenuEsp[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
 <table><tr><td>\x0D\x0A\
-	 <div class='menu'>\x0D\x0A\
+	 <a href='/ir' style='color:#6df'>Analizator IR</a><div class='menu'>\x0D\x0A\
 	 <ul>\x0D\x0A\
 	<li><a href='#' id='current'>Menu&nbsp;&#9660;</a>\x0D\x0A\
 	   <ul>\x0D\x0A\
@@ -1625,7 +1625,7 @@ static const char HttpMenu2Esp[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
 <table><tr><td>\x0D\x0A\
-	 <div class='menu'>\x0D\x0A\
+	 <a href='/ir' style='color:#6df'>Analizator IR</a><div class='menu'>\x0D\x0A\
 	 <ul>\x0D\x0A\
 	<li><a href='#' id='current'>Menu&nbsp;&#9660;</a>\x0D\x0A\
 	   <ul>\x0D\x0A\
