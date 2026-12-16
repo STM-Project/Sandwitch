@@ -68,7 +68,7 @@ static const char HttpEnd[]="\
 \
 </body>\x0D\x0A\  
  <script>\x0D\x0A\
- var tyt=[];   tyt[0]=\"<li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><a href='/ir'>Analizator IR</a></li>\";\x0D\x0A\
+ var tyt=[];   tyt[0]=\"<li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><a href='/ir'>Analizator IR</a></li><li><a href='/ir/klima'>Klimatyzacja IR</a></li>\";\x0D\x0A\
  document.getElementById(\"tu_menu\").innerHTML=tyt;\x0D\x0A\
  </script>\x0D\x0A\
 </html>\x0D\x0A\
@@ -79,7 +79,7 @@ static const char HttpEnd[]="\
 static const char HttpScriptMenu[]="\
  \
   <script>\x0D\x0A\
-  var tyt=[];   tyt[0]=\"<li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><a href='/ir'>Analizator IR</a></li>\";\x0D\x0A\
+  var tyt=[];   tyt[0]=\"<li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><a href='/ir'>Analizator IR</a></li><li><a href='/ir/klima'>Klimatyzacja IR</a></li>\";\x0D\x0A\
   document.getElementById(\"tu_menu\").innerHTML=tyt;\x0D\x0A\
   </script>\x0D\x0A\
 ";
@@ -371,7 +371,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "14"
+#define HTTP_UI_VERSION "15"
 static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
@@ -1582,7 +1582,7 @@ div { margin: 20px; }\x0D\x0A\
 \x0D\x0A\
 "
 "const deviceId=document.getElementById('device-id');\n"
-"if(deviceId) deviceId.insertAdjacentHTML('beforebegin',`<ul><li><a href='#' id='current'>Menu&nbsp;&#9660;</a><ul><li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><a href='/ir'>Analizator IR</a></li><li><small>Nr ident. ${deviceId.textContent}</small></li></ul></li></ul>`);\n"
+"if(deviceId) deviceId.insertAdjacentHTML('beforebegin',`<ul><li><a href='#' id='current'>Menu&nbsp;&#9660;</a><ul><li><a href='main'>Panel odczytowy</a></li><li><a href='3main'>Konfiguracja portow</a></li><li><a href='lan'>Ustawienia sieci LAN</a></li><li><a href='wifi'>Ustawienia sieci WiFi</a></li><li><a href='gsm'>Ustawienia sieci GSM</a></li><li><a href='czas'>Ustawienia czasu</a></li><li><a href='maskisms'>Numery telefonow</a></li><li><a href='maskimail'>Skrzynki e-mail</a></li><li><a href='logic'>Operacje logiczne</a></li><li><a href='rej'>Rejetrator</a></li><li><a href='Rot'>Rotacja</a></li><li><a href='/ir'>Analizator IR</a></li><li><a href='/ir/klima'>Klimatyzacja IR</a></li><li><small>Nr ident. ${deviceId.textContent}</small></li></ul></li></ul>`);\n"
 #include "forms_ui.inc"
 #include "translation_ui.inc"
 #include "notifications_ui.inc"

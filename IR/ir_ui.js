@@ -81,7 +81,7 @@ canvas{width:100%;height:240px;background:#071621;touch-action:none;cursor:grab}
 pre,code{overflow-wrap:anywhere;white-space:pre-wrap}pre{max-height:180px;overflow:auto}#test{color:#ffb561}
 small{color:#adc2d7}#library{max-width:200px}#rows code{flex:1;min-width:170px}#rows section{margin:5px 0}
 </style>
-<header><h1>Analizator IR</h1><a href="/3main">Sandwitch</a><span id="state" role="status">Nasłuch wyłączony</span></header>
+<header><h1>Analizator IR</h1><a href="/ir/klima">Klimatyzacja IR</a><a href="/3main">Sandwitch</a><span id="state" role="status">Nasłuch wyłączony</span></header>
 <section><button id="pause">Włącz nasłuch</button><button id="clear">Nowa seria</button>
 <small>TSOP1738 · Naciśnij przycisk 5 razy, co najmniej 0,3 s między naciśnięciami.</small></section>
 <article><section><strong id="info">Oczekiwanie na sygnał</strong><span id="test"></span></section>

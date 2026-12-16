@@ -115,6 +115,37 @@ static unsigned ports(void)
 }
 
 // Keep interrupts enabled for simultaneous optical feedback and UART reception.
+static int emit(unsigned channel,const uint16_t *data,unsigned n,unsigned hz,int feedback)
+{
+    GPIO_TypeDef *gpio=NULL;
+    uint16_t pin=0;
+    NrPortuNaPortZewn(t_ir[channel],&gpio,&pin);
+    if(!gpio || !pin) return 0;
+    if(feedback) listen();
+    else cycle_clock();
+    // Avoid driving a pin if a debugger has disabled the cycle counter.
+    uint32_t probe=DWT->CYCCNT;
+    __NOP();
+    if(DWT->CYCCNT==probe || active) return 0;
+    unsigned period=SystemCoreClock/hz;
+    uint32_t end=DWT->CYCCNT;
+    for(unsigned i=0;i<n;i++){
+        uint32_t start=end;
+        end+=ticks*data[i];
+        if(!(i&1)){
+            while((int32_t)(end-DWT->CYCCNT)>0){
+                gpio->BSRR=pin;
+                while((int32_t)(DWT->CYCCNT-start)<(int32_t)(period/3)) {}
+                gpio->BRR=pin;
+                start+=period;
+                while((int32_t)(DWT->CYCCNT-start)<0) {}
+                if((int32_t)(DWT->CYCCNT-start)>(int32_t)period) start=DWT->CYCCNT;
+            }
+        } else while((int32_t)(end-DWT->CYCCNT)>0) {}
+    }
+    return 1;
+}
+
 static int transmit(const char *p, int feedback)
 {
     unsigned channel=*p++-'0';
@@ -138,32 +169,46 @@ static int transmit(const char *p, int feedback)
         data[n++]=v;
     }
     if(n<3 || !(n&1)) return 0;
-    GPIO_TypeDef *gpio=NULL;
-    uint16_t pin=0;
-    NrPortuNaPortZewn(t_ir[channel],&gpio,&pin);
-    if(!gpio || !pin) return 0;
-    if(feedback) listen();
-    else cycle_clock();
-    // Avoid driving a pin if a debugger has disabled the cycle counter.
-    uint32_t probe=DWT->CYCCNT;
-    __NOP();
-    if(DWT->CYCCNT==probe || active) return 0;
-    unsigned period=SystemCoreClock/(khz*1000);
-    uint32_t end=DWT->CYCCNT;
-    for(unsigned i=0;i<n;i++){
-        uint32_t start=end;
-        end+=ticks*data[i];
-        if(!(i&1)){
-            while((int32_t)(end-DWT->CYCCNT)>0){
-                gpio->BSRR=pin;
-                while((int32_t)(DWT->CYCCNT-start)<(int32_t)(period/3)) {}
-                gpio->BRR=pin;
-                start+=period;
-                while((int32_t)(DWT->CYCCNT-start)<0) {}
-                if((int32_t)(DWT->CYCCNT-start)>(int32_t)period) start=DWT->CYCCNT;
-            }
-        } else while((int32_t)(end-DWT->CYCCNT)>0) {}
+    return emit(channel,data,n,khz*1000,feedback);
+}
+
+// Ordered chunks of 16-bit hex durations. Only a separate final command emits.
+static int ac_packet(const char *p)
+{
+    static uint16_t data[1024];
+    static unsigned token, count, sum;
+    unsigned fields[4]={0};
+    for(unsigned j=0;j<4;j++) for(int i=0;i<4;i++){
+        const char *q=strchr(hex,*p);
+        if(!*p++ || !q) return 0;
+        fields[j]=16*fields[j]+(q-hex);
     }
+    unsigned id=(fields[0]<<16)|fields[1],offset=fields[2],hz=fields[3];
+    if(!id) return 0;
+    if(!offset && !hz){ token=id; count=sum=0; }
+    if(id!=token || offset!=count) return 0;
+    if(hz){
+        unsigned ch=*p-'0';
+        if(ch>=_Size_ir || p[1]!=' ' || !(ports()&(1u<<ch)) ||
+           hz<36000 || hz>40000 || count<3 || !(count&1)) return 0;
+        token=0;
+        return emit(ch,data,count,hz,0);
+    }
+    unsigned n=count,total=sum;
+    while(*p!=' '){
+        unsigned v=0;
+        for(int i=0;i<4;i++){
+            const char *q=strchr(hex,*p);
+            if(!*p++ || !q) return 0;
+            v=v*16+(q-hex);
+        }
+        total+=v;
+        if(n>=1024 || v<60 || (!(n&1) && v>32000) || total>800000) return 0;
+        data[n++]=v;
+    }
+    if(n==count) return 0;
+    count=n;
+    sum=total;
     return 1;
 }
 
@@ -194,6 +239,10 @@ char *ir_request(const char *r)
     const char *stop=strstr(r,"\r\n\r\n"),*a=strstr(r,auth);
     if(!stop || !a || a>=stop)
         return "HTTP/1.0 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Sandwitch\"\r\nConnection: close\r\n\r\n";
+    if(!strncmp(r,"GET /ir/klima ",14))
+        return "HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+#include "ir_ac.inc"
+        ;
     if(!strncmp(r,"GET /ir ",8))
         // A single response avoids a second GET during ESP CIPCLOSE.
         return "HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: private, max-age=300\r\nConnection: close\r\n\r\n"
@@ -204,6 +253,7 @@ char *ir_request(const char *r)
     const char *h=strstr(r,"\r\nX-IR: 1\r\n");
     if(!h) h=strstr(r,"\r\nx-ir: 1\r\n");
     if(h && h<stop){
+        if(!strncmp(r,"GET /ir/ac/",11) && ac_packet(r+11)) return OK "OK";
         if(!strncmp(r,"GET /ir/start ",14) || !strncmp(r,"GET /ir/ports ",14)){
             if(r[8]=='s') listen();
             unsigned mask=ports();

@@ -2483,7 +2483,7 @@ static int isPageRequest(const unsigned char *data, unsigned int size)
 {
     static const char *const pages[] = {
         "/ ", "/main ", "/3main ", "/lan ", "/wifi ", "/czas ", "/gsm ",
-        "/maskisms ", "/maskimail ", "/logic ", "/rej ", "/Rot ", "/pomiar ", "/wykres1 ", "/plot/", "/ir ", "/ir/r", "/ir/start ", "/ir/ports ", PLOT_JS_PATH " ", HTTP_JS_PATH " "
+        "/maskisms ", "/maskimail ", "/logic ", "/rej ", "/Rot ", "/pomiar ", "/wykres1 ", "/plot/", "/ir ", "/ir/klima ", "/ir/r", "/ir/start ", "/ir/ports ", PLOT_JS_PATH " ", HTTP_JS_PATH " "
     };
     static const char *const detail[] = {
         "/temp", "/we", "/wypk", "/tim", "/term", "/nap", "/etr", "/eol"

@@ -1,0 +1,133 @@
+<!doctype html><html lang="pl"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Klimatyzacja IR</title><link rel=icon href="data:,">
+<style>
+body{background:#08121c;color:#daeaf7;font:16px/1.5 system-ui;max-width:860px;margin:4vh auto;padding:0 16px}
+a,output{color:#69dfd5}h1{margin:.5em 0}fieldset{border:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+label,small,summary{color:#acc5db}select,button,textarea{display:block;width:100%;background:#142c40;color:white;font:inherit;border:1px solid #33536b;border-radius:8px;padding:9px;box-sizing:border-box}
+button{cursor:pointer;background:#08726d}button:disabled{opacity:.5;cursor:default}
+section{padding:18px;background:#0f2030;border-radius:12px;margin:16px 0}
+textarea{font:14px monospace;margin:10px 0}details{margin:12px 0;cursor:pointer}
+</style>
+<a href="/3main">Sandwitch</a>　<a href="/ir">Analizator IR</a>
+<h1>Klimatyzacja IR</h1>
+<output id="info">Pobieranie biblioteki IRremoteESP8266 2.9.0…</output>
+<details><summary>Wczytaj lokalny plik generators.json</summary><input type=file id=file></details>
+<main hidden id=panel>
+<section>
+<fieldset id=settings>
+<label>Marka<select id=brand></select></label>
+<label>Protokół<select id=proto></select></label>
+<label>Wariant pilota<select id=model></select></label>
+<label>Zasilanie<select id=power></select></label>
+<label>Tryb<select id=mode></select></label>
+<label>Temperatura<select id=temp></select></label>
+<label>Wentylator<select id=fan></select></label>
+<label>Żaluzja pionowa<select id=swing></select></label>
+<label>Stan przed wysłaniem<select id=prev></select></label>
+</fieldset>
+<details><summary>Modele z tej rodziny</summary><div id=models></div></details>
+<small>Sprawdź protokół swojego modelu. Pilot może pomijać lub korygować ustawienia. Dla funkcji przełączanych podaj poprzedni stan zasilania. Zakładamy wyłączony ruch żaluzji.</small>
+</section>
+<section>
+<output id=stats></output><textarea readonly id=raw rows=4 aria-label="Czasy RAW"></textarea>
+<fieldset id=actions>
+<label>Wyjście IR<select id=port></select></label>
+<label>Ramka RAW<button id=copy>Kopiuj RAW</button></label>
+<label>Sterowanie<button id=send disabled>Wyślij IR</button></label>
+</fieldset>
+<p role=status id=msg></p>
+</section></main>
+<script>
+const $=id=>document.getElementById(id), val=id=>+$(id).value
+let w,list,brands,hz,data
+function fill(id,items){$(id).replaceChildren(...items.map(([v,t])=>new Option(t,v)))}
+function choices(id,items,start=0){fill(id,items.map((s,i)=>[i+start,s]))}
+for(const id of ['power','prev'])choices(id,['Wyłączone','Włączone'])
+$('power').value=1
+choices('mode',['Auto','Chłodzenie','Grzanie','Osuszanie','Wentylacja'])
+$('mode').value=1
+choices('temp',Array.from({length:15},(_,i)=>(16+i)+' °C'),16)
+$('temp').value=22
+choices('fan',['Auto','Minimum','Niski','Średni','Wysoki','Maksimum'])
+choices('swing',['Wyłączona','Auto','Najwyżej','Wysoko','Środek','Nisko','Najniżej'],-1)
+function draw(e){
+ $('send').disabled=true
+ $('raw').value=''
+ $('msg').textContent=''
+ const id=e?.target.id||'brand'
+ const family=brands[$('brand').value]
+ if(id=='brand')fill('proto',list.filter(x=>family.some(f=>f.ids.includes(x.id))).map(x=>[x.id,x.name]))
+ const p=list.find(x=>x.id==val('proto'))
+ if(id=='brand'||id=='proto'){
+ fill('model',Object.entries(p.variants))
+ $('model').value=-1
+ $('models').textContent=family.filter(f=>f.ids.includes(p.id)).map(f=>f.models).join(' · ')||'Brak danych'
+ }
+ const n=w.generate(p.id,val('model'),val('power'),val('mode'),val('temp'),val('fan'),val('swing'),0,0,val('prev'))
+ hz=w.carrier()
+ data=Array.from(new Uint32Array(w.memory.buffer,w.timings(),n))
+ const total=data.reduce((a,b)=>a+b,0)
+ $('stats').textContent=hz+' Hz · '+n+' odcinków · '+(total/1000).toFixed(1)+' ms'
+ $('raw').value=data.join(' ')
+ if(n<3||n>1024||total>800000||data.some((v,i)=>v<60||v>(i%2?65535:32000)))$('msg').textContent='Brak ramki lub przekroczony limit nadajnika'
+ else if(!$('port').value)$('msg').textContent='Brak dostępnego wyjścia Sterowanie IR'
+ else $('send').disabled=false
+}
+async function device(path){
+ const r=await fetch('/ir/'+path,{headers:{'X-IR':'1'},cache:'no-store',signal:AbortSignal.timeout(8000)})
+ if(!r.ok)throw Error()
+ return r.text()
+}
+const hex=v=>v.toString(16).padStart(4,'0')
+$('settings').onchange=draw
+$('send').onclick=async()=>{
+ $('settings').disabled=$('actions').disabled=true
+ const token=crypto.getRandomValues(new Uint32Array(1))[0]||1
+ const path='ac/'+token.toString(16).padStart(8,'0')
+ try{
+ for(let i=0;i<data.length;i+=80){
+ $('msg').textContent='Przesyłanie do STM32… '+i+' / '+data.length
+ if(await device(path+hex(i)+'0000'+data.slice(i,i+80).map(hex).join(''))!='OK')throw Error()
+ }
+ if(await device(path+hex(data.length)+hex(hz)+$('port').value)!='OK')throw Error()
+ $('msg').textContent='STM32 nadał ramkę IR'
+ }catch{$('msg').textContent='Brak potwierdzenia nadania. Sprawdź połączenie i port.'}
+ finally{$('settings').disabled=$('actions').disabled=false}
+}
+$('copy').onclick=()=>{
+ $('raw').select()
+ $('msg').textContent=document.execCommand('copy')?'Skopiowano RAW':'Skopiuj zaznaczone czasy ręcznie'
+}
+const url='https://raw.githubusercontent.com/STM-Project/Sandwitch/697383401f4765e3dd27bf4bbdaa920afeb48de8/IR/ac/generators.json'
+async function load(src){
+ $('file').disabled=true
+ try{
+ const r=await fetch(src,{integrity:'sha256-d/V/J5beQpPuA21qMk2JME9JPyTP9B+bpY2OFDbUjGs=',credentials:'omit',referrerPolicy:'no-referrer',cache:'force-cache',signal:AbortSignal.timeout(15000)})
+ const pkg=await r.json()
+ const err=()=>8
+ const result=await WebAssembly.instantiate(Uint8Array.from(atob(pkg.wasm),c=>c.charCodeAt(0)),{wasi_snapshot_preview1:{fd_close:err,fd_seek:err,fd_write:err}})
+ w=result.instance.exports
+ w._initialize()
+ list=pkg.list
+ brands=pkg.brands
+ const names=Object.keys(brands).sort()
+ fill('brand',names.map(n=>[n,n]))
+ $('info').textContent='IRremoteESP8266 2.9.0 · Marki '+names.length+' · Protokoły '+list.length
+ $('file').parentNode.hidden=true
+ $('panel').hidden=false
+ draw()
+ }catch{$('info').textContent='Nie można wczytać biblioteki. Sprawdź internet lub wybierz zgodny plik z dysku.'}
+ finally{$('file').disabled=false;if(src!=url)URL.revokeObjectURL(src)}
+}
+$('file').onchange=e=>{if(e.target.files.length)load(URL.createObjectURL(e.target.files[0]))}
+device('ports').then(s=>{
+ const [,mask,...names]=s.split(',')
+ for(let i=0;i<7;i++)if(mask&(1<<i)){
+ const bytes=(names.shift()||'').match(/../g)||[]
+ const name=new TextDecoder('windows-1250').decode(Uint8Array.from(bytes,v=>parseInt(v,16)))
+ $('port').add(new Option('Port '+(21+i)+' IR'+(1+i)+' '+name,i))
+ }
+ if(w)draw()
+}).catch(()=>{})
+load(url)
+</script></html>
