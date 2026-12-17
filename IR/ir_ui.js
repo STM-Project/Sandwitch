@@ -90,10 +90,15 @@ small{color:#adc2d7}#library{max-width:200px}#rows code{flex:1;min-width:170px}#
 <section><button id="minus">−</button><button id="plus">+</button><button id="fit">Cała ramka</button>
 <span id="measure">Najedź na przebieg, aby zmierzyć impuls.</span></section>
 <details><summary>Czasy stanów 0 i 1 · µs</summary><pre id="times"></pre></details></article>
+<dialog id="importRaw" style="background:#102334;color:white;border:1px solid #477080;border-radius:12px">
+<label>Czasy w µs oddzielone spacjami. Pierwszy i ostatni stan to 0.<br>
+<textarea id="inputRaw" rows="7" style="width:100%"></textarea></label>
+<p id="errorRaw" role="alert"></p>
+<button id="displayRaw">Wyświetl wykres</button> <button id="cancelRaw">Anuluj</button></dialog>
 <section><button id="copy">Kopiuj RAW</button><button id="paste">Wklej RAW</button><button id="csv">Eksport CSV</button>
 <input id="label" placeholder="Nazwa przycisku" maxlength="60"><button id="save">Zapisz lokalnie</button>
 <select id="library" aria-label="Zapisane ramki"></select><button id="load">Wczytaj</button></section>
-<article><section><label for="port">Wyjście IR</label><select id="port" style="min-width:145px" disabled></select><button id="ports">Odśwież</button>
+<article><div id="frameNote"></div><section><label for="port">Wyjście IR</label><select id="port" style="min-width:145px" disabled></select><button id="ports">Odśwież</button>
 <select id="freq" aria-label="Nośna">${[36,37,38,39,40].map(n=>`<option value="${n}">${n} kHz</option>`).join('')}</select>
 <button id="send" disabled>Odtwórz</button><button id="loop" disabled>Test TX → RX</button></section>
 <p><small>Skieruj diodę na odbiornik. Turkus oznacza oryginał, pomarańczowy sygnał odebrany. Nośna jest szacowana z protokołu.</small></p>
@@ -154,7 +159,10 @@ canvas.onpointermove=e=>{
 };
 window.onresize=draw;
 function show(d){
-  data=d;echo=[];scale=1;offset=0;
+  data=d;echo=[];
+  $('send').disabled=$('loop').disabled=!shortFrame(d)||!$('port').options.length;
+  $('frameNote').textContent=shortFrame(d)?'':'Długa ramka · nadawanie dostępne na stronie Klimatyzacja IR.';
+  scale=1;offset=0;
   const f=decode(d);
   $('info').textContent=`${f.name} · ${f.bits.length} bit · ${total(d)} µs`;
   $('bits').textContent=f.bits+(f.toggle>=0?' · Toggle '+f.bits[f.toggle]:'');
@@ -189,17 +197,27 @@ $('copy').onclick=async()=>{
   const text=data.join(' ');
   try{await navigator.clipboard.writeText(text);msg('Skopiowano')}catch{prompt('Skopiuj czasy w µs',text)}
 };
-$('paste').onclick=()=>{
-  if(busy)return;
-  const text=prompt('Czasy w µs oddzielone spacjami. Zacznij i zakończ stanem 0.');
-  if(!text)return;
+function shortFrame(d){
+  return d.length<=151 && total(d)<=150000 && d.every(v=>v>=60 && v<13000);
+}
+function displayRaw(text){
   const d=text.trim().split(/\s+/).map(Number);
-  if(d.length<3||d.length>151||!(d.length%2)||total(d)>150000||
-     d.some(v=>!Number.isInteger(v)||v<60||v>=13000)){
-    msg('Nieprawidłowa ramka RAW (3–151 czasów, 60–12999 µs, razem do 150 ms)');return;
+  if(d.length<3||d.length>1024||!(d.length%2)||total(d)>800000||
+     d.some(v=>!Number.isInteger(v)||v<1||v>65535)){
+    $('errorRaw').textContent='Podaj nieparzystą liczbę czasów (3–1023), po 1–65535 µs, razem do 800 ms.';
+    return;
   }
-  pause(true);show(d);msg('Wczytano RAW');
+  $('importRaw').close();
+  pause(true);show(d);
+  canvas.scrollIntoView({block:'center'});
+}
+$('paste').onclick=()=>{
+  $('errorRaw').textContent='';
+  $('importRaw').showModal();
+  $('inputRaw').select();
 };
+$('cancelRaw').onclick=()=>$('importRaw').close();
+$('displayRaw').onclick=()=>displayRaw($('inputRaw').value);
 $('csv').onclick=()=>{
   if(!data.length)return;
   let csv='nr,stan,start_us,czas_us,rx_start_us,rx_czas_us\r\n',t=0,r=0;
@@ -246,7 +264,8 @@ function setOutputs(options){
   const select=$('port'),old=select.value;
   select.replaceChildren(...options);
   if(options.some(o=>o.value===old))select.value=old;
-  select.disabled=$('send').disabled=$('loop').disabled=!options.length;
+  select.disabled=!options.length;
+  $('send').disabled=$('loop').disabled=!options.length||!shortFrame(data);
 }
 async function outputs(start){
   try{
@@ -327,4 +346,8 @@ async function send(test){
 }
 $('send').onclick=()=>send(false);$('loop').onclick=()=>send(true);
 draw();run();
+if(location.hash==='#klima'){
+  const raw=sessionStorage.getItem('acRaw');
+  if(raw)displayRaw(raw);
+}
 }

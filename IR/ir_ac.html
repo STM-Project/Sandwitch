@@ -35,6 +35,7 @@ textarea{font:14px monospace;margin:10px 0}details{margin:12px 0;cursor:pointer}
 <label>Ramka RAW<button id=copy>Kopiuj RAW</button></label>
 <label>Sterowanie<button id=send disabled>Wyślij IR</button></label>
 </fieldset>
+<button id=scope style="margin-top:12px">Pokaż w Analizatorze IR</button>
 <p role=status id=msg></p>
 </section></main>
 <script>
@@ -93,6 +94,13 @@ $('send').onclick=async()=>{
  $('msg').textContent='STM32 nadał ramkę IR'
  }catch{$('msg').textContent='Brak potwierdzenia nadania. Sprawdź połączenie i port.'}
  finally{$('settings').disabled=$('actions').disabled=false}
+}
+$('scope').onclick=()=>{
+ if(!$('raw').value)return
+ try{
+ sessionStorage.setItem('acRaw',$('raw').value)
+ location.href='/ir#klima'
+ }catch{$('msg').textContent='Pamięć przeglądarki niedostępna. Użyj Kopiuj RAW.'}
 }
 $('copy').onclick=()=>{
  $('raw').select()

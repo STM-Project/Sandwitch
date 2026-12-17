@@ -9,6 +9,7 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'),fs=
  p.on('console',m=>console.log(m.text()))
  await p.route('http://device/**',r=>{
  const path=new URL(r.request().url()).pathname
+ if(path==='/ir')return r.fulfill({contentType:'text/html;charset=utf-8',body:'<body><script>'+fs.readFileSync(__dirname+'/ir_ui.js','utf8')+'</script>'})
  if(path.endsWith('/klima'))return r.fulfill({contentType:'text/html;charset=utf-8',body:html})
  if(path.endsWith('/ports'))return r.fulfill({body:'1,1,4143'})
  packets.push(path.slice(7))
@@ -33,6 +34,19 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'),fs=
  await p.reload()
  await p.setInputFiles('#file',pkg)
  await p.waitForSelector('#panel',{timeout:3000})
+ await p.selectOption('#brand','Hitachi')
+ await p.selectOption('#proto',{label:'HITACHI_AC424'})
+ await p.click('#scope')
+ await p.waitForSelector('#times',{state:'attached',timeout:3000})
+ assert.equal((await p.textContent('#times')).split('\n').length,853)
+ await p.click('#paste')
+ await p.fill('#inputRaw','500 500')
+ await p.click('#displayRaw')
+ assert.ok(await p.textContent('#errorRaw'))
+ await p.fill('#inputRaw',durations.join(' '))
+ await p.click('#displayRaw')
+ assert.equal((await p.textContent('#times')).split('\n').length,853)
+ assert.ok(await p.isDisabled('#send'))
  console.log('OK')
  }finally{await b.close()}
 })()
