@@ -12,6 +12,12 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'),fs=
  if(path==='/ir')return r.fulfill({contentType:'text/html;charset=utf-8',body:'<body><script>'+fs.readFileSync(__dirname+'/ir_ui.js','utf8')+'</script>'})
  if(path.endsWith('/klima'))return r.fulfill({contentType:'text/html;charset=utf-8',body:html})
  if(path.endsWith('/ports'))return r.fulfill({body:'1,1,4143'})
+ if(path.startsWith('/ir/echo/')){
+   const offset=parseInt(path.slice(-4),16)
+   const rx=[...durations]
+   rx[2]+=5000
+   return r.fulfill({body:rx.length+','+rx.slice(offset,offset+160).map(t=>t.toString(16).padStart(4,'0')).join('')})
+ }
  packets.push(path.slice(7))
  return r.fulfill({body:'OK'})
  })
@@ -46,7 +52,14 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'),fs=
  await p.fill('#inputRaw',durations.join(' '))
  await p.click('#displayRaw')
  assert.equal((await p.textContent('#times')).split('\n').length,853)
- assert.ok(await p.isDisabled('#send'))
+ await p.click('#loop',{timeout:5000})
+ await p.waitForFunction(()=>document.querySelector('#test').textContent.includes('RX 853'),null,{timeout:4000})
+ assert.ok(packets.at(-1).endsWith('0x'))
+ assert.match(await p.textContent('#test'),/852 zgodnych/)
+ assert.ok(await p.$eval('#wave',c=>{
+   const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+   return a.some((v,i)=>!(i%4)&&v===255&&a[i+1]===181&&a[i+2]===97)
+ }))
  console.log('OK')
  }finally{await b.close()}
 })()

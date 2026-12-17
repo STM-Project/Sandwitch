@@ -22,7 +22,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  const id=Number(path.slice(5))+1;
  let body='-';
  if(path==='/ir/start'||path==='/ir/ports')body=ports;
- else if(path.startsWith('/ir/x')){assert.equal(path,'/ir/x038'+raw);body='5,3000';sends++}
+ else if(path.startsWith('/ir/ac/')){
+   if(path.endsWith('x')){assert.equal(path.slice(15),'004394700x');sends++}
+   else assert.equal(path.slice(15),'00000000'+raw)
+   body='OK'
+ }
+ else if(path.startsWith('/ir/echo/'))body=sends===1?'67,'+raw:'0,';
  else if(id<=5||sends===1)body=id+','+id*500+','+raw;
  return route.fulfill({body});
  });

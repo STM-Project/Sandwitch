@@ -98,6 +98,7 @@
 "$('scope').onclick=()=>{\n"
 " if(!$('raw').value)return\n"
 " try{\n"
+" sessionStorage.setItem('acHz',hz)\n"
 " sessionStorage.setItem('acRaw',$('raw').value)\n"
 " location.href='/ir#klima'\n"
 " }catch{$('msg').textContent='Pamięć przeglądarki niedostępna. Użyj Kopiuj RAW.'}\n"

@@ -99,7 +99,7 @@ small{color:#adc2d7}#library{max-width:200px}#rows code{flex:1;min-width:170px}#
 <input id="label" placeholder="Nazwa przycisku" maxlength="60"><button id="save">Zapisz lokalnie</button>
 <select id="library" aria-label="Zapisane ramki"></select><button id="load">Wczytaj</button></section>
 <article><div id="frameNote"></div><section><label for="port">Wyjście IR</label><select id="port" style="min-width:145px" disabled></select><button id="ports">Odśwież</button>
-<select id="freq" aria-label="Nośna">${[36,37,38,39,40].map(n=>`<option value="${n}">${n} kHz</option>`).join('')}</select>
+<select id="freq" aria-label="Nośna">${[36,36.7,37,38,39,40].map(n=>`<option value="${n}">${n} kHz</option>`).join('')}</select>
 <button id="send" disabled>Odtwórz</button><button id="loop" disabled>Test TX → RX</button></section>
 <p><small>Skieruj diodę na odbiornik. Turkus oznacza oryginał, pomarańczowy sygnał odebrany. Nośna jest szacowana z protokołu.</small></p>
 <div id="message" role="status"></div></article>
@@ -160,8 +160,8 @@ canvas.onpointermove=e=>{
 window.onresize=draw;
 function show(d){
   data=d;echo=[];
-  $('send').disabled=$('loop').disabled=!shortFrame(d)||!$('port').options.length;
-  $('frameNote').textContent=shortFrame(d)?'':'Długa ramka · nadawanie dostępne na stronie Klimatyzacja IR.';
+  $('send').disabled=$('loop').disabled=!canSend(d)||!$('port').options.length;
+  $('frameNote').textContent=canSend(d)?'':'Czasy poza zakresem nadajnika.';
   scale=1;offset=0;
   const f=decode(d);
   $('info').textContent=`${f.name} · ${f.bits.length} bit · ${total(d)} µs`;
@@ -197,8 +197,8 @@ $('copy').onclick=async()=>{
   const text=data.join(' ');
   try{await navigator.clipboard.writeText(text);msg('Skopiowano')}catch{prompt('Skopiuj czasy w µs',text)}
 };
-function shortFrame(d){
-  return d.length<=151 && total(d)<=150000 && d.every(v=>v>=60 && v<13000);
+function canSend(d){
+  return d.length<=1024 && total(d)<=800000 && d.every((v,i)=>v>=60 && v<=(i%2?65535:32000));
 }
 function displayRaw(text){
   const d=text.trim().split(/\s+/).map(Number);
@@ -212,6 +212,7 @@ function displayRaw(text){
   canvas.scrollIntoView({block:'center'});
 }
 $('paste').onclick=()=>{
+  if(busy)return;
   $('errorRaw').textContent='';
   $('importRaw').showModal();
   $('inputRaw').select();
@@ -265,7 +266,7 @@ function setOutputs(options){
   select.replaceChildren(...options);
   if(options.some(o=>o.value===old))select.value=old;
   select.disabled=!options.length;
-  $('send').disabled=$('loop').disabled=!options.length||!shortFrame(data);
+  $('send').disabled=$('loop').disabled=!options.length||!canSend(data);
 }
 async function outputs(start){
   try{
@@ -319,35 +320,49 @@ async function run(){
   setTimeout(run,350);
 }
 async function send(test){
-  if(busy||!data.length)return;
+  if(busy||!data.length||!canSend(data))return;
   if(!$('port').value){msg('Brak wybranego wyjścia IR');return}
   busy=true;pause(true);echo=[];draw();$('test').textContent='';
   try{
     if(pending)await pending;
     msg('Nadawanie…');
-    const ack=await request((test?'x':'t')+$('port').value+$('freq').value+packed(data));
-    if(!/^\d+,\d+$/.test(ack))throw Error('Niepotwierdzona transmisja');
-    const [id,sent]=ack.split(',').map(Number);
+    const id=(crypto.getRandomValues(new Uint32Array(1))[0]||1).toString(16).padStart(8,'0');
+    const port=$('port').value,hz=Math.round(1000*$('freq').value);
+    const packet=async(i,f,body)=>{
+      if(await request('ac/'+id+packed([i,f])+body)!=='OK')throw Error('Brak potwierdzenia TX');
+    };
+    for(let i=0;i<data.length;i+=80)await packet(i,0,packed(data.slice(i,i+80)));
+    await packet(data.length,hz,port+(test?'x':''));
     msg('Wysłano');
     if(!test)return;
-    for(let i=0;i<5;i++){
-      await wait(100);
-      const f=await read(+id);
-      if(!f)continue;
-      if(f.seq!==id+1 || ((f.time-sent)>>>0)>10)break;
-      echo=f.data;
-      const ok=data.length===echo.length&&data.every((v,k)=>Math.abs(v-echo[k])<=v*.25+100);
-      $('test').textContent=ok?'TX → RX · zgodne':'TX → RX · różnice';
-      draw();return;
-    }
-    $('test').textContent='Brak sygnału RX';
-  }catch(e){msg(e.message)}
+    const rx=[];
+    let n;
+    do{
+      const answer=await request('echo/'+id+packed([rx.length]));
+      if(!/^\d+,(?:[0-9a-f]{4})*$/.test(answer))throw Error('Błąd pomiaru TSOP. Powtórz test.');
+      const [size,raw]=answer.split(',');
+      n=+size;
+      if(!n){$('test').textContent='Brak sygnału RX · skieruj diodę na TSOP';return}
+      if(n>1024||!raw)throw Error('Niepełny odczyt RX');
+      rx.push(...raw.match(/..../g).map(v=>parseInt(v,16)));
+    }while(rx.length<n);
+    echo=rx;
+    const same=data.filter((v,k)=>Math.abs(v-echo[k])<=v*.25+100).length;
+    $('test').textContent='TX → RX · '+(same===n&&n===data.length?'zgodne':'różnice')+
+      ' · TX '+data.length+' / RX '+n+' · '+same+' zgodnych czasów';
+    scale=1;offset=0;draw();
+    canvas.scrollIntoView({block:'center'});
+  }catch(e){msg(e.message);$('test').textContent=e.message}
   finally{busy=false;cursor=null}
 }
 $('send').onclick=()=>send(false);$('loop').onclick=()=>send(true);
 draw();run();
 if(location.hash==='#klima'){
   const raw=sessionStorage.getItem('acRaw');
-  if(raw)displayRaw(raw);
+  if(raw){
+    displayRaw(raw);
+    const freq=sessionStorage.getItem('acHz')/1000;
+    if([36,36.7,37,38,39,40].includes(freq))$('freq').value=freq;
+  }
 }
 }

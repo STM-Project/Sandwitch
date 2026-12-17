@@ -33,11 +33,17 @@ static void finish(void)
     active=0;
 }
 
+// Separate loopback capture spans the entire transmission, including AC gaps.
+static volatile uint16_t rx[1024];
+static volatile unsigned measuring, started, received, clipped;
+static unsigned owner;
+
 void EXTI2_IRQHandler(void)
 {
     EXTI->PR=TSOP_GPIO_nr;
     // Mask a noisy input until SysTick, even if the receiver is absent.
     if(!lease || ++edges_per_tick>24){
+        if(measuring) clipped=1;
         EXTI->IMR &= ~TSOP_GPIO_nr;
         active=0;
         return;
@@ -45,6 +51,16 @@ void EXTI2_IRQHandler(void)
     uint32_t now=DWT->CYCCNT;
     unsigned high=!!(TSOP_GPIO->IDR & TSOP_GPIO_nr);
     unsigned dt=(now-edge)/ticks;
+    if(measuring){
+        if(!started){
+            if(high) return;
+            started=1;
+        } else if(received<1024 && high!=(received&1) && dt && dt<=65535){
+            rx[received++]=dt;
+        } else clipped=1;
+        edge=now;
+        return;
+    }
     if(active && dt>=GAP) finish();
     volatile Frame *f=&ring[seq%SLOTS];
     if(!active){
@@ -128,6 +144,10 @@ static int emit(unsigned channel,const uint16_t *data,unsigned n,unsigned hz,int
     __NOP();
     if(DWT->CYCCNT==probe || active) return 0;
     unsigned period=SystemCoreClock/hz;
+    if(feedback==2){
+        received=started=clipped=0;
+        measuring=1;
+    }
     uint32_t end=DWT->CYCCNT;
     for(unsigned i=0;i<n;i++){
         uint32_t start=end;
@@ -142,6 +162,10 @@ static int emit(unsigned channel,const uint16_t *data,unsigned n,unsigned hz,int
                 if((int32_t)(DWT->CYCCNT-start)>(int32_t)period) start=DWT->CYCCNT;
             }
         } else while((int32_t)(end-DWT->CYCCNT)>0) {}
+    }
+    if(feedback==2){
+        while((uint32_t)(DWT->CYCCNT-end)<ticks*2500) {}
+        measuring=0;
     }
     return 1;
 }
@@ -189,10 +213,15 @@ static int ac_packet(const char *p)
     if(id!=token || offset!=count) return 0;
     if(hz){
         unsigned ch=*p-'0';
-        if(ch>=_Size_ir || p[1]!=' ' || !(ports()&(1u<<ch)) ||
+        int test=ch<_Size_ir && p[1]=='x';
+        if(ch>=_Size_ir || p[1+test]!=' ' || !(ports()&(1u<<ch)) ||
            hz<36000 || hz>40000 || count<3 || !(count&1)) return 0;
         token=0;
-        return emit(ch,data,count,hz,0);
+        if(!test) return emit(ch,data,count,hz,0);
+        owner=0;
+        if(!emit(ch,data,count,hz,2)) return 0;
+        owner=id;
+        return 1;
     }
     unsigned n=count,total=sum;
     while(*p!=' '){
@@ -253,6 +282,24 @@ char *ir_request(const char *r)
     const char *h=strstr(r,"\r\nX-IR: 1\r\n");
     if(!h) h=strstr(r,"\r\nx-ir: 1\r\n");
     if(h && h<stop){
+        if(!strncmp(r,"GET /ir/echo/",13)){
+            const char *p=r+13;
+            unsigned id=0,off=0;
+            for(int i=0;i<12;i++){
+                const char *q=strchr(hex,*p);
+                if(!*p++ || !q) return OK "!";
+                if(i<8) id=id*16+(q-hex);
+                else off=off*16+(q-hex);
+            }
+            if(*p!=' ' || !id || id!=owner || off>received || clipped) return OK "!";
+            char *dst=reply+sprintf(reply,OK "%u,",received);
+            for(unsigned i=off;i<received && i<off+160;i++){
+                unsigned v=rx[i];
+                for(int j=12;j>=0;j-=4) *dst++=hex[(v>>j)&15];
+            }
+            *dst=0;
+            return reply;
+        }
         if(!strncmp(r,"GET /ir/ac/",11) && ac_packet(r+11)) return OK "OK";
         if(!strncmp(r,"GET /ir/start ",14) || !strncmp(r,"GET /ir/ports ",14)){
             if(r[8]=='s') listen();
