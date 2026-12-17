@@ -1,5 +1,6 @@
 #include "ir_scope.h"
 #include "irda.h"
+#include "flash_in.h"
 #include "modem_uart.h"
 #include <stdio.h>
 #include <string.h>
@@ -197,6 +198,8 @@ static int transmit(const char *p, int feedback)
 }
 
 // Ordered chunks of 16-bit hex durations. Only a separate final command emits.
+#include "ir_flash.inc"
+
 static int ac_packet(const char *p)
 {
     static uint16_t data[1024];
@@ -214,9 +217,11 @@ static int ac_packet(const char *p)
     if(hz){
         unsigned ch=*p-'0';
         int test=ch<_Size_ir && p[1]=='x';
-        if(ch>=_Size_ir || p[1+test]!=' ' || !(ports()&(1u<<ch)) ||
+        int save=ch<_Size_ir && (p[1]=='n' || p[1]=='f');
+        if(ch>=_Size_ir || p[1+test+save]!=' ' || !(ports()&(1u<<ch)) ||
            hz<36000 || hz>40000 || count<3 || !(count&1)) return 0;
         token=0;
+        if(save) return ir_store(2*ch+(p[1]=='f'),data,count,hz);
         if(!test) return emit(ch,data,count,hz,0);
         owner=0;
         if(!emit(ch,data,count,hz,2)) return 0;

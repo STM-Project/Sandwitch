@@ -102,6 +102,8 @@ small{color:#adc2d7}#library{max-width:200px}#rows code{flex:1;min-width:170px}#
 <article><div id="frameNote"></div><section><label for="port">Wyjście IR</label><select id="port" style="min-width:145px" disabled></select><button id="ports">Odśwież</button>
 <select id="freq" aria-label="Nośna">${[36,36.7,37,38,39,40].map(n=>`<option value="${n}">${n} kHz</option>`).join('')}</select>
 <button id="send" disabled>Odtwórz</button><button id="loop" disabled>Test TX → RX</button></section>
+<section><button id="onFlash" disabled>Zapisz do FLASH – IR ON</button>
+<button id="offFlash" disabled>Zapisz do FLASH – IR OFF</button></section>
 <p><small>Skieruj diodę na odbiornik. Turkus oznacza oryginał, pomarańczowy sygnał odebrany. Nośna jest szacowana z protokołu.</small></p>
 <div id="message" role="status"></div></article>
 <h2>Ostatnie naciśnięcia · kolejność transmisji</h2><div id="rows"></div><p id="toggle"></p>`;
@@ -161,8 +163,8 @@ canvas.onpointermove=e=>{
 window.onresize=draw;
 function show(d){
   data=d;echo=[];
-  $('send').disabled=$('loop').disabled=!canSend(d)||!$('port').options.length;
   $('frameNote').textContent=canSend(d)?'':'Czasy poza zakresem nadajnika.';
+  controls();
   scale=1;offset=0;
   const f=decode(d);
   $('info').textContent=`${f.name} · ${f.bits.length} bit · ${total(d)} µs`;
@@ -279,7 +281,13 @@ function setOutputs(options){
   select.replaceChildren(...options);
   if(options.some(o=>o.value===old))select.value=old;
   select.disabled=!options.length;
-  $('send').disabled=$('loop').disabled=!options.length||!canSend(data);
+  controls();
+}
+function controls(){
+  const disabled=!data.length||!canSend(data)||!$('port').options.length;
+  $('send').disabled=$('loop').disabled=disabled;
+  $('onFlash').disabled=$('offFlash').disabled=disabled||data.length>1019;
+  if(data.length>1019)$('frameNote').textContent='FLASH mieści do 1019 czasów.';
 }
 async function outputs(start){
   try{
@@ -332,19 +340,29 @@ async function run(){
   }
   setTimeout(run,350);
 }
-async function send(test){
+$('onFlash').onclick=()=>send(false,'ON');
+$('offFlash').onclick=()=>send(false,'OFF');
+async function send(test,slot){
   if(busy||!data.length||!canSend(data))return;
   if(!$('port').value){msg('Brak wybranego wyjścia IR');return}
+  const port=$('port').value,hz=Math.round(1000*$('freq').value);
+  const target=$('port').selectedOptions[0].text+' · IR '+slot;
+  if(slot&&!confirm('Nadpisać kod PROGRAMUJ IR dla '+target+'? '+data.length+' czasów, '+hz+' Hz.'))return;
   busy=true;pause(true);echo=[];draw();$('test').textContent='';
   try{
     if(pending)await pending;
-    msg('Nadawanie…');
+    msg(slot?'Zapisywanie…':'Nadawanie…');
     const id=(crypto.getRandomValues(new Uint32Array(1))[0]||1).toString(16).padStart(8,'0');
-    const port=$('port').value,hz=Math.round(1000*$('freq').value);
+
     const packet=async(i,f,body)=>{
       if(await request('ac/'+id+packed([i,f])+body)!=='OK')throw Error('Brak potwierdzenia TX');
     };
     for(let i=0;i<data.length;i+=80)await packet(i,0,packed(data.slice(i,i+80)));
+    if(slot){
+      await packet(data.length,hz,port+(slot==='ON'?'n':'f'));
+      msg('Zapisano i sprawdzono FLASH · '+target);
+      return;
+    }
     await packet(data.length,hz,port+(test?'x':''));
     msg('Wysłano');
     if(!test)return;
@@ -365,7 +383,7 @@ async function send(test){
       ' · TX '+data.length+' / RX '+n+' · '+same+' zgodnych czasów';
     scale=1;offset=0;draw();
     canvas.scrollIntoView({block:'center'});
-  }catch(e){msg(e.message);$('test').textContent=e.message}
+   }catch(e){msg(slot?'Brak potwierdzenia zapisu FLASH · '+target:e.message);$('test').textContent=e.message}
   finally{busy=false;cursor=null}
 }
 $('send').onclick=()=>send(false);$('loop').onclick=()=>send(true);

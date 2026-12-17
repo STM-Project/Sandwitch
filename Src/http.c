@@ -4033,12 +4033,12 @@ void GPIO_PK(int p)
 	     if((Const.s_WY[p/16].val&(1<<(p-16*(p/16))))>0)
 	     {
 		    sprintf(buf_p,"\r\nIR zal %d  ",rr); dbg3(buf_p);
-		    if(Flash_read_to_BufIrda(2*rr)==1) wyslij_z_buf_na_podczer(t_wy[p]);
+		    if(!ir_replay(2*rr) && Flash_read_to_BufIrda(2*rr)==1) wyslij_z_buf_na_podczer(t_wy[p]);
 	     }
 	     else
 	     {
 		    sprintf(buf_p,"\r\nIR wyl %d  ",rr); dbg3(buf_p);
-		    if(Flash_read_to_BufIrda(2*rr+1)==1) wyslij_z_buf_na_podczer(t_wy[p]);
+		    if(!ir_replay(2*rr) && Flash_read_to_BufIrda(2*rr+1)==1) wyslij_z_buf_na_podczer(t_wy[p]);
 	     }
 	  }
   }

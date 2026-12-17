@@ -60,6 +60,17 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'),fs=
    const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data
    return a.some((v,i)=>!(i%4)&&v===255&&a[i+1]===181&&a[i+2]===97)
  }))
+ for(const [button,state,op] of [['onFlash','ON','n'],['offFlash','OFF','f']]){
+   const before=packets.length
+   p.once('dialog',d=>d.dismiss())
+   await p.click('#'+button)
+   assert.equal(packets.length,before)
+   p.once('dialog',d=>{assert.ok(d.message().includes('Port 21 IR1 AC · IR '+state));return d.accept()})
+   await p.click('#'+button)
+   await p.waitForFunction(state=>document.querySelector('#message').textContent.endsWith('IR '+state),state,{timeout:5000})
+   assert.match(await p.textContent('#message'),/Zapisano i sprawdzono FLASH/)
+   assert.equal(packets.at(-1).slice(8),'035594700'+op)
+ }
  console.log('OK')
  }finally{await b.close()}
 })()
