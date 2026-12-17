@@ -90,6 +90,7 @@ small{color:#adc2d7}#library{max-width:200px}#rows code{flex:1;min-width:170px}#
 <section><button id="minus">−</button><button id="plus">+</button><button id="fit">Cała ramka</button>
 <span id="measure">Najedź na przebieg, aby zmierzyć impuls.</span></section>
 <details><summary>Czasy stanów 0 i 1 · µs</summary><pre id="times"></pre></details></article>
+<section><label>Samsung TV · seria D <select id="samsung"><option value="11">Ciszej −</option><option value="7">Głośniej +</option><option value="15">Wycisz</option><option value="2">POWER</option><option value="18">Kanał +</option><option value="16">Kanał −</option><option value="1">Źródło</option><option value="26">Menu</option><option value="31">Info</option><option value="45">Powrót</option><option value="104">OK</option><option value="96">Góra</option><option value="97">Dół</option><option value="101">Lewo</option><option value="98">Prawo</option></select></label><button id="tvLoad">Załaduj kod</button></section>
 <dialog id="importRaw" style="background:#102334;color:white;border:1px solid #477080;border-radius:12px">
 <label>Czasy w µs oddzielone spacjami. Pierwszy i ostatni stan to 0.<br>
 <textarea id="inputRaw" rows="7" style="width:100%"></textarea></label>
@@ -188,6 +189,18 @@ function pause(value){
 }
 $('pause').onclick=()=>{if(!busy){pause(!paused);if(!paused){cursor=null;last=null}}};
 $('clear').onclick=()=>{if(!busy){history=[];last=null;cursor=null;rows()}};
+// Samsung32, Flipper-IRDB LN32D403E2GCTC (see Samsung32.txt).
+$('tvLoad').onclick=()=>{
+  if(busy)return;
+  const key=$('samsung'),cmd=Number(key.value),d=[4480,4480];
+  for(const byte of [7,7,cmd,cmd^255]){
+    for(let i=0;i<8;i++)d.push(560,byte&(1<<i)?1680:560);
+  }
+  d.push(560);
+  pause(true);show(d);
+  $('label').value='Samsung '+key.selectedOptions[0].text;
+  msg($('label').value+' · 38 kHz · wybierz port i kliknij Odtwórz');
+};
 const packed=d=>d.map(t=>t.toString(16).padStart(4,'0')).join('');
 function download(text,name){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);

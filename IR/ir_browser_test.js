@@ -61,6 +61,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  const text=require('fs').readFileSync(await (await d).path(),'utf8');
  assert.match(text,/1,0,0,9000,0,9000/);
  await p.click('#loop');await p.waitForFunction(()=>document.querySelector('#test').textContent.includes('Brak'));
+ const vectors=fs.readFileSync('IR/Samsung32.txt','utf8').trim().split('\n\n').slice(1);
+ assert.equal(vectors.length,15);
+ for(const [index,vector] of vectors.entries()){
+   await p.selectOption('#samsung',{index});
+   await p.click('#tvLoad');
+   assert.match(await p.innerText('#info'),/Samsung/);
+   assert.equal(await p.inputValue('#freq'),'38');
+   const times=(await p.textContent('#times')).split('\n').map(line=>line.trim().split(/\s+/)[2]);
+   assert.equal(times.join(' '),vector.split('\n')[1]);
+ }
  assert.deepEqual(errors,[]); console.log('Chromium OK');
  } finally{await b.close()}
 })()
