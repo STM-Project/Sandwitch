@@ -46,3 +46,7 @@ Test `node tests/gzip.js /ścieżka/do/fw.bin` wymaga Chromium i Playwright.
 Przed wdrożeniem sprawdź na płytce z wyłączonym Wi-Fi poprawność czasu,
 testową wysyłkę, odbiór wiadomości, cykl rotacji, alarm i powrót analizatora.
 Zmierz maksymalne zajęcie stosu na urządzeniu przy aktywnych przerwaniach.
+
+## HEX testowy
+
+Plik `Sandwitch-UI19-SMTPS-TEST.hex` służy wyłącznie do prób z fikcyjnymi danymi. Jego ziarno TLS jest dostępne w repozytorium. Do pracy z prawdziwym kontem użyj osobnej, prywatnej kompilacji.
