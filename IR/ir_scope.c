@@ -1,3 +1,4 @@
+#include "smtps.h"
 #include "ir_scope.h"
 #include "http_assets.h"
 #include "irda.h"
@@ -12,12 +13,11 @@ extern void base64_encode(char *,char *,int);
 #define N 151
 #define SLOTS 6
 #define GAP 13000
-typedef struct {
-    uint32_t seq, start;
-    unsigned count;
-    uint16_t us[N];
-} Frame;
-static volatile Frame ring[SLOTS];
+#include "../TLS/shared.h"
+Workspace workspace;
+#define ring workspace.scope.frames
+#define rx workspace.scope.echo
+static unsigned token;
 static volatile unsigned seq, active, ticks, lease;
 static volatile uint32_t edge;
 static volatile unsigned edges_per_tick;
@@ -36,9 +36,18 @@ static void finish(void)
 }
 
 // Separate loopback capture spans the entire transmission, including AC gaps.
-static volatile uint16_t rx[1024];
+
 static volatile unsigned measuring, started, received, clipped;
 static unsigned owner;
+
+void scope_suspend(void)
+{
+    uint32_t mask=__get_PRIMASK();
+    __disable_irq();
+    EXTI->IMR &= ~TSOP_GPIO_nr;
+    lease=active=measuring=seq=owner=token=0;
+    __set_PRIMASK(mask);
+}
 
 void EXTI2_IRQHandler(void)
 {
@@ -203,8 +212,8 @@ static int transmit(const char *p, int feedback)
 
 static int ac_packet(const char *p)
 {
-    static uint16_t data[1024];
-    static unsigned token, count, sum;
+    uint16_t *data=workspace.scope.upload;
+    static unsigned count, sum;
     unsigned fields[4]={0};
     for(unsigned j=0;j<4;j++) for(int i=0;i<4;i++){
         const char *q=strchr(hex,*p);
@@ -274,6 +283,7 @@ char *ir_request(const char *r)
     const char *stop=strstr(r,"\r\n\r\n"),*a=strstr(r,auth);
     if(!stop || !a || a>=stop)
         return "HTTP/1.0 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Sandwitch\"\r\nConnection: close\r\n\r\n";
+    if(smtps_busy) return "HTTP/1.0 503 Busy\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nTrwa SMTPS";
     if(!strncmp(r,"GET /ir/klima ",14)) return (char *)HttpClimate;
     if(!strncmp(r,"GET /ir ",8)) return (char *)HttpScope;
     const char *h=strstr(r,"\r\nX-IR: 1\r\n");

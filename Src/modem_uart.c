@@ -1,3 +1,4 @@
+#include "smtps.h"
 /*
  * modem_uart.c
  *
@@ -3239,6 +3240,9 @@ int WyslijDane(char *data, int size)
 
 int Wyslij_email_ENC()
 {
+    if(smtps_busy) return 0;
+    if(smtp_port()==465) return smtps_start();
+    if(!smtp_port()) return 0;
 	int i;
 	NRF_Start();
 	if(((Const.s_Email[0].ip[0])!=0)&&((Const.s_Email[0].nad[0])!=0)&&((Const.s_Email[0].port[0])!=0))
@@ -3253,7 +3257,7 @@ int Wyslij_email_ENC()
 	      PORT_MAIL_S++;
 	      for(i=0;i<12;i++) Operation_DATA_SRAM[_Net_stack_start+0x36+i]=0;
 	      if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')){ adr_flash_SesjaSMTP=0; debug_smtp=1; AT25SF_3_BlockErase(_Sesja_SMTP_Start);  HAL_Delay(200);  }
-	       tcpSend11_2( IpMyConfig.ip, zamiana_txt_na_iplong_v2(Const.s_Email[0].ip), PORT_MAIL_S, wybierz_cyfry(Const.s_Email[0].port), 12, &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN] , 0 , 1, 40000);
+	       tcpSend11_2( IpMyConfig.ip, zamiana_txt_na_iplong_v2(Const.s_Email[0].ip), PORT_MAIL_S, smtp_port(), 12, &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN] , 0 , 1, 40000);
 	       debug_smtp=0;
 	      dbg3("\r\nmail\r\n");  ekran_tymczasowy=3;
 	      return 1;
@@ -3266,6 +3270,7 @@ int Wyslij_email_ENC()
 
 int Wyslij_email_ESP()
 {
+    if(smtp_port()==465) return Wyslij_email_ENC();
     if((Const.s_Email[0].ip[0]!=0)&&(Const.s_Email[0].nad[0]!=0))
     { if(((Const.s_Email[0].odb1[0])!=0)||((Const.s_Email[0].odb2[0])!=0)||((Const.s_Email[0].odb3[0])!=0)||((Const.s_Email[0].odb4[0])!=0)||((Const.s_Email[0].odb5[0])!=0)||((Const.s_Email[0].odb6[0])!=0)||((Const.s_Email[0].odb7[0])!=0)||((Const.s_Email[0].odb8[0])!=0))
       {
@@ -3295,6 +3300,7 @@ int Wyslij_email_ESP()
 
 int Wyslij_email_GPRS()
 {
+    if(smtp_port()==465) return Wyslij_email_ENC();
     ResumptionReceiveDataFromGSM();
     	    sprintf(buf_p,"AT+MIPCALL=1,\"%s\",\"%s\",\"%s\"\x0D",Const.s_GPRS[0].apn, Const.s_GPRS[0].usr, Const.s_GPRS[0].has);
     	    dbg(buf_p);     delay_funkc[26]=1; idx_email_GPRS=1;   ekran_tymczasowy=3;
@@ -3627,7 +3633,7 @@ void TasksRealize(void)   //op
   	       delay_funkc[12]=0;
 
   }
-  if(delay_funkc[14]==10)  //email test
+  if(delay_funkc[14]==10 && !smtps_busy && !wysylka_mail)  //email test
   {
 	 sprintf(email_tytul,"Test");
 	 if((Const.s_Lan[0].param&0x10)==0) Wyslij_email_ENC();
@@ -3815,7 +3821,7 @@ void TasksRealize(void)   //op
   	wpis_komend(__csq); dbg(at_send); licz_rst++;
 
   }
-  if((wybor_bitowy&0x0800)>0)   //SMS`y wyslane i start obsluga email
+  if(!smtps_busy && (wybor_bitowy&0x0800)>0)   //SMS`y wyslane i start obsluga email
   {
 	  if(wysylka_sms==0)
 	  {
@@ -7918,7 +7924,7 @@ if(email==0){
 
     	  ResumptionReceiveDataFromDebug();
       }*/
-      if(strstr(buf_rx3,"gprs"))
+      if(strstr(buf_rx3,"gprs") && smtp_port()!=465)
       {
     	  if((start==1)&&(wysylka_sms==0)&&(li_sms==0)&&(dzwon==0)&&(idx_email_GPRS==0)){
     	    ResumptionReceiveDataFromGSM();

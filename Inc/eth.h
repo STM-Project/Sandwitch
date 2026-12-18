@@ -37,7 +37,7 @@ unsigned long ip_addr_dest;
 
 
 #define _SIZE_Operation_DATA_SRAM     HTTP_task_LEN * _MEMORY_fopen + NETSTACK_BUFFERSIZE + _SIZE__Net_pam_podr
-unsigned char Operation_DATA_SRAM[_SIZE_Operation_DATA_SRAM];
+unsigned char Operation_DATA_SRAM[_SIZE_Operation_DATA_SRAM] __attribute__((aligned(4)));
 
 
 unsigned long Adr_Net_retrans;    unsigned char buf_retrans[(NETSTACK_BUFFERSIZE/2)+500];
@@ -50,7 +50,7 @@ unsigned char dhcp_query_stan;
 unsigned short PORT_MAIL_S;
 char liczba_arp;  int retremail;
 
-#define  _Len_multiple_GET_query  50
+#define  _Len_multiple_GET_query  88
 #define HTTPS_CACHE_TIME_TO_LIVE	5
 struct HTTP_query
 {

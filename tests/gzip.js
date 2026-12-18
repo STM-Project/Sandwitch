@@ -40,6 +40,26 @@ assert.equal(assets.size,4)
        assert(Buffer.from(bytes).equals(a.body),name)
      }
    }
+   const sender=['192.0.2.1','sender@example.org','','465','SMTPS Haslo 535','smtp.poczta.onet.pl']
+   const fields=sender.map(v=>Buffer.from(v).toString('hex')).join(',')
+   await p.setContent(`<link rel=icon><form><style id=loading-form></style>
+      <script type=text/plain id=notifications>E,10:30
+${'0,0,0,\n'.repeat(8)}1,${fields}</script><i id=cfgEnd></i></form>`)
+   await p.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
+   const host=p.locator('[name=n_s_email_host_001]')
+   assert.equal(await host.inputValue(),sender[5])
+   assert.equal(await p.inputValue('[name=n_s_email_tryb_001]'),'0')
+   assert.equal(await p.textContent('a[href="lpc.cgi/testemail"]'),'Wyslij test SMTPS')
+   assert((await p.textContent('body')).includes(sender[4]))
+   assert.equal(await p.inputValue('[name=n_s_email_has_001]'),'')
+   for(const [name,valid] of [['',false],['smtp..test',false],['poczta.interia.pl',true],['smtp-a.example',true]]){
+     await host.fill(name)
+     assert.equal(await host.evaluate(e=>e.checkValidity()),valid,name)
+   }
+   await p.fill('[name=n_s_email_port_001]','25')
+   await host.fill('')
+   assert(await host.evaluate(e=>e.checkValidity()))
+   console.log('SMTP form OK')
    await p.route(/raw\.githubusercontent\.com/,r=>r.fulfill({path:'IR/ac/generators.json',headers:{'Access-Control-Allow-Origin':'*'}}))
    await p.route('**/ir/ports',r=>r.fulfill({body:'1,1,4143'}))
    await p.goto(url+'/ir/klima')

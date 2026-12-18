@@ -1,3 +1,4 @@
+#include "smtps.h"
 /*
  * eth.c
  *
@@ -1326,16 +1327,20 @@ void CGI_callback(unsigned char *_pk_, unsigned short *wsk_html)   //cgi
       int _i_,_j_;
 	  for(_i_=0;_i_<_Len_multiple_GET_query;_i_++){ if(HTTP[ux].get_query[_i_]==0) break;  }
 	  _j_=0;
-	  while((*_pk_!='&')&&(*_pk_!=' ')){  HTTP[ux].get_query[_i_+_j_]=*_pk_;  _j_++; _pk_++; }   HTTP[ux].get_query[_i_+_j_]=0;
-      korekcja_plus_spacja(HTTP[ux].get_query,_i_+_j_); while(korekcja_formatu_GET(HTTP[ux].get_query,_i_+_j_));    _pk4_=HTTP[ux].get_query;      _pk3_=strchr(HTTP[ux].get_query,'=')+1;    // dbg3("\r\n");  dbg3(HTTP[ux].get_query);
+	  while((*_pk_!='&')&&(*_pk_!=' ')){
+          if(!*_pk_ || _i_+_j_>=_Len_multiple_GET_query-1){HTTP[ux].get_query[0]=0;return;}
+          HTTP[ux].get_query[_i_+_j_]=*_pk_;  _j_++; _pk_++; }   HTTP[ux].get_query[_i_+_j_]=0;
+      korekcja_plus_spacja(HTTP[ux].get_query,_i_+_j_); while(korekcja_formatu_GET(HTTP[ux].get_query,_i_+_j_));    _pk4_=HTTP[ux].get_query;      _pk3_=strchr(HTTP[ux].get_query,'=');
+      if(!_pk3_){HTTP[ux].get_query[0]=0;return;}
+      *_pk3_++=0;    // dbg3("\r\n");  dbg3(HTTP[ux].get_query);
 	  _i_=0; while(*_pk3_!=0){ _tab_cgi_[_i_++]=*_pk3_++; } _tab_cgi_[_i_]=0;  goto wykonuj_get_zalegle;
   }
  dbg3(" CGI ");
  iterix_CGI_callback2:   _pk2_=_pk_;
  iterix_CGI_callback:
- _pk3_=strchr(_pk2_,'='); if(_pk3_==0){ while((*_pk2_!='&')&&(*_pk2_!=' ')) _pk2_++; sprintf(HTTP[ux].get_query,"%s",_pk2_+1); return;} else _pk2_=_pk3_+1;  _zm_cgi_=copy_cgiii(_pk2_, _tab_cgi_);  *(_pk2_-1)=0;
+ _pk3_=strchr(_pk2_,'='); if(_pk3_==0){ while((*_pk2_!='&')&&(*_pk2_!=' ')) _pk2_++; snprintf(HTTP[ux].get_query,_Len_multiple_GET_query,"%s",_pk2_+1); return;} else _pk2_=_pk3_+1;  _zm_cgi_=copy_cgiii(_pk2_, _tab_cgi_);  *(_pk2_-1)=0;
 
-         if(_zm_cgi_==2){ while((*_pk_!='&')&&(*_pk_!=' ')) _pk_++; sprintf(HTTP[ux].get_query,"%s=%s",_pk_+1,_pk2_); return;}   _pk4_=_pk_;
+         if(_zm_cgi_==2){ while((*_pk_!='&')&&(*_pk_!=' ')) _pk_++; snprintf(HTTP[ux].get_query,_Len_multiple_GET_query,"%s=%s",_pk_+1,_pk2_); return;}   _pk4_=_pk_;
 
  unsigned char *ptr,*ptr1;   unsigned short cgi_i;   wykonuj_get_zalegle:  _zapisz_=1;
 
@@ -2561,14 +2566,16 @@ static void serviceHttpRetry(void)
     nicSend(second, buf_retrans2 + 2);
 }
 
+#include "../TLS/smtps.inc"
+
 void netstackTCPIPProcess(unsigned int len, tcpip_hdr* packet)   //tcpip
 {
     uint32_t chk_p;   unsigned char *pkh,*pkh1,*pkh2,buf_p[150];  int port_e,is;  unsigned long IP_ser_nad;
 	unsigned short asx=0,ksx=0,iterix;  char send_E;
 
- port_e = wybierz_cyfry(Const.s_Email[0].port);     pkh= &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN];
+ port_e = smtp_port();     pkh= &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN];
 //################################3 --SMTP-- #############################################
-if(packet->tcp.srcport ==   (  ((port_e>>8)&0x00FF)  |  ((port_e<<8)&0xFF00))   )   //SMTP
+if(!smtps_busy && port_e && port_e!=465 && packet->tcp.srcport ==   (  ((port_e>>8)&0x00FF)  |  ((port_e<<8)&0xFF00))   )   //SMTP
 { if(packet->tcp.destport==(  ((PORT_MAIL_S>>8)&0x00FF)  |  ((PORT_MAIL_S<<8)&0xFF00))   ){
 
     if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t'))
@@ -4051,7 +4058,12 @@ void netstackIPProcess(unsigned int len, struct netEthIpHeader* packet)
 	{
         dbg3("*");
 		//dbg3("NET Rx: TCP/IP packet\r\n");
-		netstackTCPIPProcess(len, ((tcpip_hdr*)&packet->ip) );
+		tcpip_hdr *tcp=(tcpip_hdr*)&packet->ip;
+        if(len>=54 && tcp->tcp.srcport==htons(465) && tcp->tcp.destport==htons(PORT_MAIL_S)){
+            if(smtps_busy) smtp_input(len,tcp);
+            return;
+        }
+        netstackTCPIPProcess(len, ((tcpip_hdr*)&packet->ip) );
 	}
 	else
 	{

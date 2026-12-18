@@ -1,3 +1,4 @@
+#include "smtps.h"
 /**
   ******************************************************************************
   * @file           : main.c
@@ -372,6 +373,7 @@ int main(void)
   sprintf(buf_p,"\r\nOdczyt Flash size: %d  ",_Size_Zmienne_zapisywalne);
  	dbg3(buf_p);
   Flash_xxx_read(_AdrFlashToRAM, Const.s_Lan[0].eth ,_Size_Zmienne_zapisywalne);
+  if(!smtp_hostname((char *)Const.smtp_host)) Const.smtp_host[0]=0;
  	dbg3("ok");
 
  	WpisPortElement();
@@ -628,6 +630,7 @@ for(i=0;i<_Ile_Czujek;i++)
  {
 
 	   netstackService();
+       smtps_poll();
 
  } //}
 #endif
@@ -1919,7 +1922,7 @@ void ResetFlash()  //rst
 
  	    Const.s_Email[0].nad[0]=0;
  	    Const.s_Email[0].has[0]=0;
- 	    Const.s_Email[0].ip[0]=0;
+        Const.smtp_host[0]=0; Const.s_Email[0].ip[0]=0;
  	  //  Const.s_Email[0].nad2[0]=0;
  	   // Const.s_Email[0].has2[0]=0;
  	   // Const.s_Email[0].ip2[0]=0;

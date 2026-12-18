@@ -1,3 +1,5 @@
+#pragma GCC optimize ("Os")
+#include "smtps.h"
 /*
  * http.c
  *
@@ -120,6 +122,12 @@ void load_page(int page)
             "HTTP/1.0 400 Bad Request\r\nCache-Control: no-store\r\nContent-Length: 2\r\nConnection: close\r\n\r\nNO";
         HttpPagesBuffer[1] = 0;
         WhichPage = WhichPage_p;
+        return;
+    }
+    if(page==992 && smtp_port()==465){
+        HttpPagesBuffer[0]=*smtps_log?smtps_log:"HTTP/1.0 200 OK\r\nCache-Control: no-store\r\n\r\nBrak sesji SMTPS";
+        HttpPagesBuffer[1]=0;
+        WhichPage=WhichPage_p;
         return;
     }
     if(page == IR_PAGE)
@@ -2032,9 +2040,10 @@ char *HttpNotificationData(int page)
         out += sprintf(out, "\n%u", (unsigned)(Const.s_Lan[0].param >> 4) & 1u);
         out = portText(out, box->ip, sizeof(box->ip)-1);
         out = portText(out, box->nad, sizeof(box->nad)-1);
-        out = portText(out, box->has, sizeof(box->has)-1);
+        out = portText(out, NULL, 0); // Never echo stored credentials to the browser.
         out = portText(out, box->port, sizeof(box->port)-1);
         out = portText(out, info_email, sizeof(info_email)-1);
+        out = portText(out, Const.smtp_host,64);
     }
     strcpy(out, "</script>");
     return start;
@@ -4450,7 +4459,8 @@ char *CGI_Wpis2(char *ptr1, char *zm)
        // if(w==1) delay_funkc[0]=1;
 
         //delay_funkc[6]=1;
-    	if(WhichPage!=1669)
+        if(smtp_port()==465) Const.s_Lan[0].param&=~0x10;
+        if(WhichPage!=1669)
     	{
             dbg3("\r\nZapis...");
              Flash_in_progr_char_na_32(_AdrFlashToRAM, Const.s_Lan[0].eth ,_Size_Zmienne_zapisywalne);
@@ -5186,10 +5196,17 @@ else  if(ptr=strstr(var,"s_GPRShas")){ nr=Cgi_liczba(ptr); sprintf(Const.s_GPRS[
 	     	      	}
 	     	      	//else if(ptr=strstr(var,"s_Wifi_AP_ssid")){ nr=Cgi_liczba(ptr);  sprintf(Const.s_Wifi[nr-1].AP_ssid, buf_p);}
 	     	      	//else if(ptr=strstr(var,"s_Wifi_AP_haslo")){ nr=Cgi_liczba(ptr); sprintf(Const.s_Wifi[nr-1].AP_haslo, buf_p);}
+    else if(strstr(var,"s_email_host")){
+        Const.smtp_host[0]=0;
+        if(smtp_hostname(buf_p)) copyMailField(Const.smtp_host,sizeof Const.smtp_host,buf_p);
+    }
     else if(strstr(var,"s_email_ip")) copyMailField(Const.s_Email[0].ip, sizeof(Const.s_Email[0].ip), buf_p);
     else if(strstr(var,"s_email_nad")) copyMailField(Const.s_Email[0].nad, sizeof(Const.s_Email[0].nad), buf_p);
-    else if(strstr(var,"s_email_has")) copyMailField(Const.s_Email[0].has, sizeof(Const.s_Email[0].has), buf_p);
-    else if(strstr(var,"s_email_port")) copyMailField(Const.s_Email[0].port, sizeof(Const.s_Email[0].port), buf_p);
+    else if(strstr(var,"s_email_has")) { if(*buf_p) copyMailField(Const.s_Email[0].has, sizeof(Const.s_Email[0].has), buf_p); }
+    else if(strstr(var,"s_email_port")){
+        copyMailField(Const.s_Email[0].port, sizeof(Const.s_Email[0].port), buf_p);
+        if(smtp_port()==465) strcpy((char *)Const.s_Email[0].port,"465");
+    }
     else if((ptr=strstr(var,"s_email_odb")))
     {
         // The legacy UI used _000. There is only one SMTP account.

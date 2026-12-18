@@ -265,6 +265,7 @@ $('load').onclick=()=>{
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function request(path){
   const res=await fetch('/ir/'+path,{headers:{'X-IR':'1'},cache:'no-store',signal:AbortSignal.timeout(6000)});
+  if(res.status===503) throw Error('Trwa wysyłka SMTPS. Spróbuj ponownie po zakończeniu sesji.');
   if(!res.ok) throw Error('HTTP '+res.status);
   return (await res.text()).trim();
 }

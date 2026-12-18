@@ -180,46 +180,7 @@ uint16_t rej_tim;
   #define   _Size__s_Email         0
 #endif
 
-#define _Size_Zmienne_zapisywalne  \
-	((13+3*16+6+1)*_Size__s_Lan) + \
-	((2*41+2*41)*_Size__s_Wifi) + \
-	(31+31)*_Ilosc_Log + \
-     20 + 20 +\
-	((16+31+9)*_Size__s_Czujki_info) + \
-	(9*17*_Size__s_Tel) + \
-	((17+6+10*41)*_Size__s_Email) + \
-	((1+31)*(_Size__s_gpio+1)) + \
-	(2)*(1+(_Size_wy-1)/16) + \
-	((2+1)*_Size__s_pwm) + \
-	(2*_Size_pt) + \
-	(2*_Size_TT) + \
-	((31+3*21+2+2+1+1+1)*_Size_we) + \
-	(9*_Size_wy) + \
-	((32+1)*_Size_wy) + \
-	(1+2+1+1+1) + \
-	(31+21+21)*_Size_wy + \
-	(2*(1+(_Size_te-1)/16)+2*(1+(_Size_te-1)/16))*_Ilosc_Tel + \
-	(2*100+100+6)*_Size_TT + \
-	(2+1) + \
-	(4*2)*_Size__s_Czujki_info + \
-	(1+1+1+1+1) +\
-	(5*4*_Imp_IleVal+2*4+6)*_Size_imp +\
-    (4*2)*_Size_imp*_Imp_IleVal +\
-	 2*_IleLor+2*_IleLor+2+2 +\
-	_Size_wy+1+2*2+2*2+2+2 +\
-	_Ilosc_Tel +\
-	31+31+31 +\
-	_Ilosc_Tel + _Ilosc_Mail + 2 +1+1+1+2+4+4 +\
-	1 +\
-	MAX_SIGOUT*MAX_INITIAL_LOGIC_GATES*(MAX_INPUT_INITIAL_LOGIC_GATE + MAX_INPUT_INITIAL_LOGIC_GATE + 1) +\
-	MAX_SIGOUT*MAX_ADDITIONAL_LOGIC_GATES*(MAX_INPUT_ADD_LOGIC_GATE + MAX_INPUT_ADD_LOGIC_GATE + 1) +\
-	MAX_SIGOUT*MAX_FINAL_LOGIC_GATES*(MAX_INPUT_FIN_LOGIC_GATE + MAX_INPUT_FIN_LOGIC_GATE + 1)
-
-
-
-
-
-
+#define _Size_Zmienne_zapisywalne  sizeof(struct Zmienne_zapisywalne)
 //-------------- Zmienne NIEzapisywalne -------------------------
 
 struct __attribute__ ((packed))  _IniGate
@@ -606,6 +567,7 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
 
 	struct s_LogicOutputName   OutNameLogic[1];
 	struct  s_Logic           Logic[MAX_SIGOUT];
+    unsigned char smtp_host[65];
 
 
 
@@ -616,6 +578,11 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
 
 
 };  struct  Zmienne_zapisywalne  Const;
+#ifndef _BootLoader
+_Static_assert(__builtin_offsetof(struct Zmienne_zapisywalne,smtp_host)==0x2ea7,
+               "Keep original configuration offsets");
+_Static_assert(sizeof(Const)%4==0 && sizeof(Const)<=18*2048, "Flash config alignment");
+#endif
 
 
 //############################# - Dynamiczna Alokacja Pamieci - ###########################3
