@@ -1523,6 +1523,23 @@ void send_code_html(unsigned short *p1, unsigned char *p2, unsigned char *p3, un
 	else if(HTTP[ux].txt_jpg==6) Cgi_Query_p=1200;   //potrzebne dla zaleznosci_c.htm, gdy wszystkie 200 bajty wpisane w zale¿noœciach
     else                             Cgi_Query_p=_SIZE__Cgi_Query;
 
+    // Compressed assets are complete, single-fragment HTTP responses.
+    // Never pass their payload through the text parser or strlen().
+    int bytes=HttpGzipLength(WskPage[ux]);
+    if(bytes){
+        int left=bytes-WskPagesFrag[ux];
+        int capacity=NETSTACK_BUFFERSIZE-Cgi_Query_p;
+        int n=left<capacity?left:capacity;
+        if(n>0){
+            memcpy(pk5,WskPage[ux]+WskPagesFrag[ux],n);
+            WskPagesFrag[ux]+=n;
+            *p1+=n;
+        }
+        *p2=left<=capacity?4:1;
+        *p3=left<=capacity?0x09:0x08;
+        return;
+    }
+
     if(HTTP[ux].txt_jpg == 1 &&
        strncmp(HttpPagesBuffer[0], HTTP_HTML_HEADER, sizeof(HTTP_HTML_HEADER)-1) == 0)
     {

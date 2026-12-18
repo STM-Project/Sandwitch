@@ -1,0 +1,52 @@
+// node tests/gzip.js path/to/fw.bin [old-uncompressed-firmware.bin]
+const fs=require('node:fs'),zlib=require('node:zlib'),http=require('node:http')
+const assert=require('node:assert/strict'),{chromium}=require('playwright')
+const fw=fs.readFileSync(process.argv[2])
+const old=process.argv[3] && fs.readFileSync(process.argv[3])
+const assets=new Map()
+for(const m of fw.toString('latin1').matchAll(/Content-Encoding: gzip\r\nContent-Length: (\d+)\r\nConnection: close\r\n\r\n/g)){
+ const start=fw.lastIndexOf('HTTP/1.0 200 OK',m.index)
+ const pos=m.index+m[0].length,end=pos+Number(m[1])
+ const gz=fw.subarray(pos,end),body=zlib.gunzipSync(gz)
+ assert.equal(new Set(gz).size,256)
+ if(old)assert(old.includes(body))
+ const name=body.includes('<title>Analizator IR')?'/ir':body.includes('<title>Klimatyzacja IR')?'/ir/klima':
+   body.includes("getElementById('plots')")?'/charts.js':'/ui.js'
+ assets.set(name,{response:fw.subarray(start,end),body})
+}
+assert.equal(assets.size,4)
+;(async()=>{
+ const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
+ let chunk=1480
+ const server=http.createServer((req,res)=>{
+   const a=assets.get(req.url)
+   if(!a){res.end('test');return}
+   const sock=req.socket
+   for(let i=0;i<a.response.length;i+=chunk)sock.write(a.response.subarray(i,i+chunk))
+   sock.end()
+ })
+ try{
+   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+   const url='http://127.0.0.1:'+server.address().port
+   const p=await b.newPage()
+   p.setDefaultTimeout(5000)
+   await p.goto(url)
+   for(chunk of [1480,2400]){
+     for(const [name,a] of assets){
+       const bytes=await p.evaluate(async path=>{
+         const r=await fetch(path,{cache:'no-store'})
+         return [...new Uint8Array(await r.arrayBuffer())]
+       },name)
+       assert(Buffer.from(bytes).equals(a.body),name)
+     }
+   }
+   await p.route(/raw\.githubusercontent\.com/,r=>r.fulfill({path:'IR/ac/generators.json',headers:{'Access-Control-Allow-Origin':'*'}}))
+   await p.route('**/ir/ports',r=>r.fulfill({body:'1,1,4143'}))
+   await p.goto(url+'/ir/klima')
+   await p.waitForSelector('#scope')
+   await p.click('#scope')
+   await p.waitForSelector('#wave')
+   assert(await p.textContent('#times'))
+   console.log('Gzip browser and binary round trips OK')
+ }finally{server.close();await b.close()}
+})()

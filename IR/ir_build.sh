@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 export PATH="$PATH:/workspace/.sandwitch-arm/usr/bin"
+python3 tools/build_gzip.py >&2
 out=$(mktemp -d)
 echo "$out"
 ln -s "$PWD/Inc/sx1278.h" "$out/SX1278.h"

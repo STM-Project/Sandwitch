@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "http.h"
+#include "http_assets.inc"
 #include "flash_in.h"
 #include "gpio.h"
 #include "wykres.h"
@@ -5475,9 +5476,9 @@ void HttpPageStartSend(void)
        	     WhichFragmentPage=0;
        	     load_page(WhichPage);
        	     FragmentPagePointer = HttpPagesBuffer[WhichFragmentPage];
-       	     k=strlen(FragmentPagePointer);
+        k=HttpFragmentLength(FragmentPagePointer);
        	     FragmentPagePacketNumber = k/PacketLen;
-       	     if(strlen(FragmentPagePointer)%PacketLen==0);  else FragmentPagePacketNumber++;
+        if(k%PacketLen) FragmentPagePacketNumber++;
        	     //sprintf(buf_p,"\r\nDLG%d: %d %d ",WhichFragmentPage,k,FragmentPagePacketNumber);  dbg3(buf_p);
 
     		  if(k<PacketLen) sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort,k);
@@ -5603,7 +5604,7 @@ void HttpDataSendService(void)   //">"
    		    SendHttpData(&buf_rx2[_Size_BufWifi], HttpWhichPage());
 
    	 }
-   	 else{    SendHttpData(FragmentPagePointer+PacketLen*FragmentPagePacketCounter, strlen(FragmentPagePointer)-PacketLen*(FragmentPagePacketNumber-1));}
+        else{    SendHttpData(FragmentPagePointer+PacketLen*FragmentPagePacketCounter, HttpFragmentLength(FragmentPagePointer)-PacketLen*(FragmentPagePacketNumber-1));}
 
    	 FragmentPagePacketCounter++;
 }
@@ -5620,7 +5621,7 @@ int HttpCommandSendService(void)    //"SEND OK"
     	}
     	else if(FragmentPagePacketCounter==(FragmentPagePacketNumber-1))
     	{
-    		sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort, strlen(FragmentPagePointer)-PacketLen*(FragmentPagePacketNumber-1)); dbg3("   "); dbg3(buf_p);
+        sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort, HttpFragmentLength(FragmentPagePointer)-PacketLen*(FragmentPagePacketNumber-1)); dbg3("   "); dbg3(buf_p);
     		SendDataToModemWifi(buf_p);  li_WifiCipsend[0]=1;
 
     	}

@@ -4,7 +4,14 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'),fs=
  try{
  const p=await b.newPage({ignoreHTTPSErrors:!!process.env.TEST_PROXY}), packets=[]
  const html=fs.readFileSync(__dirname+'/ir_ac.html','utf8')
- if(process.argv[2])assert(fs.readFileSync(process.argv[2]).includes(Buffer.from(html)))
+ if(process.argv[2]){
+   const fw=fs.readFileSync(process.argv[2])
+   const match=[...fw.toString('latin1').matchAll(/Content-Encoding: gzip\r\nContent-Length: (\d+)\r\nConnection: close\r\n\r\n/g)]
+   assert(match.some(m=>{
+     const start=m.index+m[0].length
+     return require('node:zlib').gunzipSync(fw.subarray(start,start+Number(m[1]))).equals(Buffer.from(html))
+   }))
+ }
  p.on('pageerror',console.error)
  p.on('console',m=>console.log(m.text()))
  await p.route('http://device/**',r=>{

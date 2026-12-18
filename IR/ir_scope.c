@@ -1,4 +1,5 @@
 #include "ir_scope.h"
+#include "http_assets.h"
 #include "irda.h"
 #include "flash_in.h"
 #include "modem_uart.h"
@@ -273,17 +274,8 @@ char *ir_request(const char *r)
     const char *stop=strstr(r,"\r\n\r\n"),*a=strstr(r,auth);
     if(!stop || !a || a>=stop)
         return "HTTP/1.0 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Sandwitch\"\r\nConnection: close\r\n\r\n";
-    if(!strncmp(r,"GET /ir/klima ",14))
-        return "HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
-#include "ir_ac.inc"
-        ;
-    if(!strncmp(r,"GET /ir ",8))
-        // A single response avoids a second GET during ESP CIPCLOSE.
-        return "HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: private, max-age=300\r\nConnection: close\r\n\r\n"
-        "<!doctype html><html lang=pl><meta name=viewport content='width=device-width,initial-scale=1'><title>Analizator IR</title>"
-        "<link rel=icon href='data:,'><body style='background:#08121c;color:white'>Analizator IR &middot; Wczytywanie...<script>"
-#include "ir_ui.inc"
-        "</script></body></html>";
+    if(!strncmp(r,"GET /ir/klima ",14)) return (char *)HttpClimate;
+    if(!strncmp(r,"GET /ir ",8)) return (char *)HttpScope;
     const char *h=strstr(r,"\r\nX-IR: 1\r\n");
     if(!h) h=strstr(r,"\r\nx-ir: 1\r\n");
     if(h && h<stop){
