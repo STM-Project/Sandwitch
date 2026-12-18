@@ -1003,7 +1003,8 @@ void tcpSend(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dstPort,
 		tcpHeader->seqno = chk_p;
 
 	   //A tcpHeader->headlen = tcpHeader->headlen;
-		 tcpHeader->flags |= TCP_FLAGS_ACK;
+		 if(tcpHeader->flags != TCP_FLAGS_RST)
+             tcpHeader->flags |= TCP_FLAGS_ACK;
 
 		//A tcpHeader->wnd = tcpHeader->wnd;
 		//A tcpHeader->urgp = tcpHeader->urgp;
@@ -1338,9 +1339,9 @@ void CGI_callback(unsigned char *_pk_, unsigned short *wsk_html)   //cgi
  dbg3(" CGI ");
  iterix_CGI_callback2:   _pk2_=_pk_;
  iterix_CGI_callback:
- _pk3_=strchr(_pk2_,'='); if(_pk3_==0){ while((*_pk2_!='&')&&(*_pk2_!=' ')) _pk2_++; snprintf(HTTP[ux].get_query,_Len_multiple_GET_query,"%s",_pk2_+1); return;} else _pk2_=_pk3_+1;  _zm_cgi_=copy_cgiii(_pk2_, _tab_cgi_);  *(_pk2_-1)=0;
+ _pk3_=strchr(_pk2_,'='); if(_pk3_==0){ while(*_pk2_ && (*_pk2_!='&')&&(*_pk2_!=' ')) _pk2_++; if(!*_pk2_) return; snprintf(HTTP[ux].get_query,_Len_multiple_GET_query,"%s",_pk2_+1); return;} else _pk2_=_pk3_+1;  _zm_cgi_=copy_cgiii(_pk2_, _tab_cgi_);  *(_pk2_-1)=0;
 
-         if(_zm_cgi_==2){ while((*_pk_!='&')&&(*_pk_!=' ')) _pk_++; snprintf(HTTP[ux].get_query,_Len_multiple_GET_query,"%s=%s",_pk_+1,_pk2_); return;}   _pk4_=_pk_;
+         if(_zm_cgi_==2){ while(*_pk_ && (*_pk_!='&')&&(*_pk_!=' ')) _pk_++; if(!*_pk_) return; snprintf(HTTP[ux].get_query,_Len_multiple_GET_query,"%s=%s",_pk_+1,_pk2_); return;}   _pk4_=_pk_;
 
  unsigned char *ptr,*ptr1;   unsigned short cgi_i;   wykonuj_get_zalegle:  _zapisz_=1;
 
@@ -2530,6 +2531,39 @@ static int isPageRequest(const unsigned char *data, unsigned int size)
 }
 
 // The page generator and the two retransmit buffers belong to one response.
+// A browser may keep a speculative connection longer than our slot TTL.
+// Reply to stale data with RST (SEQ = incoming ACK), never replay a save.
+static int deferHttpData(tcpip_hdr *packet, unsigned int len,
+                         const unsigned char *payload, unsigned int size)
+{
+    if(!size || (packet->tcp.flags != TCP_FLAGS_ACK &&
+                 packet->tcp.flags != (TCP_FLAGS_ACK | TCP_FLAGS_PSH))) return 0;
+    unsigned int slot = httpSlot(packet);
+    if(slot == HTTP_task_LEN)
+    {
+        packet->tcp.flags = TCP_FLAGS_RST;
+        packet->tcp.headlen = 5 << 4;
+        packet->tcp.urgp = 0;
+        tcpSend(HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr),
+                HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport),
+                0, (uint8_t*)(&packet->tcp.urgp + 1), 0, 0);
+        return 1;
+    }
+    if(!http_wstrz || port_ux == (int)slot) return 0;
+    if(!waitingLength && len <= sizeof(waitingFrame) &&
+       HTTP[slot].seq == packet->tcp.seqno && HTTP[slot].ack == packet->tcp.ackno &&
+       (isPageRequest(payload, size) ||
+        (size >= 12 && !memcmp(payload, "GET /lpc.cgi", 12)) ||
+        (size >= 14 && !memcmp(payload, "POST /tt-save ", 14))))
+    {
+        memcpy(waitingFrame, &Operation_DATA_SRAM[_Net_stack_start], len);
+        waitingSlot = slot;
+        waitingLength = len;
+        HTTP[slot].vit = HTTP_CACHE_TIME_TO_LIVE;
+    }
+    return 1;
+}
+
 static void finishHttpResponse(unsigned int slot)
 {
     replay_packet[slot] = 200;
@@ -3084,6 +3118,7 @@ else if( (packet->tcp.flags==0x18) )
      len = ipLen + ETH_HEADER_LEN; // exclude Ethernet padding on short ACKs
      unsigned char *payload = (unsigned char *)packet + headers;
      unsigned int payloadLen = ipLen - headers;
+     if(deferHttpData(packet, len, payload, payloadLen)) return;
      // PSH is optional on a complete GET. Leave split CGI handling intact.
      if(packet->tcp.flags == TCP_FLAGS_ACK && payloadLen >= 8 &&
         (!memcmp(payload, "GET ", 4) || (payloadLen >= 14 && !memcmp(payload, "POST /tt-save ", 14))) &&
@@ -3273,19 +3308,7 @@ else if( (packet->tcp.flags==0x18) )
 
 		   if(ux < HTTP_task_LEN)
 		   {
-			  if(http_wstrz && port_ux != ux)
-              {
-                  if(!waitingLength && len <= sizeof(waitingFrame) &&
-                     HTTP[ux].seq == packet->tcp.seqno && HTTP[ux].ack == packet->tcp.ackno &&
-                     isPageRequest(payload, payloadLen))
-                  {
-                      memcpy(waitingFrame, &Operation_DATA_SRAM[_Net_stack_start], len);
-                      waitingSlot = ux;
-                      waitingLength = len;
-                  }
-                  return;
-              }
-              HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
+			  HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
 
 			  if( (packet->tcp.seqno==HTTP[ux].seq)&&(packet->tcp.ackno==HTTP[ux].ack) )
 			  {
