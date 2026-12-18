@@ -49,4 +49,4 @@ Zmierz maksymalne zajęcie stosu na urządzeniu przy aktywnych przerwaniach.
 
 ## HEX testowy
 
-Plik `Sandwitch-UI19-SMTPS-TEST.hex` służy wyłącznie do prób z fikcyjnymi danymi. Jego ziarno TLS jest dostępne w repozytorium. Do pracy z prawdziwym kontem użyj osobnej, prywatnej kompilacji.
+Plik `Sandwitch-IR.hex` służy wyłącznie do prób z fikcyjnymi danymi. Jego ziarno TLS jest dostępne w repozytorium. Do pracy z prawdziwym kontem użyj osobnej, prywatnej kompilacji.

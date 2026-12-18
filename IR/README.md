@@ -31,7 +31,7 @@ Po zmianie JavaScript wykonaj
 Pierwszy wiersz wskazuje katalog z fw.elf i fw.hex.
 
 Sandwitch-IR-ESP-1122334455667788.bin zawiera nagłówek 2048 B do zdalnej aktualizacji urządzenia o tym numerze seryjnym.
-Sandwitch-IR.hex jest aplikacją dla STM32F103VE z istniejącym bootloaderem.
+Sandwitch-IR.hex to testowa wersja UI19 z TLS (zobacz TLS/README.md) przeznaczona dla STM32F103VE z istniejącym bootloaderem.
 Adresy są zakodowane w HEX. Nie kasuj całej pamięci. Zachowaj bootloader poniżej
 0x0800A000 oraz strony IR i danych od 0x08070000. Przed instalacją wykonaj kopię.
 Po zapisie sprawdź weryfikację ST-LINK, dostęp przez oba interfejsy, pięć naciśnięć,
