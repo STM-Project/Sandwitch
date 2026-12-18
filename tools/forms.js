@@ -28,6 +28,20 @@
    });
    return html+'</div></div>';
   }
+  function classicRotation(rows){
+   let html='<input type=checkbox name=n_s_xxROTxx class="regular-checkbox checkbox" checked><table style="color:#ccc"><tr><th>Port</th><th>Typ</th>';
+   for(let j=1;j<=8;j++) html+='<th width=30>'+j+'</th>';
+   html+='<th>Nazwa portu</th></tr>';
+   for(const [port,index,mode,mask,name] of rows){
+    html+=`<tr><td>${port}</td><td>${+mode?'IR':'PK'}</td>`;
+    for(let j=0;j<8;j++){
+     const id=pad(j+1)+'_'+pad(index);
+     html+=`<td><input type=checkbox id="wr_checkboxS${id}" name="n_s_Rot_akt${id}" class="regular-checkbox checkbox" ${mask>>j&1?'checked':''}><label for="wr_checkboxS${id}"></label></td>`;
+    }
+    html+='<td>'+text(name)+'</td></tr>';
+   }
+   return html+'</table><p style="color:#eee">Wybrane porty ustawic jako Przekaznik lub Sterowanie IR</p>';
+  }
   function rotation(rows){
    const matrix=document.createElement('section');
    let html='<h2>Rotacja</h2><p>Zaznacz wyj&#347;cia aktywne w kolejnych etapach cyklu.</p><input hidden type=checkbox name=n_s_xxROTxx checked><div class=steps><table><thead><tr><th>Port</th><th>Typ</th>';
@@ -66,7 +80,7 @@
     for(const [key,caption] of items){
      const label=document.createElement('label');
      label.innerHTML=caption;
-     label.append(form.elements.namedItem('n_s_Rot_'+key+'_001'));
+     label.append(form.elements.namedItem('n_s_Rot_'+key+'_001').cloneNode(true));
      card.querySelector('.fields').append(label);
     }
     return card;
@@ -74,9 +88,30 @@
    const save=form.querySelector('button[name=n_109_zapisz]');
    const schedule=fields('Harmonogram',[['dob','Cykl dobowy'],['int','Interwa&#322; (gg:mm)'],['sta','Godzina startu (gg:mm)']],'Interwa&#322; obowi&#261;zuje przy wy&#322;&#261;czonym cyklu dobowym.');
    const alarm=fields('Temperatura i alarm',[['max','Pr&#243;g alarmu (&deg;C)'],['min','Zatrzymanie rotacji (&deg;C)'],['rea','Op&#243;&#378;nienie (mm:ss)'],['hist','Histereza (&deg;C)']],'Port 1 ustaw jako Temperatura, a port 33 jako Termostat (alarm).');
-   form.id='rot';
-   save.className='';
-   form.replaceChildren(style,matrix,schedule,alarm,save);
+   const classic=[...form.childNodes], originalId=form.id;
+   const modern=[style,matrix,schedule,alarm,save.cloneNode(true)];
+   modern[4].className='';
+   const toggle=document.createElement('button');
+   toggle.type='button';
+   toggle.style.cssText='background:#215e91;color:white;border:0;border-radius:10px;padding:10px 18px;font:16px Arial;cursor:pointer;margin:8px 0';
+   let alternate=false;
+   function caption(){
+    toggle.textContent=alternate?'Widok klasyczny':'Nowy widok';
+   }
+   toggle.onclick=()=>{
+    const values=new Map(Array.from(form.elements,e=>[e.name,e.type==='checkbox'?e.checked:e.value]));
+    alternate=!alternate;
+    form.id=alternate?'rot':originalId;
+    form.replaceChildren(toggle,...(alternate?modern:classic));
+    for(const e of form.elements){
+     if(!e.name || !values.has(e.name) || e===save || e===modern[4])continue;
+     if(e.type==='checkbox')e.checked=values.get(e.name);
+     else e.value=values.get(e.name);
+    }
+    caption();
+   };
+   caption();
+   form.prepend(toggle);
   }
   function logic(selected,rows){
    let txtA=`<select name="n_s_SWX " ><option value='0'          >--- --- --- </option>`;
@@ -109,7 +144,7 @@
    const [key,...changes]=header;
    let html;
    if(key==='limits') html=limits(header,rows);
-   else if(key==='rotation'){matrix=rotation(rows);node.remove();continue}
+   else if(key==='rotation'){matrix=rotation(rows);html=classicRotation(rows);}
    else if(key==='logic'){html=logic(header[1],rows);draw=true}
    else {
     const data=bytes(templates[key]);
