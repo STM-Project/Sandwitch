@@ -11,8 +11,6 @@
 #include "define.h"
 #include "stm32f1xx_hal.h"
 
-int IsDemoPort(int port);
-int16_t MeasurementValue(int port, int sensor);
 int IloscCzujnikow(void);
 void Wprowaz_Jedno_Temp(char port);
 void AT25SF_ReadArray(uint32_t adr, uint8_t *data, uint32_t len);

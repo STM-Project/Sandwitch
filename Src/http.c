@@ -1902,7 +1902,7 @@ static char *plotResponse(void)
         for(unsigned i=0;i<n;++i)
         {
             int j=channel[i];
-            out+=sprintf(out,"\n%d,%d,%d,%d",j,port[i],kind[i],IsDemoPort(port[i]));
+            out+=sprintf(out,"\n%d,%d,%d,0",j,port[i],kind[i]);
             out=portText(out,Const.s_Czujki[j].nazwa,30);
         }
     }
@@ -1910,7 +1910,7 @@ static char *plotResponse(void)
     {
         out+=sprintf(out,"%u",count);
         for(unsigned i=0;i<n;++i)
-            out+=sprintf(out,",%d",MeasurementValue(port[i],channel[i]));
+            out+=sprintf(out,",%d",Var.value[channel[i]]);
     }
     else if(plotQuery[0]=='a')
     {

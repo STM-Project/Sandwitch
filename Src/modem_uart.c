@@ -212,56 +212,12 @@ void StartReceiveDataFromWifi(void)
 }
 
 int WyszukajNrCzujkiDlaPortu(int port);
-// Q4 degrees, like the DS18B20. Demo values never enter Var.value or
-// alarm/thermostat logic. One quarter wave sampled at 1.5 degree steps.
-static const int16_t quarterWave[] = { 0,9,19,28,38,47,56,66,75,84,93,102,111,120,129,138,146,155,163,172,180,188,196,204,212,219,227,234,241,248,255,261,268,274,280,286,291,297,302,307,312,316,321,325,329,333,336,339,342,345,348,350,352,354,356,357,358,359,360,360,360 };
-
-int IsDemoPort(int port)
+static void RestoreRecorderRange(void)
 {
-    return (port==1 || port==2) && Const.s_GPIO[port-1].val==2;
-}
-
-int16_t MeasurementValue(int port, int sensor)
-{
-    if(!IsDemoPort(port)) return Var.value[sensor];
-    unsigned period = 10u * Const.s_Rej[0].intr;
-    if(period < 240) period = 240;
-    unsigned phase = (HAL_GetTick()/1000u % period)*240u/period;
-    if(port==2) phase=(phase+60)%240;
-    unsigned index=phase%120;
-    int wave=quarterWave[index<=60 ? index : 120-index];
-    return 200 + (phase<120 ? wave : -wave);
-}
-
-void StartDemoRecorder(void)
-{
-    // Do not change the layout of previously recorded rows.
-    if(!adr_flash)
-    {
-        for(int p=1; p<=2; ++p)
-        {
-            if(Const.s_GPIO[p-1].val!=6 && !IsDemoPort(p)) continue;
-            int missing=WyszukajNrCzujkiDlaPortu(p)<0;
-            if(missing) Wprowaz_Jedno_Temp(p);
-            if(WyszukajNrCzujkiDlaPortu(p)>=0 && (missing || !IsDemoPort(p)))
-            {
-                Var.gpio[p-1]=Const.s_GPIO[p-1].val=2;
-                // Keep the new record layout across resets, using the
-                // normal deferred configuration save, not the sample log.
-                delay_funkc[6]=1;
-            }
-        }
-    }
     int stride=4+IloscCzujnikow();
     if(adr_flash>_Temp_Flash_Size-4096 || adr_flash%stride) return;
     adr_flash_start=0;
     adr_flash_end=adr_flash;
-    if((IsDemoPort(1) && WyszukajNrCzujkiDlaPortu(1)>=0) ||
-       (IsDemoPort(2) && WyszukajNrCzujkiDlaPortu(2)>=0))
-    {
-        if(Const.s_Rej[0].intr<2 || Const.s_Rej[0].intr>3600) Const.s_Rej[0].intr=60;
-        Const.s_Rej[0].param |= 1; // Preserve an explicit pause.
-    }
 }
 
 void CzyJestCosNaWykresie()
@@ -574,7 +530,7 @@ void start_modem_uart()
 
 
 	   IteracjaFlashZewnOdczyt(&adr_flash);         //dla pomiarow temp i wilg
-	   StartDemoRecorder();
+	   RestoreRecorderRange();
        IteracjaFlash_2_ZewnOdczyt(&adr_flash_2);    //dla zdarzen
 
 	    CzyJestCosNaWykresie();
@@ -2220,24 +2176,16 @@ int HttpDynTME()  //TME.txt
 												  	 {
 												  		 if(Const.s_GPIO[t_te[i]-1].val==2)
 												  		 {
-                         int16_t shown=MeasurementValue(t_te[i],j);
-                         if(IsDemoPort(t_te[i]))
-                         {
-                             int tenths=((shown<0 ? -shown : shown)*10+8)/16;
-                             sprintf(&buf_p[50],"%c%2d.%d",shown<0?'-':'+',tenths/10,tenths%10);
-                         }
-                         else
-                         {
-                             wartTemp_odwrotnie(&buf_p[50],shown);
-                             if(buf_p[51]=='0') buf_p[51]=' ';
-                         }
+                         int16_t shown=Var.value[j];
+                         wartTemp_odwrotnie(&buf_p[50],shown);
+                         if(buf_p[51]=='0') buf_p[51]=' ';
                          if((shown>0x063f)&&(shown<0x7FFF)){ buf_p[50+4]=' '; buf_p[50+5]=0; }
 												  		 	  buf_p[60]='-';
 												  		 	  buf_p[61]='-';
 												  		 	  buf_p[62]='%';
 												  		 	  buf_p[63]=0;
 														 	  if(lifeLora[t_te[i]-1]>0) buf_p[70]='x'; else buf_p[70]=' ';
-                         sprintf(pkh," %s%c%c%s0", &buf_p[50], (IsDemoPort(t_te[i]) ? '0' : KolorTemp(j)),buf_p[70] ,&buf_p[60]);  pkh+=strlen(pkh);
+                         sprintf(pkh," %s%c%c%s0", &buf_p[50], KolorTemp(j),buf_p[70] ,&buf_p[60]);  pkh+=strlen(pkh);
 												  		 }
 												  		 else if(Const.s_GPIO[t_te[i]-1].val==9)
 												     	     {
@@ -4778,7 +4726,7 @@ void PomiaryTempAvr()
 		    	  }
 			      else if((Const.s_GPIO[i].val==2)||(Const.s_GPIO[i].val==3))
 			      {
-                         int16_t sample=MeasurementValue(i+1,j);
+                         int16_t sample=Var.value[j];
                          if(sample!=0x7FFF){
                          temp_avr[2*j]= temp_avr[2*j]+sample;  //temp z DS
 			    		     temp_avr[2*j+1]++;

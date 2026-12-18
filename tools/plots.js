@@ -69,14 +69,14 @@
   if(!n){root.querySelectorAll('section').forEach(e=>e.remove());root.append('Brak skonfigurowanych czujników.');return}
   const decoder=new TextDecoder('windows-1250');
   const channels=lines.map((line,i)=>{
-   const [id,p,kind,demo,hex]=line.split(',');
+   const [id,p,kind,,hex]=line.split(',');
    const name=decoder.decode(Uint8Array.from(hex.match(/../g)||[],x=>parseInt(x,16)));
-   const label='P'+p+' · '+(+demo?'DEMO · ':'')+name+(kind==='10'?' (%)':'');
+   const label='P'+p+' · '+name+(kind==='10'?' (%)':'');
    for(const key of ['channel','sensor'])el(key).add(new Option(label,i));
-   return {id:+id,p:+p,demo:+demo,label,unit:kind==='10'?'%':'°C',scale:kind==='3'?1:16};
+   return {id:+id,p:+p,label,unit:kind==='10'?'%':'°C',scale:kind==='3'?1:16};
   });
-  const duo=channels.map((c,i)=>c.demo?i:-1).filter(i=>i>=0);
-  if(duo.length===2)el('channel').add(new Option('P1 + P2 · DEMO',-1,true,true),0);
+  const duo=channels.map((c,i)=>(c.p===1||c.p===2)&&c.unit==='°C'?i:-1).filter(i=>i>=0);
+  if(duo.length===2)el('channel').add(new Option('P1 + P2',-1),0);
   el('sensor').value=Math.max(0,channels.findIndex(c=>c.id===selected));
   const history=[];
   let paused=false,timer,active=false,total=0;
@@ -84,8 +84,8 @@
    const canvas=el('now'),t=history.at(-1)?.t||Date.now(),span=1000*el('windowSec').value;
    const picks=+el('channel').value<0?duo:[+el('channel').value];
    const data=history.filter(row=>row.t>=t-span);
-   const c=channels[picks[0]],vals=data.map(r=>r.values[picks[0]]).filter(Number.isFinite);
-   const lo=c.demo?-15:Math.min(0,...vals)-2,hi=c.demo?40:Math.max(35,...vals)+2;
+   const c=channels[picks[0]],vals=data.flatMap(r=>picks.map(i=>r.values[i])).filter(Number.isFinite);
+   const lo=Math.min(0,...vals)-2,hi=Math.max(35,...vals)+2;
    canvas.width=Math.max(340,Math.round(canvas.clientWidth));
    const {ctx,y}=axes(canvas,lo,hi,c.unit);
    const x=ms=>55+(canvas.width-72)*(1+(ms-t)/span);
