@@ -88,12 +88,26 @@
    const save=form.querySelector('button[name=n_109_zapisz]');
    const schedule=fields('Harmonogram',[['dob','Cykl dobowy'],['int','Interwa&#322; (gg:mm)'],['sta','Godzina startu (gg:mm)']],'Interwa&#322; obowi&#261;zuje przy wy&#322;&#261;czonym cyklu dobowym.');
    const alarm=fields('Temperatura i alarm',[['max','Pr&#243;g alarmu (&deg;C)'],['min','Zatrzymanie rotacji (&deg;C)'],['rea','Op&#243;&#378;nienie (mm:ss)'],['hist','Histereza (&deg;C)']],'Port 1 ustaw jako Temperatura, a port 33 jako Termostat (alarm).');
-   const classic=[...form.childNodes], originalId=form.id;
+   const originalId=form.id;
+   const tile=document.createElement('section');
+   tile.className='corner-radius';
+   tile.style.cssText='box-sizing:border-box;width:min(980px,calc(100% - 20px));height:auto;margin:0 10px 20px;padding:14px 18px 22px;font-size:16px';
+   tile.innerHTML=`<style>
+    #rotationClassic header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+    #rotationClassic table{margin:auto}
+    #rotationClassic .rot-settings>table:first-of-type{width:100%;border-spacing:0 6px}
+    #rotationClassic th{color:#9edf0f;padding:6px}
+    #rotationClassic tr+tr td{border-top:1px solid #ffffff20;padding:4px}
+    #rotationClassic .rot-settings{overflow-x:auto}
+   </style><header><strong class="css-font-style">Rotacja</strong></header><div class="rot-settings"></div>`;
+   tile.id='rotationClassic';
+   const bar=tile.querySelector('header');
+   tile.lastElementChild.append(...form.childNodes);
    const modern=[style,matrix,schedule,alarm,save.cloneNode(true)];
    modern[4].className='';
    const toggle=document.createElement('button');
    toggle.type='button';
-   toggle.style.cssText='background:#215e91;color:white;border:0;border-radius:10px;padding:10px 18px;font:16px Arial;cursor:pointer;margin:8px 0';
+   toggle.className='css_button';
    let alternate=false;
    function caption(){
     toggle.textContent=alternate?'Widok klasyczny':'Nowy widok';
@@ -102,7 +116,8 @@
     const values=new Map(Array.from(form.elements,e=>[e.name,e.type==='checkbox'?e.checked:e.value]));
     alternate=!alternate;
     form.id=alternate?'rot':originalId;
-    form.replaceChildren(toggle,...(alternate?modern:classic));
+    if(alternate)form.replaceChildren(toggle,...modern);
+    else {bar.append(toggle);form.replaceChildren(tile)}
     for(const e of form.elements){
      if(!e.name || !values.has(e.name) || e===save || e===modern[4])continue;
      if(e.type==='checkbox')e.checked=values.get(e.name);
@@ -111,7 +126,8 @@
     caption();
    };
    caption();
-   form.prepend(toggle);
+   bar.append(toggle);
+   form.append(tile);
   }
   function logic(selected,rows){
    let txtA=`<select name="n_s_SWX " ><option value='0'          >--- --- --- </option>`;
