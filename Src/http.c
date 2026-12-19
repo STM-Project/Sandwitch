@@ -125,12 +125,12 @@ void load_page(int page)
             "HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nContent-Type: text/plain\r\n"
             "Connection: close\r\n\r\nUI " HTTP_UI_VERSION "  uptime_ms=%lu\r\n"
             "RCC_CSR=%08lX  IWDG=%d WWDG=%d SW=%d POR=%d PIN=%d LP=%d\r\n"
-            "CFSR=%08lX HFSR=%08lX\r\n",
+            "CFSR=%08lX HFSR=%08lX\r\nWiFi_mode=%u ESP_state=%d LCD_wifi_gate=%u\r\n",
             (unsigned long)HAL_GetTick(), (unsigned long)bootFlags,
             !!(bootFlags & RCC_CSR_IWDGRSTF), !!(bootFlags & RCC_CSR_WWDGRSTF),
             !!(bootFlags & RCC_CSR_SFTRSTF), !!(bootFlags & RCC_CSR_PORRSTF),
             !!(bootFlags & RCC_CSR_PINRSTF), !!(bootFlags & RCC_CSR_LPWRRSTF),
-            (unsigned long)bootCfsr, (unsigned long)bootHfsr);
+            (unsigned long)bootCfsr, (unsigned long)bootHfsr, (unsigned)(Const.s_Lan[0].param & 12), licz_htt, (unsigned)!!(wybor_bitowy & 16));
         HttpPagesBuffer[0]=reply;
         HttpPagesBuffer[1]=0;
         WhichPage=WhichPage_p;

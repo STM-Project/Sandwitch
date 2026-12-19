@@ -38,6 +38,7 @@ test = r'''
 #define USART3 3
 typedef struct { int Instance, RxState; } UART_HandleTypeDef;
 static UART_HandleTypeDef huart1={USART1,1},huart3={USART3,1},huart4={UART4,1};
+static int licz_htt=20;
 static int mask=0, it, it2, it3, rearmed;
 static uint32_t __get_PRIMASK(void){return mask;}
 static void __disable_irq(void){mask=1;}
@@ -58,7 +59,7 @@ static struct {
 ''' + part("void HAL_UART_RxCpltCallback(", "void ResumptionReceiveDataFromGSM(") + \
     part("void ResumptionReceiveDataFromWifi(", "void ResumptionReceiveDataFromDebug(") + \
     part("static void wifiScanRows(", "void show_hex(") + \
-    part("static int wifiIpField(", "void modem_uart()") + \
+    part("static int espBootSeen(", "void modem_uart()") + \
     part("int liczba_char_na_int()", "char *strstr_hex(") + \
     part("int odczyt_liczby_cgi(", "extern uint8_t computeDayOfWeek") + r'''
 static int http_wstrz,WhichPage,WhichPage_p,HttpPort,delay_funkc[40],email,wskk,scroll;
@@ -156,6 +157,19 @@ int main(void){
     assert(it2==4 && !rearmed);
     HAL_UART_ErrorCallback(&huart1);
     assert(it2==0 && !buf_rx2[0] && rearmed==1);
+    licz_htt=0;
+    memcpy(buf_rx2,"\xe0\xe0",2);it2=2;
+    HAL_UART_ErrorCallback(&huart1);
+    assert(espBootSeen(buf_rx2,it2));
+    assert(espBootSeen("\0noise\r\nready\r\n",15));
+    assert(!espBootSeen("ready\r",6));
+    for(unsigned mode=0;mode<=12;mode+=4){
+        assert(lcdMayStart(0x20,0,mode,10000,5000));
+        assert(lcdMayStart(0,1,mode,3,30000));
+        assert(lcdMayStart(0x10,1,mode,20,8000));
+        assert(lcdMayStart(0,1,mode,0,2000)==(mode==0));
+    }
+    licz_htt=20;it2=0;
     for(int n=0;n<12000;++n){
         Received2[0]='Z'; huart1.RxState=HAL_UART_STATE_READY;
         HAL_UART_RxCpltCallback(&huart1);

@@ -191,8 +191,12 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
     if(huart == &huart1 && huart->RxState == HAL_UART_STATE_READY) {
-        it2=0;
-        buf_rx2[0]=0;
+        // ESP boot ROM sends at another baud rate. Keep its boot marker
+        // until the main loop consumes it, even after a framing error.
+        if(licz_htt!=0) {
+            it2=0;
+            buf_rx2[0]=0;
+        }
         HAL_UART_Receive_DMA(huart, Received2, 1);
     }
 }
@@ -5753,6 +5757,23 @@ void gsmClockService(void)
 
 // ESP firmware can split a report anywhere, even before the closing quote.
 // Only publish a complete IPv4 field which fits the saved configuration.
+static int espBootSeen(const char *data, unsigned count)
+{
+    // ROM bytes may contain NUL before the AT firmware prints "ready".
+    for(unsigned n=0;n<count;n++) {
+        if(n+2<=count && (uint8_t)data[n]==0xe0 && (uint8_t)data[n+1]==0xe0) return 1;
+        if(n+7<=count && !memcmp(data+n,"ready\r\n",7)) return 1;
+    }
+    return 0;
+}
+
+static int lcdMayStart(unsigned flags, unsigned gsmStarted, unsigned network,
+                       int espState, uint32_t uptime)
+{
+    if(!(flags&0x20) && !gsmStarted) return 0;
+    return !(network&0x0c) || (flags&0x10) || espState==10000 || uptime>=30000u;
+}
+
 static int wifiIpField(const char *field)
 {
     if(strncmp(field,",\"",2)) return 0;
@@ -5938,32 +5959,8 @@ void modem_uart()
 
 
 
-	  if((wybor_bitowy&0x0020)==0)  //gsm tak
-	  {
-		  if(((Const.s_Lan[0].param&0x04)>0)||((Const.s_Lan[0].param&0x08)>0))  //STA tak  lub   AP tak
-		  {
-			  if((start==1)&&((wybor_bitowy&0x10)>0)) wyswietl_ekran();  //GSM zalogowany  i   Server OK
-		  }
-		  else   //STA nie  i  AP nie
-		  {
-			  if(start==1) wyswietl_ekran();
-		  }
-	  }
-	  else   //gsm nie
-	  {
-		  if(((Const.s_Lan[0].param&0x04)>0)||((Const.s_Lan[0].param&0x08)>0))  //STA tak  lub   AP tak
-		  {
-			  if((wybor_bitowy&0x10)>0) wyswietl_ekran();      //Server OK
-		  }
-		  else
-		  {
-			  wyswietl_ekran();
-		  }
-
-	  }
-
-
-
+	  if(lcdMayStart(wybor_bitowy,start,Const.s_Lan[0].param,licz_htt,HAL_GetTick()))
+          wyswietl_ekran();
 
 /*
 	NRF_Start();
@@ -6572,14 +6569,11 @@ if(licz_htt<10000)
   //dbg3(&buf_rx2[0]);
   if(licz_htt==0)
   { if(email==0){
-    if(ptr=strstr_hex(&buf_rx2[0],"àà"))   //wifi
-    // if(ptr=strstr(&buf_rx2[0],"\r\nready"))   //wifi
+    if(espBootSeen(buf_rx2,it2))
     {
-
-		///if(ptr=strstr_hex(&buf_rx2[0],"\r\nready"))
-		//{
-		   dbg3(ptr); dbg3("\r\nWIFI:  ATE0 ");
-		   ResumptionReceiveDataFromWifi();
+           HAL_Delay(1000);
+           dbg3("\r\nWIFI:  ATE0 ");
+           ResumptionReceiveDataFromWifi();
 	       SendDataToModemWifi("ATE0\x0D\x0A");
 	       licz_htt=1;   delay_funkc[21]=0;  HAL_Delay(1000);
 	       // licz_htt=0;
