@@ -371,44 +371,26 @@ static const char HttpScriptLogic_4[]="\
 */
 #define HTTP_UI_VERSION "34"
 static const char HttpMenu[]="\
-<body bgcolor=\"000000\">\x0D\x0A\
-\x0D\x0A\
-<table><tr><td>\x0D\x0A\
-	 <div class='menu'>\x0D\x0A\
-     <small style=\"color:#aaa;font:12px Arial\">UI " HTTP_UI_VERSION "</small><span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
-	</div>\x0D\x0A\
-	<br>\x0D\x0A\
-	</td>\x0D\x0A\
-	<td width=\"10px\"></td>\x0D\x0A\
-	<td><button class=\"n\">v_gdz&nbsp;&nbsp;v_date  </button></td>\x0D\x0A\
-	<td width=\"10px\"></td>\x0D\x0A\
-	<td><button class=\"n\">GSM:&nbsp;v_zasgsm%</button></td>\x0D\x0A\
-	<td width=\"10px\"></td>\x0D\x0A\
-	<td>v_czolinforej                                                              </td>\x0D\x0A\
-	</tr></table>\x0D\x0A\            
-\x0D\x0A\
-<form method=\"get\" action=\"lpc.cgi/A117\" data-ajax=\"false\">\x0D\x0A\
-\x0D\x0A\		
+<body class=\"panel-page\" bgcolor=\"000000\">\r\n\
+<header class=\"panel-header\">\r\n\
+  <div class=\"menu\"><span id=\"device-id\" hidden>v_nrident       </span></div>\r\n\
+  <button class=\"n\">v_gdz&nbsp;&nbsp;v_date  </button>\r\n\
+  <button class=\"n\">GSM:&nbsp;v_zasgsm%</button>\r\n\
+  <span>v_czolinforej                                                              </span>\r\n\
+</header>\r\n\
+<small class=\"panel-version\">UI " HTTP_UI_VERSION "</small>\r\n\
+<form method=\"get\" action=\"lpc.cgi/A117\" data-ajax=\"false\">\r\n\
 ";
 
-
 static const char HttpMenu2[]="\
-<body bgcolor=\"000000\">\x0D\x0A\
-\x0D\x0A\
-<table><tr><td>\x0D\x0A\
-	 <div class='menu'>\x0D\x0A\
-     <small style=\"color:#aaa;font:12px Arial\">UI " HTTP_UI_VERSION "</small><span id=\"device-id\" hidden>v_nrident       </span>\x0D\x0A\
-	</div>\x0D\x0A\
-	<br>\x0D\x0A\
-	</td>\x0D\x0A\
-	<td width=\"10px\"></td>\x0D\x0A\
-    <td><button class=\"n\"><div id=\"tu_zgr\"> Trwa analiza danych ... </div></button></td>\x0D\x0A\
-	<td width=\"10px\"></td>\x0D\x0A\
-	<td><button class=\"n\"><div id=\"tu_gsm\"> -- </div></button></td>\x0D\x0A\
-	<td width=\"10px\"></td>\x0D\x0A\
-	<td>v_czolinforej                                                              </td>\x0D\x0A\
-	</tr></table>\x0D\x0A\
-\x0D\x0A\
+<body class=\"panel-page\" bgcolor=\"000000\">\r\n\
+<header class=\"panel-header\">\r\n\
+  <div class=\"menu\"><span id=\"device-id\" hidden>v_nrident       </span></div>\r\n\
+  <button class=\"n\"><span id=\"tu_zgr\"> Trwa analiza danych ... </span></button>\r\n\
+  <button class=\"n\"><span id=\"tu_gsm\"> -- </span></button>\r\n\
+  <span>v_czolinforej                                                              </span>\r\n\
+</header>\r\n\
+<small class=\"panel-version\">UI " HTTP_UI_VERSION "</small>\r\n\
 ";
 
 
@@ -1201,7 +1183,22 @@ if(++tries<3)setTimeout(loadUI,250*tries);\
 else document.body.insertAdjacentHTML('afterbegin','<button onclick=location.reload()>Ponow pobieranie interfejsu</button>')};\
 document.head.appendChild(s)}loadUI()})</script>\r\n"
 
-#define HTTP_HEAD HTTP_HEAD_FOR(HTTP_JS_PATH)
+#define HTTP_HEAD HTTP_HEAD_FOR(HTTP_JS_PATH) \
+"<style>" \
+"body.panel-page{padding-bottom:26px}" \
+".panel-header{display:flex;align-items:center;gap:8px;white-space:nowrap}" \
+".panel-header .menu>ul{display:flow-root;margin:0;padding:0}" \
+".panel-header .menu li>ul{margin:0;padding:0}" \
+".panel-header .n{box-sizing:border-box;height:43px;margin:0}" \
+".panel-header .n{color:#202020;background:#e0e0e0}" \
+"@media(max-width:480px){.panel-header{gap:4px}.panel-header .n,.panel-header .menu #current{font-size:14px;padding-inline:6px}}" \
+"input.textbox,input.textboxB{color-scheme:only light;color:#161616;-webkit-text-fill-color:currentColor}" \
+"input.textbox{background:#fff}" \
+".panel-page input[name^=n_s_tt].textbox+span{font-size:18px;line-height:1;vertical-align:middle}" \
+".panel-page div:has(>input[name^=n_s_tt].textbox+span){display:flex;align-items:center;justify-content:center;gap:8px}" \
+"@media(forced-colors:active){input.textbox,input.textboxB{background:Field;color:FieldText;border-color:FieldText}}" \
+".panel-version{position:fixed;right:8px;bottom:6px;color:#aaa;background:#000;padding:2px 4px;font:12px Arial;pointer-events:none}" \
+"</style>"
 #define PLOT_JS_PATH "/charts-" HTTP_UI_VERSION ".js"
 static const char HttpStyle[]=HTTP_HTML_HEADER HTTP_HEAD "</head>\r\n";
 
