@@ -93,7 +93,7 @@ static const char Http_AND_OR[]="<option value=\"0\" >--- </option><option value
 static const char Http_BUF_NOT[]="<option value=\"0\" >--- </option><option value=\"1\" >BUFFER</option><option value=\"1\" >NOT</option>";
 
 static const char HttpScriptLogic_1[]="\
- <canvas id=\"myCanvas\" width=\"1880\" height=\"1230\" style=\"border:5px solid #909090; background:#505050;\">Your browser does not support the HTML canvas tag.</canvas>\x0D\x0A\
+ <div id=logicScroll><div id=logicBoard><canvas id=\"myCanvas\" width=\"1880\" height=\"1230\" style=\"border:5px solid #909090; background:#505050;\">Your browser does not support the HTML canvas tag.</canvas>\x0D\x0A\
  <div id=\"tu_selI1a\"></div><div id=\"tu_selI2a\"></div><div id=\"tu_selI3a\"></div><div id=\"tu_selI4a\"></div><div id=\"tu_selI5a\"></div><div id=\"tu_selI6a\"></div><div id=\"tu_selI7a\"></div> <div id=\"tu_selI8a\"></div>\x0D\x0A\
  <div id=\"tu_sel0a\"></div><div id=\"tu_sel1a\"></div><div id=\"tu_sel2a\"></div><div id=\"tu_sel3a\"></div><div id=\"tu_sel4a\"></div><div id=\"tu_sel5a\"></div><div id=\"tu_sel6a\"></div><div id=\"tu_sel7a\"></div><div id=\"tu_sel8a\"></div>\x0D\x0A\
  <div id=\"tu_selI1b\"></div><div id=\"tu_selI2b\"></div>  <div id=\"tu_selI3b\"></div><div id=\"tu_selI4b\"></div><div id=\"tu_selI5b\"></div><div id=\"tu_selI6b\"></div>  <div id=\"tu_selI7b\"></div> <div id=\"tu_selI8b\"></div>\x0D\x0A\
@@ -105,20 +105,13 @@ static const char HttpScriptLogic_1[]="\
  <div id=\"tu_selI1e\"></div><div id=\"tu_selI2e\"></div><div id=\"tu_selI3e\"></div><div id=\"tu_selI4e\"></div><div id=\"tu_sel0e\"></div><div id=\"tu_sel1e\"></div><div id=\"tu_sel2e\"></div><div id=\"tu_sel3e\"></div><div id=\"tu_sel4e\"></div>\x0D\x0A\
  <div id=\"tu_selI1f\"></div><div id=\"tu_selI2f\"></div><div id=\"tu_selI3f\"></div><div id=\"tu_selI4f\"></div><div id=\"tu_sel0f\"></div><div id=\"tu_sel1f\"></div><div id=\"tu_sel2f\"></div> <div id=\"tu_sel3f\"></div> <div id=\"tu_sel4f\"></div>\x0D\x0A\
  <div id=\"tu_selI1g\"></div><div id=\"tu_selI2g\"></div><div id=\"tu_sel0g\"></div><div id=\"tu_sel1g\"></div><div id=\"tu_sel2g\"></div>\x0D\x0A\
- <div id=\"tu_selWy\"></div><div class=\"pss\" style=\"top:770px; left:1690px;\"><button type=\"submit\" name=\"n_109_zapisz\" class=\"css_button\">Zapisz</button></div><br><br><br>\x0D\x0A\
- </form></body>\x0D\x0A\
+ <div id=\"tu_selWy\"></div><div class=\"pss\" style=\"top:770px; left:1690px;\"><button type=\"submit\" name=\"n_109_zapisz\" class=\"css_button\">Zapisz</button></div></div></div>\x0D\x0A\
+\x0D\x0A\
  <style>\x0D\x0A\
- .pss {\x0D\x0A\  
-  position: absolute;\x0D\x0A\
-  top: 110px;\x0D\x0A\
-  left: 400px;\x0D\x0A\
-  transform: translate(-50%, -50%);\x0D\x0A\
- }\x0D\x0A\
- .kontener {\x0D\x0A\
-  position: relative;\x0D\x0A\
-  text-align: center;\x0D\x0A\
-  color: black;\x0D\x0A\
- }\x0D\x0A\
+ #logicScroll{overflow:auto;max-width:100%;text-align:left}\
+ #logicBoard{position:relative;width:1890px;margin:auto}\
+ #logicBoard canvas,#logicBoard select{display:block}\
+ #logicBoard .pss{position:absolute;width:max-content;margin:-89px 0 0 5px;transform:translate(-50%,-50%)}\
  #msl5 select {\x0D\x0A\
  width: 300px;\x0D\x0A\
  border: 0;\x0D\x0A\
@@ -158,7 +151,7 @@ static const char HttpScriptLogic_1[]="\
  background: #707070;\x0D\x0A\
  font-size: 13px;\x0D\x0A\
  padding: 2px 5px;\x0D\x0A\
- }\x0D\x0A\</style>\x0D\x0A}";
+ }\x0D\x0A</style>\x0D\x0A";
 
 static const char HttpScriptLogic_2[]="\
  var myVar = setInterval(loadXMLDoc, 10);\x0D\x0A\
@@ -266,33 +259,33 @@ static const char HttpScriptLogic_3[]="\
  for(i=1;i<9;i++)\x0D\x0A\
  {\x0D\x0A\
 	txt=txtA.replace(\"n_s_SWX \", \"n_s_SW\"+i+\"a\");   txt=txt.replace(\"'\"+tabSelA[i-1]+\"'         \", \"'\"+tabSelA[i-1]+\"' selected\");    k=204+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"a\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:190px;'><div id='msl0'>\"+txt+\"</div></div>\";\x0D\x0A\
-	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"a\");   txt=txt.replace(\"'\"+tabSelIA[i-1]+\"'         \", \"'\"+tabSelIA[i-1]+\"' selected\");  k=204+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"a\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:420px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"a\");   txt=txt.replace(\"'\"+tabSelIA[i-1]+\"'         \", \"'\"+tabSelIA[i-1]+\"' selected\");  k=204+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"a\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:408px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
 			\x0D\x0A\
 ";
 
 static const char HttpScriptLogic_4[]="\
 	txt=txtA.replace(\"n_s_SWX \", \"n_s_SW\"+i+\"b\");   txt=txt.replace(\"'\"+tabSelB[i-1]+\"'         \", \"'\"+tabSelB[i-1]+\"' selected\");   k=484+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"b\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:190px;'><div id='msl0'>\"+txt+\"</div></div>\";\x0D\x0A\
-	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"b\");   txt=txt.replace(\"'\"+tabSelIB[i-1]+\"'         \", \"'\"+tabSelIB[i-1]+\"' selected\"); k=484+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"b\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:420px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"b\");   txt=txt.replace(\"'\"+tabSelIB[i-1]+\"'         \", \"'\"+tabSelIB[i-1]+\"' selected\"); k=484+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"b\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:408px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
 			\x0D\x0A\
 	txt=txtA.replace(\"n_s_SWX \", \"n_s_SW\"+i+\"c\");   txt=txt.replace(\"'\"+tabSelC[i-1]+\"'         \", \"'\"+tabSelC[i-1]+\"' selected\");   k=764+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"c\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:190px;'><div id='msl0'>\"+txt+\"</div></div>\";\x0D\x0A\
-	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"c\");   txt=txt.replace(\"'\"+tabSelIC[i-1]+\"'         \", \"'\"+tabSelIC[i-1]+\"' selected\"); k=764+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"c\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:420px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"c\");   txt=txt.replace(\"'\"+tabSelIC[i-1]+\"'         \", \"'\"+tabSelIC[i-1]+\"' selected\"); k=764+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"c\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:408px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
 			\x0D\x0A\
 	txt=txtA.replace(\"n_s_SWX \", \"n_s_SW\"+i+\"d\");   txt=txt.replace(\"'\"+tabSelD[i-1]+\"'         \", \"'\"+tabSelD[i-1]+\"' selected\");   k=1044+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"d\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:190px;'><div id='msl0'>\"+txt+\"</div></div>\";\x0D\x0A\
-	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"d\");   txt=txt.replace(\"'\"+tabSelID[i-1]+\"'         \", \"'\"+tabSelID[i-1]+\"' selected\"); k=1044+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"d\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:420px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"d\");   txt=txt.replace(\"'\"+tabSelID[i-1]+\"'         \", \"'\"+tabSelID[i-1]+\"' selected\"); k=1044+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"d\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:408px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
 			\x0D\x0A\
  }\x0D\x0A\
  for(i=1;i<5;i++)\x0D\x0A\
  {\x0D\x0A\
-	txt=txtB.replace(\"n_s_SPX \", \"n_s_SP\"+i+\"e\");   txt=txt.replace(\"'\"+tabSelE[i-1]+\"'         \", \"'\"+tabSelE[i-1]+\"' selected\");   k=532+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"e\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:778px;'><div id='msl3'>\"+txt+\"</div></div>\";\x0D\x0A\
-	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"e\");   txt=txt.replace(\"'\"+tabSelIE[i-1]+\"'         \", \"'\"+tabSelIE[i-1]+\"' selected\"); k=532+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"e\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:920px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtB.replace(\"n_s_SPX \", \"n_s_SP\"+i+\"e\");   txt=txt.replace(\"'\"+tabSelE[i-1]+\"'         \", \"'\"+tabSelE[i-1]+\"' selected\");   k=532+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"e\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:766px;'><div id='msl3'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"e\");   txt=txt.replace(\"'\"+tabSelIE[i-1]+\"'         \", \"'\"+tabSelIE[i-1]+\"' selected\"); k=532+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"e\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:908px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
 			\x0D\x0A\
-	txt=txtB.replace(\"n_s_SPX \", \"n_s_SP\"+i+\"f\");   txt=txt.replace(\"'\"+tabSelF[i-1]+\"'         \", \"'\"+tabSelF[i-1]+\"' selected\");   k=812+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"f\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:778px;'><div id='msl3'>\"+txt+\"</div></div>\";\x0D\x0A\
-	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"f\");   txt=txt.replace(\"'\"+tabSelIF[i-1]+\"'         \", \"'\"+tabSelIF[i-1]+\"' selected\"); k=812+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"f\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:920px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtB.replace(\"n_s_SPX \", \"n_s_SP\"+i+\"f\");   txt=txt.replace(\"'\"+tabSelF[i-1]+\"'         \", \"'\"+tabSelF[i-1]+\"' selected\");   k=812+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"f\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:766px;'><div id='msl3'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"f\");   txt=txt.replace(\"'\"+tabSelIF[i-1]+\"'         \", \"'\"+tabSelIF[i-1]+\"' selected\"); k=812+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"f\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:908px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
  }\x0D\x0A\
  for(i=1;i<3;i++)\x0D\x0A\
  {\x0D\x0A\
-	txt=txtC.replace(\"n_s_SPX \", \"n_s_SP\"+i+\"g\");   txt=txt.replace(\"'\"+tabSelG[i-1]+\"'         \", \"'\"+tabSelG[i-1]+\"' selected\");   k=696+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"g\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:1278px;'><div id='msl3'>\"+txt+\"</div></div>\";\x0D\x0A\
-	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"g\");   txt=txt.replace(\"'\"+tabSelIG[i-1]+\"'         \", \"'\"+tabSelIG[i-1]+\"' selected\"); k=696+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"g\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:1420px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtC.replace(\"n_s_SPX \", \"n_s_SP\"+i+\"g\");   txt=txt.replace(\"'\"+tabSelG[i-1]+\"'         \", \"'\"+tabSelG[i-1]+\"' selected\");   k=696+(i-1)*24; document.getElementById(\"tu_sel\"+i+\"g\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:1266px;'><div id='msl3'>\"+txt+\"</div></div>\";\x0D\x0A\
+	txt=txtD.replace(\"n_s_OLX \", \"n_s_OL\"+i+\"g\");   txt=txt.replace(\"'\"+tabSelIG[i-1]+\"'         \", \"'\"+tabSelIG[i-1]+\"' selected\"); k=696+(i-1)*24; document.getElementById(\"tu_selI\"+i+\"g\").innerHTML=\"<div class='pss' style='top:\"+k+\"px; left:1408px;'><div id='msl2'>\"+txt+\"</div></div>\";\x0D\x0A\
  }\x0D\x0A\
  \x0D\x0A\
  \x0D\x0A\
@@ -376,7 +369,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "29"
+#define HTTP_UI_VERSION "30"
 static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\

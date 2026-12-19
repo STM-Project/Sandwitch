@@ -241,6 +241,12 @@
   }
   if(matrix)rotationLayout(matrix);
   if(draw){
+   const board=document.getElementById('logicBoard');
+   const viewport=board.parentElement;
+   // Keep the canvas and native controls in one coordinate system.
+   const fit=()=>board.style.zoom=Math.min(1,Math.max(.8,(viewport.clientWidth-2)/1890));
+   fit();
+   window.addEventListener('resize',fit);
    const script=document.createElement('script');
    script.textContent=(templates.HttpScriptLogic_2+templates.HttpScriptLogic_3+templates.HttpScriptLogic_4).split('</script>')[0].replace('setInterval(loadXMLDoc, 10)','setTimeout(loadXMLDoc, 0)');
    document.body.append(script);

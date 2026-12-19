@@ -87,6 +87,28 @@ assert.equal(assets.size,4)
      await panel.close()
    }
    console.log('Relay/IR button colors OK')
+   const logic=await b.newPage()
+   const gates=[8,8,8,8,4,4,2].map(n=>'G,1,1,1'+',1,1'.repeat(n))
+   await logic.setContent('<link rel=icon><form style="margin-top:97px"><script class=cfg type=text/plain>logic,0\n0,4,57656a73636965\n20,1,506f7274203231\n'+gates.join('\n')+'</script><i id=cfgEnd></i></form>')
+   await logic.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
+   await logic.waitForSelector('[name=n_s_SW8d]')
+   for(const width of [1903,1366,800]){
+     await logic.setViewportSize({width,height:930})
+     await logic.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+     assert(await logic.evaluate(()=>{
+       const board=document.querySelector('#logicBoard')
+       const fields=[...board.querySelectorAll('select,button')]
+       const boxes=fields.map(e=>e.getBoundingClientRect())
+       const canvas=board.querySelector('canvas').getBoundingClientRect()
+       return fields.length===93 && fields.every(e=>e.form) &&
+         document.documentElement.scrollWidth<=innerWidth &&
+         boxes.every((a,i)=>a.left>=canvas.left && a.right<=canvas.right &&
+           a.top>=canvas.top && a.bottom<=canvas.bottom &&
+           boxes.slice(i+1).every(b=>a.right<=b.left || b.right<=a.left ||
+             a.top>=b.bottom || b.top>=a.bottom))
+     }), 'Logic controls overlap at '+width)
+   }
+   await logic.close()
    const start=fw.indexOf('<table><tr>\r\n <td><td width="100px"></td><td><div id="mainselection"><select name="n_s_Rot_dob_001"')
    assert(start>=0)
    const settings=fw.subarray(start,fw.indexOf(0,start)).toString('latin1')
