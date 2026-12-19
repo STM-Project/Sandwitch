@@ -144,10 +144,10 @@ assert.equal(assets.size,4)
    const sms=await b.newPage({viewport:{width:1903,height:930}})
    const users=Array.from({length:8},(_,i)=>'0,0,0,'+Buffer.from('+4800000000'+i).toString('hex'))
    const ports=Array.from({length:18},(_,i)=>(i<14?i+1:i+3)+':'+i+':4')
-   await sms.setContent(`<link rel=icon><form><style id=loading-form></style><script type=text/plain id=notifications>S,01:01,${ports.join(',')}\n${users.join('\n')}</script><button name=n_109_zapisz>Zapisz</button></form>`)
+   await sms.setContent(`<!DOCTYPE html><link rel=icon><form><style id=loading-form></style><script type=text/plain id=notifications>S,01:01,${ports.join(',')}\n${users.join('\n')}</script><button name=n_109_zapisz>Zapisz</button></form>`)
    await sms.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
    const offsets=await sms.evaluate(()=>{
-     const [a,b]=document.querySelectorAll('.smsRows table')
+     const [a,b]=document.querySelectorAll('.notificationRows table')
      const y=e=>{const r=e.getBoundingClientRect();return r.top+r.height/2}
      return Array.from({length:8},(_,i)=>{
        const phone=a.rows[i+2].querySelector('input')
@@ -161,10 +161,23 @@ assert.equal(assets.size,4)
    await sms.close()
    const sender=['192.0.2.1','sender@example.org','','465','SMTPS Haslo 535','smtp.poczta.onet.pl']
    const fields=sender.map(v=>Buffer.from(v).toString('hex')).join(',')
-   await p.setContent(`<link rel=icon><form><style id=loading-form></style>
-      <script type=text/plain id=notifications>E,10:30
+   await p.setContent(`<!DOCTYPE html><link rel=icon><form><style id=loading-form></style>
+      <script type=text/plain id=notifications>E,10:30,${ports.join(",")}
 ${'0,0,0,\n'.repeat(8)}1,${fields}</script><i id=cfgEnd></i></form>`)
    await p.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
+   await p.setViewportSize({width:1903,height:930})
+   const emailOffsets=await p.evaluate(()=>{
+     const [a,b]=document.querySelectorAll('.notificationRows table')
+     const y=e=>{const r=e.getBoundingClientRect();return r.top+r.height/2}
+     return Array.from({length:8},(_,i)=>{
+       const row=a.rows[i+2],other=b.rows[i+2]
+       if(row.querySelector('span').textContent!==other.cells[0].textContent)throw Error('row number')
+       const center=y(row.querySelector('input'))
+       return Math.max(...[row.querySelector('label'),...other.querySelectorAll('label')].map(e=>Math.abs(center-y(e))))
+     })
+   })
+   console.log('Email row offsets',emailOffsets)
+   assert(emailOffsets.every(d=>d===0))
    const host=p.locator('[name=n_s_email_host_001]')
    assert.equal(await host.inputValue(),sender[5])
    assert.equal(await p.inputValue('[name=n_s_email_tryb_001]'),'0')

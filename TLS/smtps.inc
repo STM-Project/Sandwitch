@@ -188,6 +188,8 @@ int smtps_start(void)
     memcpy(mail.pass,box->has,40);
     memcpy(mail.title,email_tytul,39);
     unsigned who=!strcmp(mail.title,"Test")?1:wysylka_mail;
+    if(!strcmp(mail.title,"Zdarzenie")) note("Zdarzenie, odbiorca",who);
+    else if(!strcmp(mail.title,"Test")) note("Test, odbiorca",who);
     memcpy(mail.recipient,smtpRecipient(who),40);
     if(!smtp_hostname((char *)Const.smtp_host) || !*box->ip || !memchr(box->ip,0,sizeof box->ip) || !address_ok(mail.user) ||
        !address_ok(mail.recipient) || !*mail.pass){

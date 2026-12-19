@@ -85,6 +85,10 @@ static int mails;
 #define dbg3_roz(x)
 #define dbg(x) assert(strlen((char *)x)==160 && (x)[159]==0x1a)
 ''' + gsm("void send_buf_sms()", "int odczyt_liczby_cgi(") + r'''
+static void dispatch(void){
+    int smtps_busy=0;
+''' + gsm('  if(!smtps_busy && (wybor_bitowy&0x0800)', '  /*if((wybor_bitowy&0x8000)') + r'''
+}
 static void notifications(void) {
     li_sms=0;
     Const.s_GPIO[0].val=4;
@@ -206,6 +210,26 @@ int main(void) {
     response("\r\n111 Ti28","111 Ti28:");
     response("\r\n111 Te28","111 Te28:");
     response("\r\nplain","\r\nplain\x1a");
+    li_sms=0;
+    memset(Const.s_Tel,0,sizeof Const.s_Tel);
+    strcpy((char*)Const.s_Email[0].ip,"192.0.2.3");
+    strcpy((char*)Const.s_Email[0].nad,"from@example.test");
+    strcpy((char*)Const.s_Email[0].port,"465");
+    strcpy((char*)Const.s_Email[0].odb1,"recipient@example.test");
+    strcpy((char*)Const.s_Email[0].odb4,"m");
+    Const.s_Lan[0].param=0;
+    Const.s_Ma[0].mail[0]=16;
+    for(int h=4;h<=4+_Size_te;h+=_Size_te){
+        assert(Const.s_Czujki[h].addr_DS[8]==5);
+        sms_wsk[0]='T';sms_wsk[1]=h+1;sms_wsk[2]=3;sms_wsk[_Size_sms_wsk-1]=3;
+        wyslij_zdarzenia();
+        assert(!wysylka_sms && (wybor_bitowy&0x800) && strstr((char*)b_mail,"Powyzej"));
+        dispatch();
+        assert(wysylka_mail==1 && mails==1);
+        ObslugaMail();assert(!wysylka_mail); mails=0;
+    }
+    strcpy((char*)Const.s_Tel[0].tel1,"+48123456789");
+    Const.s_Email[0].odb1[0]=0;
     notifications();
     puts("SMS and events: recipient masks, callbacks,  Fibocom header, names, 13 relay and timed outputs across tick wrap, settings, reports and missing sensors OK");
 }

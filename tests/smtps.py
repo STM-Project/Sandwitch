@@ -45,7 +45,7 @@ def session(host=b'smtp.test',deny=False,report=False,rsa=False,event=None):
         # must never be treated as part of this message.
         c.c_int.in_dll(lib,'wysylka_mail').value=1
         (c.c_char*8000).in_dll(lib,'b_mail').raw=event.ljust(1000,b'\0')+b'neighbor'
-    assert lib.begin(host,b'Event' if event is not None else b'Raport' if report else b'Test')
+    assert lib.begin(host,b'Zdarzenie' if event is not None else b'Raport' if report else b'Test')
     pkt=c.create_string_buffer(1500)
     seq=100; connected=False; data=b''; incoming=b''; i=0
     steps=[(b'EHLO sandwitch',b'250-test\r\n250 AUTH LOGIN'),(b'AUTH LOGIN',b'334 login'),
@@ -107,6 +107,8 @@ session()
 session(deny=True)
 session(b'other.test')
 session(report=True)
+session(event=b'\r\nTemperatura Powyzej 25.0\r\nWilgotnosc Powyzej 70%')
+assert b'SMTPS Zdarzenie, odbiorca 1' in log.value
 session(event=b'B'*999)
 session(event=b'C'*1000)
 session(rsa=True)
