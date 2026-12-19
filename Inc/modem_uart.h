@@ -570,6 +570,7 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
 	struct  s_Logic           Logic[MAX_SIGOUT];
     unsigned char smtp_host[65];
     uint32_t portProfile; // appended, erased/legacy value selects Full
+    uint32_t logicEnabled; // output mode per saved rule, see logic_output.h
 
 
 

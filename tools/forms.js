@@ -186,8 +186,10 @@
   }
   function logic(selected,rows){
    let txtA=`<select name="n_s_SWX " ><option value='0'          >--- --- --- </option>`;
-   let txtWy=`<select name="n_s_SigWy" onchange='this.form.submit()'>`;
+   let txtWy=`<select name="n_s_SigWy">`;
    const ops=[];
+   let outputName='',outputMode,irReady;
+   const two=n=>String(n).padStart(2,'0');
    for(const row of rows){
     if(row[0]==='G'){
      const [,op,bits,out,...pairs]=row.map(Number);
@@ -200,14 +202,59 @@
      continue;
     }
     const i=+row[0], mode=+row[1], name=text(row[2]);
-    if([2,9,3,4,13,7,10].includes(mode)){
+    if([2,9,3,4,10].includes(mode)){
      txtA+=`<option value='${i+1}'          >${mode===9?'T: ':''}${name}</option>`;
      if(mode===9) txtA+=`<option value='${i+61}'          >W: ${name}</option>`;
     }
-    if(i>=20 && [0,1,8].includes(mode)) txtWy+=`<option value='${i-20}' ${i-20===+selected?'selected':''}>${name}</option>`;
+    if(i>=20 && (mode===0 || (mode===8 && i<27))){
+     const label=name || 'Port '+(i+1);
+     if(i-20===+selected){
+      outputName=label;
+      outputMode=mode;
+      irReady=+row[3]===3;
+     }
+     txtWy+=`<option value='${i-20}' ${i-20===+selected?'selected':''}>${label}</option>`;
+    }
    }
-   Object.assign(window,{txtA:txtA+'</select>',txtWy:txtWy+'</select>',txtB:[],txtC:[],txtD:[],txtE:[],txt:[],ZdAkt:'Zdarzenie zaistniale SMS',tabSelLog1:ops.slice(0,4),tabSelLog2:ops.slice(4,6),tabSelLog3:ops.slice(6)});
-   return decoder.decode(bytes(templates.HttpScriptLogic_1));
+   function send(value){
+    const url=new URL(form.action,document.baseURI);
+    url.search='?n_s_LG='+value;
+    location.assign(url.href);
+   }
+   form.addEventListener('change',e=>{
+    if(e.target.name==='n_s_SigWy') send(two(e.target.value));
+   });
+   form.addEventListener('submit',e=>{
+    e.preventDefault();
+    const data=new FormData(form);
+    if(data.get('n_s_SigWy')!==String(selected)) return;
+    const field=key=>two(data.get('n_s_'+key));
+    const active=+field('OL0g')!==0;
+    if(active && outputMode===8 && !irReady)
+     return alert('Zaprogramuj najpierw obie ramki IR ON i OFF.');
+    // One complete record, in s_Logic order. Changing ports only sends the ID.
+    let value=two(selected)+outputMode, valid=0;
+    for(const [letters,width] of [['abcd',8],['ef',4],['g',2]]){
+     let next=0;
+     for(const [index,id] of [...letters].entries()){
+      let inputs='',buffers='',linked=false;
+      for(let j=1;j<=width;j++){
+       const source=field((width===8?'SW':'SP')+j+id),buffer=field('OL'+j+id);
+       inputs+=source; buffers+=buffer;
+       if(+source && +buffer && (width===8 || valid&(1 << (+source-1)))) linked=true;
+      }
+      const op=field('OL0'+id);
+      if(active && +op && !linked) return alert('Brak aktywnego wejscia bramki '+id.toUpperCase());
+      if(+op) next|=1<<index;
+      value+=inputs+buffers+op;
+     }
+     valid=next;
+    }
+    send(value);
+   });
+   Object.assign(window,{txtA:txtA+'</select>',txtWy:txtWy+'</select>',txtB:[],txtC:[],txtD:[],txtE:[],txt:[],ZdAkt:'',tabSelLog1:ops.slice(0,4),tabSelLog2:ops.slice(4,6),tabSelLog3:ops.slice(6)});
+   return decoder.decode(bytes(templates.HttpScriptLogic_1)).replace('<div id="tu_selWy">',
+    `<div id="logicResult" style="position:absolute;left:1598px;top:602px;width:272px;color:white;font:15px Arial;overflow-wrap:anywhere">${outputName}</div><div id="tu_selWy">`);
   }
   let draw=false,matrix;
   for(const node of nodes){

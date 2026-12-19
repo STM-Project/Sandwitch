@@ -88,7 +88,7 @@ static int WhichPageForGET(const char *p){
 #define FlashWsadPrg(a,b) ((void)0)
 #define Flash_in_progr_char_na_32(a,b,c) ((void)0)
 #define FunctionLogicOperation() ((void)0)
-#define HttpLogicParser(p) (p)
+#define HttpLogicParser(p) 2
 #define HTTP_task_LEN 8
 static int replay_packet[HTTP_task_LEN],li_WifiCipsend[2]={1,0},czujki_timer,tim_retr_lora;
 static uint32_t ticksMs,irTicks,schedulerTicks,delayTicks;

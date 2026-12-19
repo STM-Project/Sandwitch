@@ -5906,6 +5906,7 @@ void modem_uart()
 
 		  RewriteLogicInputs();
 		  FunctionLogicOperation();
+          logicOutputs();
 
 
 #ifdef _REJ
@@ -7359,6 +7360,13 @@ if(email==0){
       else if(!strncmp(ptr1,"GET /lpc.cgi",12))
       {
           HttpPort=getPort;
+          if(strstr(ptr1,"?n_s_LG=")){
+              int action=HttpLogicParser(buf_rx2);
+              if(action==2)
+                  Flash_in_progr_char_na_32(_AdrFlashToRAM,Const.s_Lan[0].eth,_Size_Zmienne_zapisywalne);
+              WhichPage=1669;
+              goto omin_htp_cgi;
+          }
           if(ptr1=strstr(buf_rx2,"n_109_zapisz"))
   		      {
   		    	 // *(ptr1+13)=0;
@@ -7422,17 +7430,8 @@ if(email==0){
             }
          }
 
-            if(WhichPage==1669)
-  		    {
-                if(!HttpLogicParser(buf_rx2)) goto omin_htp_cgi;
-                dbg3("\r\nZapis...");
-  		         Flash_in_progr_char_na_32(_AdrFlashToRAM, Const.s_Lan[0].eth ,_Size_Zmienne_zapisywalne);
-  		        dbg3("ok ");
-  		      FunctionLogicOperation();
-
-  		    }
-  		    else Http_cgi(buf_rx2);
-  		    omin_htp_cgi:
+            if(WhichPage!=1669) Http_cgi(buf_rx2);
+            omin_htp_cgi:
 			ResumptionReceiveDataFromWifi();
 			if(HttpRefreshSend(HttpWhichPage())==1)  InitUartWifiHttp();
 

@@ -21,6 +21,7 @@
 #include "zdarzenia.h"
 #include "irda.h"
 #include "port_profile.h"
+#include "logic_output.h"
 #include "lcd.h"
 
 IWDG_HandleTypeDef hiwdg;
@@ -383,25 +384,13 @@ void load_page(int page)
 	   }
 	   else if(page==1669)   //LOperacje logiczne
 	   {
-		   if(Const.OutNameLogic[0].name==0xFF)
-		   {
-				HttpPagesBuffer[0]=(char*)HttpStyle;
-			    HttpPagesBuffer[1]=(char *)HttpMenu;
-			    HttpPagesBuffer[2]=(char*)HttpEnd;
-			    HttpPagesBuffer[3]=0;
-
-		   }
-		   else
-		   {
-				HttpPagesBuffer[0]=(char*)HttpStyle;
-			    HttpPagesBuffer[1]=(char *)HttpMenu;
-			    HttpPagesBuffer[2]=HttpWsk_1;
-                HttpPagesBuffer[3]=HttpEnd;
-                HttpPagesBuffer[4]=0;
-
-		   }
-	   }
-	   else if(((page>991)&&(page<997))||(page==998))   //sesjaSMTP.txt  + etr godz....mies  +  sesjaLogGSM.txt
+		   HttpPagesBuffer[0]=(char*)HttpStyle;
+           HttpPagesBuffer[1]=(char*)HttpMenu;
+           HttpPagesBuffer[2]=HttpWsk_1;
+           HttpPagesBuffer[3]=HttpEnd;
+           HttpPagesBuffer[4]=0;
+       }
+       else if(((page>991)&&(page<997))||(page==998))   //sesjaSMTP.txt  + etr godz....mies  +  sesjaLogGSM.txt
 	   {
 			HttpPagesBuffer[0]=HttpWsk_1;
 			for(i=0;i<20;i++) HttpPagesBuffer[1+i]=HttpWsk_1;
@@ -1779,14 +1768,19 @@ char *HttpFormData(int page, int fragment)
     else if(page == 1669 && fragment == 2 && HttpPagesBuffer[2] == HttpWsk_1)
     {
         int lg = Const.OutNameLogic[0].name;
-        if(lg >= MAX_SIGOUT) return "<p>Brak wyjscia</p>";
+        if(logicIndex(lg)<0)
+            for(lg=0; lg<_Size_wy && logicIndex(lg)<0; ++lg) {}
+        if(lg>=_Size_wy) return "<p>Brak wolnego wyjscia. Ustaw przekaznik lub IR poza rotacja.</p>";
         p += sprintf(p, CFG_OPEN "logic,%d", lg);
         for(i=0; i<_Size_port; ++i)
         {
             if(!panelVisible(i+1)) continue;
+            unsigned mode=Const.s_GPIO[i].val;
+            if(i>=20 && mode!=10 && logicIndex(i-20)<0) continue;
             if(p-start > _Size_WskFragmentPage-96) return "<p>Blad danych</p>";
             p += sprintf(p, "\n%d,%d", i, Const.s_GPIO[i].val);
             p = portText(p, Const.s_GPIO[i].nazwa, 30);
+            if(i>=20 && mode==8) p+=sprintf(p,",%u",ir_saved(i-20));
         }
 #define GATES(config,state,count,width) do { \
         for(i=0; i<count; ++i) { \
@@ -4187,52 +4181,6 @@ void TransPrgDSPt(signed short *param)
 	if(*param<0) *param+=1;
 }
 
-// The same gate dimensions apply to both transports. A board without
-// a configured output can have 0xff as its current logic selection.
-static void logicField(const char *field, const char *value)
-{
-    unsigned v=0;
-    for(int i=0; i<2; ++i) {
-        if(i && (value[i]<'0' || value[i]>'9')) break;
-        unsigned digit=value[i]-'0';
-        if(digit>9) return;
-        v=10*v+digit;
-    }
-    if(!strncmp(field,"s_SigWy",7)) {
-        if(v<_Size_wy && v<MAX_SIGOUT) Const.OutNameLogic[0].name=v;
-        return;
-    }
-    unsigned lg=Const.OutNameLogic[0].name;
-    if(lg>=MAX_SIGOUT || strncmp(field,"s_",2) || !field[2] || !field[3] || !field[4]) return;
-    unsigned gate=field[5]-'a';
-    unsigned pin=field[4]-'1';
-    if(gate>=MAX_INITIAL_LOGIC_GATES+MAX_ADDITIONAL_LOGIC_GATES+MAX_FINAL_LOGIC_GATES) return;
-    unsigned level=gate<4 ? 0 : gate<6 ? 1 : 2;
-    unsigned width=level==0 ? MAX_INPUT_INITIAL_LOGIC_GATE :
-                   level==1 ? MAX_INPUT_ADD_LOGIC_GATE : MAX_INPUT_FIN_LOGIC_GATE;
-    if(!strncmp(field,"s_OL",4) && field[4]=='0') {
-        if(v>XOR) return;
-        if(!level) Const.Logic[lg].InitGate[gate].logicalOperation=v;
-        else if(level==1) Const.Logic[lg].AddGate[gate-4].logicalOperation=v;
-        else Const.Logic[lg].FinGate[0].logicalOperation=v;
-        return;
-    }
-    if(pin>=width) return;
-    if(!strncmp(field,"s_OL",4) && v<=NOT) {
-        if(!level) Const.Logic[lg].InitGate[gate].inputBuffer[pin]=v;
-        else if(level==1) Const.Logic[lg].AddGate[gate-4].inputBuffer[pin]=v;
-        else Const.Logic[lg].FinGate[0].inputBuffer[pin]=v;
-    } else if(!strncmp(field,"s_SW",4) && !level) {
-        if(v<=_Size_port || (v>60 && v<=60+_Size_port))
-            Const.Logic[lg].InitGate[gate].NameInputSignal[pin]=v;
-    } else if(!strncmp(field,"s_SP",4)) {
-        if(level==1 && v<=MAX_INITIAL_LOGIC_GATES)
-            Const.Logic[lg].AddGate[gate-4].NameInputSignal[pin]=v;
-        else if(level==2 && v<=MAX_ADDITIONAL_LOGIC_GATES)
-            Const.Logic[lg].FinGate[0].NameInputSignal[pin]=v;
-    }
-}
-
 // Ethernet has already split the field at '='. The ESP supplies the rest
 // of the form, including following fields. Validate both before indexing.
 static int portMode(const char *key, const char *lanValue, uint8_t *index, uint8_t *mode)
@@ -4555,6 +4503,14 @@ static int validSetting(const char *field)
 
 void CGI_Wpis(char *var, char *buf_p)
 {
+    // LAN passes the request prefix along with the first field name.
+    char *key=strstr(var,"n_s_LG");
+    if(key && !key[6]){
+        WhichPage=1669;
+        if(logicRequest(buf_p)==2)
+            Flash_in_progr_char_na_32(_AdrFlashToRAM,Const.s_Lan[0].eth,_Size_Zmienne_zapisywalne);
+        return;
+    }
     if(!validSetting(var)) return;
   signed short ttemp;  char *ptr,*p1,*ptr3, a;  int nr,nr2,k,k1,k2,h;  char xx[20];
 
@@ -5245,70 +5201,6 @@ else if(ptr=strstr(var,"s_Port_nazwa"))
    if(k<0 || k>=_Size_port) return;
    nr=Cgi_liczba(ptr);  SAVE_SETTING(Const.s_GPIO[k].nazwa);
 }
-else
-{
-	if((ptr=strstr(var,"s_"))) logicField(ptr,buf_p);
-
-	if(strstr(var,"s_SigWy"))
-	{
-	        dbg3("\r\nZapis...");
-	         Flash_in_progr_char_na_32(_AdrFlashToRAM, Const.s_Lan[0].eth ,_Size_Zmienne_zapisywalne);
-	        dbg3("ok ");
-	        FunctionLogicOperation();
-	}
-}
-/*else if(ptr=strstr(var,"s_SW1a")) Const.InitGate[0].NameInputSignal[0] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW2a")) Const.InitGate[0].NameInputSignal[1] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW3a")) Const.InitGate[0].NameInputSignal[2] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW4a")) Const.InitGate[0].NameInputSignal[3] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW5a")) Const.InitGate[0].NameInputSignal[4] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW6a")) Const.InitGate[0].NameInputSignal[5] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW7a")) Const.InitGate[0].NameInputSignal[6] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW8a")) Const.InitGate[0].NameInputSignal[7] = (buf_p[0]&0x0f);
-
-else if(ptr=strstr(var,"s_SW1b")) Const.InitGate[1].NameInputSignal[0] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW2b")) Const.InitGate[1].NameInputSignal[1] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW3b")) Const.InitGate[1].NameInputSignal[2] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW4b")) Const.InitGate[1].NameInputSignal[3] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW5b")) Const.InitGate[1].NameInputSignal[4] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW6b")) Const.InitGate[1].NameInputSignal[5] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW7b")) Const.InitGate[1].NameInputSignal[6] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW8b")) Const.InitGate[1].NameInputSignal[7] = (buf_p[0]&0x0f);
-
-else if(ptr=strstr(var,"s_SW1c")) Const.InitGate[2].NameInputSignal[0] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW2c")) Const.InitGate[2].NameInputSignal[1] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW3c")) Const.InitGate[2].NameInputSignal[2] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW4c")) Const.InitGate[2].NameInputSignal[3] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW5c")) Const.InitGate[2].NameInputSignal[4] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW6c")) Const.InitGate[2].NameInputSignal[5] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW7c")) Const.InitGate[2].NameInputSignal[6] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW8c")) Const.InitGate[2].NameInputSignal[7] = (buf_p[0]&0x0f);
-
-else if(ptr=strstr(var,"s_SW1d")) Const.InitGate[3].NameInputSignal[0] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW2d")) Const.InitGate[3].NameInputSignal[1] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW3d")) Const.InitGate[3].NameInputSignal[2] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW4d")) Const.InitGate[3].NameInputSignal[3] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW5d")) Const.InitGate[3].NameInputSignal[4] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW6d")) Const.InitGate[3].NameInputSignal[5] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW7d")) Const.InitGate[3].NameInputSignal[6] = (buf_p[0]&0x0f);
-else if(ptr=strstr(var,"s_SW8d")) Const.InitGate[3].NameInputSignal[7] = (buf_p[0]&0x0f);
-
-
-else if(ptr=strstr(var,"s_SP1e")){ Const.AddGate[0].NameInputSignal[0] = (buf_p[0]&0x0f); dbg3("\r\ns_SP1e  "); dbg3(buf_p); }
-else if(ptr=strstr(var,"s_SP2e")){ Const.AddGate[0].NameInputSignal[1] = (buf_p[0]&0x0f);  dbg3("\r\ns_SP2e  ");  dbg3(buf_p);}
-else if(ptr=strstr(var,"s_SP3e")){ Const.AddGate[0].NameInputSignal[2] = (buf_p[0]&0x0f); dbg3("\r\ns_SP3e  "); dbg3(buf_p); }
-else if(ptr=strstr(var,"s_SP4e")){ Const.AddGate[0].NameInputSignal[3] = (buf_p[0]&0x0f); dbg3("\r\ns_SP4e  "); dbg3(buf_p); }
-
-else if(ptr=strstr(var,"s_SP1f")){ Const.AddGate[1].NameInputSignal[0] = (buf_p[0]&0x0f); dbg3("\r\ns_SP1f  "); dbg3(buf_p); }
-else if(ptr=strstr(var,"s_SP2f")){ Const.AddGate[1].NameInputSignal[1] = (buf_p[0]&0x0f); dbg3("\r\ns_SP2f  "); dbg3(buf_p); }
-else if(ptr=strstr(var,"s_SP3f")){ Const.AddGate[1].NameInputSignal[2] = (buf_p[0]&0x0f); dbg3("\r\ns_SP3f  "); dbg3(buf_p); }
-else if(ptr=strstr(var,"s_SP4f")){ Const.AddGate[1].NameInputSignal[3] = (buf_p[0]&0x0f); dbg3("\r\ns_SP4f  "); dbg3(buf_p); }
-
-else if(ptr=strstr(var,"s_SP1g")){ Const.FinGate[0].NameInputSignal[0] = (buf_p[0]&0x0f); dbg3("\r\ns_SP1g  "); dbg3(buf_p); }
-else if(ptr=strstr(var,"s_SP2g")){ Const.FinGate[0].NameInputSignal[1] = (buf_p[0]&0x0f); dbg3("\r\ns_SP2g  "); dbg3(buf_p); }
-*/
-
-
 
 }
 
@@ -5343,15 +5235,8 @@ static char *wifiForm(char *buf)
 int HttpLogicParser(char *buf)
 {
     char *cursor=wifiForm(buf);
-    if(!cursor) return 0;
-    while((cursor=strstr(cursor,"n_s_"))) {
-        cursor+=2;
-        size_t name=strcspn(cursor,"=&");
-        if(cursor[name]!='=' || (name!=6 && name!=7)) return 0;
-        logicField(cursor,cursor+name+1);
-        cursor+=name+1;
-    }
-    return 1;
+    if(!cursor || !(cursor=strstr(cursor,"?n_s_LG="))) return 0;
+    return logicRequest(cursor+8);
 }
 
 void Http_cgi(char *buf)   //cgi

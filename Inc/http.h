@@ -369,7 +369,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "30"
+#define HTTP_UI_VERSION "31"
 static const char HttpMenu[]="\
 <body bgcolor=\"000000\">\x0D\x0A\
 \x0D\x0A\
@@ -1169,6 +1169,7 @@ int HttpSaveTranslation(const char *request);
 void HttpPageStartSend(void);
 void InitUartWifiHttp(void);
 void SendHttpData(char *txt, int size);
+void logicOutputs(void);
 int HttpLogicParser(char *httpBuff);
 char *HttpParser(char *buf, int nr);
 void base64_decode(char *in_buf, char *out_buf, int in_len, int *out_len);

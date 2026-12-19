@@ -26,7 +26,7 @@ code = r'''
 #define _Size__s_Czujki_info 36
 #define _Size__s_Lan 2
 #define HTTP_TT_ERROR 1703
-''' + part('#define MAX_SIGOUT','enum GateType',header) + part('enum operInLogic','enum operOutLogic',header) + \
+''' + part('#define MAX_SIGOUT','enum operInLogic',header) + part('enum operInLogic','enum operOutLogic',header) + \
 part('enum operOutLogic','#define Size_probe_pt',header) + \
 part('struct __attribute__ ((packed))  s_LogicOutputName','struct __attribute__ ((packed))  s_Logic\n',header) + \
 part('struct __attribute__ ((packed))  s_Logic\n','};',header) + r'''
@@ -35,13 +35,27 @@ static struct {
     struct s_LogicOutputName OutNameLogic[1];
     struct s_Logic Logic[MAX_SIGOUT];
     struct {uint8_t addr_DS[9];} s_Czujki[36];
+    struct {unsigned val;} s_GPIO[33],s_WY[1];
+    struct {unsigned ma[13];} s_Rot[1];
+    uint32_t logicEnabled;
 } Const;
+struct GateBits {uint8_t binaryInputSignal,binaryOutputSignal;};
+static struct {uint32_t logicWe,logicTi;uint64_t logicTemp;
+    struct {struct GateBits IGate[4],AGate[2],FGate[1];} Logic[30];} Var;
+static int t_wy[]={28,29,30,31,32,33,24,25,26,27,21,22,23};
+static int calls,hidden,frames,failed;
+static int panelVisible(int p){return p!=hidden;}
+static int ir_saved(int slot){assert(slot==4);return frames;}
+int GPIO_PK(int p){assert(p==7);calls++;return !failed;}
+''' + (root/'Inc/logic_output.h').read_text().replace('#pragma once','') + part('int8_t GateLogicOperat(', 'void Start_GPIO(', (root/'Src/main.c').read_text('latin1')) + r'''
+static void cycle(void){RewriteLogicInputs();FunctionLogicOperation();logicOutputs();}
+
 static char HttpPort='1',w,last[41];
 static int saves,fields;
 ''' + part('static int indexedPage(', 'char *microRequest(') + part('static void readSetting(', 'void dopelnij_nazwy(') + \
 part('unsigned char korekcja_formatu_GET(', 'unsigned char wzor_wpisu_temp(') + \
 part('void Wprowaz_Temp_i_Wilg(', 'int GPIO_PK(int p)') + part('int Cgi_liczba(', 'void TransPrgPtDS(') + \
-part('static void logicField(', 'char *CGI_Wpis2(') + part('static void copySetting(', '#define SAVE_SETTING') + r'''
+part('static int portMode(', 'char *CGI_Wpis2(') + part('static void copySetting(', '#define SAVE_SETTING') + r'''
 static void CGI_Wpis(char *key,char *value) {
     assert(validSetting(key));
     if(!fields) assert(!strcmp(key,"s_PK_nazwa_013") && !strcmp(value,"Pokoj 50%"));
@@ -152,19 +166,30 @@ int main(void){
     strcpy(msg,"%26%23261%3B%26%23379%3B%2B%3D%26%2");
     while(korekcja_formatu_GET((unsigned char *)msg,strlen(msg))) {}
     assert(!strcmp(msg,"aZ+=&%2"));
-    Const.OutNameLogic[0].name=255;
-    logicField("s_SW8a","12");
-    logicField("s_SigWy","12");
-    assert(Const.OutNameLogic[0].name==12);
-    strcpy(msg,"+IPD,1,35:GET /lpc.cgi?n_s_SW8d=65&n_s_OL\r\n+IPD,1,80:0d=5&n_s_SP4f=4&n_s_SP2g=2&n_s_OL1g=1&n_s_SigWy=0 HTTP/1.1\r\n");
-    assert(HttpLogicParser(msg));
-    struct s_Logic *g=&Const.Logic[12];
-    assert(g->InitGate[3].NameInputSignal[7]==65 && g->InitGate[3].logicalOperation==5);
-    assert(g->AddGate[1].NameInputSignal[3]==4 && g->FinGate[0].NameInputSignal[1]==2);
-    assert(g->FinGate[0].inputBuffer[0]==1 && !Const.OutNameLogic[0].name);
-    struct s_Logic empty={0};
-    logicField("s_SP3g","1");logicField("s_SW0a","9");logicField("s_OL8f","1");logicField("s_SP1e","5");
-    assert(!memcmp(Const.Logic,&empty,sizeof empty));
+    Const.s_GPIO[0].val=4;
+    struct s_Logic rule={0};
+#define LINK(g) rule.g[0].NameInputSignal[0]=1; rule.g[0].inputBuffer[0]=BUFFER; rule.g[0].logicalOperation=OR
+    LINK(InitGate); LINK(AddGate); LINK(FinGate);
+    char packet[186]="040";
+    assert(sizeof rule==91);
+    for(unsigned i=0;i<sizeof rule;i++) sprintf(packet+3+2*i,"%02u",((uint8_t*)&rule)[i]);
+    Const.Logic[4]=rule;
+    assert(logicRequest("04")==1);
+    cycle();assert(!calls);
+    sprintf(msg,"+IPD,1,75:GET /lpc.cgi/A117?n_s_LG=%.50s\r\n+IPD,1,146:%s HTTP/1.1\r\n",packet,packet+50);
+    assert(HttpLogicParser(msg)==2);
+    cycle();cycle();assert(calls==1 && Const.s_WY[0].val==128);
+    Var.logicWe=1;
+    Const.s_Rot[0].ma[7]=1; cycle();assert(!logicRequest(packet));
+    Const.s_Rot[0].ma[7]=0; hidden=25;cycle();hidden=0;
+    Const.s_GPIO[24].val=1;cycle();assert(!logicRequest(packet));
+    Const.s_GPIO[24].val=8;cycle();assert(calls==1);
+    packet[2]='8';assert(logicRequest(packet)==2);
+    cycle();assert(calls==1);
+    frames=3;failed=1;cycle();assert(calls==2 && Const.s_WY[0].val==128);
+    failed=0;cycle();assert(calls==3 && !Const.s_WY[0].val);
+    packet[184]=0;assert(!logicRequest(packet) && logicMode(4)==2);
+    packet[184]='0';assert(logicRequest(packet)==2 && !logicMode(4));
     queueWifiReads("+IPD,2,23:GET /mobile/pk001 HTTP/1.1\r\n+IPD,3,10:GET /lpc.cgi HTTP/1.1\r\n");
     assert(!HttpReload[0]);
     for(mode=0;mode<=10;mode++) {
