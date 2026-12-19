@@ -219,6 +219,8 @@ int main(void){
     strcpy(buf_rx2,"\r\n+IPD,3,200:GET /lpc.cgi?n_a=1\r\n+IPD,3,30:&n_109_zapisz= HTTP/1.1\r\n");
     dispatch(); assert(saves==1 && HttpPort=='3');
     elapsed=0; get("lpc.cgi?obsolete"); assert(saves==1 && elapsed<100);
+    WhichPage=1669; get("lpc.cgi/n_GPIO_val_021=08&n_109_zapisz="); assert(saves==2);
+    WhichPage=15;
     get("lpc.cgi/n_pwm3=87&n_115_zapisz="); assert(Const.s_PWM[2].duty==87);
     get("lpc.cgi/n_pwm0=55&n_115_zapisz="); get("lpc.cgi/n_pwm9=55&n_115_zapisz=");
     get("lpc.cgi/n_115_zapisz="); assert(Const.s_PWM[2].duty==87);

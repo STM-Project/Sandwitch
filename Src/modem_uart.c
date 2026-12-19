@@ -7430,7 +7430,7 @@ if(email==0){
             }
          }
 
-            if(WhichPage!=1669) Http_cgi(buf_rx2);
+            if(WhichPage!=1669 || strstr(buf_rx2,":GET /lpc.cgi/n_GPIO_val_")) Http_cgi(buf_rx2);
             omin_htp_cgi:
 			ResumptionReceiveDataFromWifi();
 			if(HttpRefreshSend(HttpWhichPage())==1)  InitUartWifiHttp();

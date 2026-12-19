@@ -1010,8 +1010,8 @@ char *HttpPortRows(int *cursor)
 {
     char *start = &buf_rx2[_Size_BufWifi], *out = start;
     if(*cursor == odd - 1)
-        out += sprintf(out, "<script id=ports type=text/plain data-page=%d data-refresh=%u>\n", WhichPage,
-                       (unsigned)Const.s_Poz[0].refr * 1000);
+        out += sprintf(out, "<script id=ports type=text/plain data-page=%d data-recording=%u data-refresh=%u>\n", WhichPage,
+                       Const.s_Rej[0].param & 1u, (unsigned)Const.s_Poz[0].refr * 1000);
 
     // At most 320 hex characters, 12 numbers and delimiters per row.
     while(*cursor < ddo && out - start + 420 < _Size_WskFragmentPage)
@@ -4203,6 +4203,8 @@ char *CGI_Wpis2(char *ptr1, char *zm, const char *lanValue)
     if(ptr=strstr(ptr1,"n_GPIO_val_"))  //n_GPIO_val_001        //CGI.... ..&n_GPIO_val_008=06&n_GPIO_val_009=06&n_109_zapisz=
     {
           if(!portMode(ptr,lanValue,&m,&pom)) { *zm=0; return ptr; }
+          WhichPage=15; // A different tab may have opened /logic.
+          if(Const.s_GPIO[m].val==pom) { *zm=1; return ptr; }
 
     	// sprintf(buf_p,"\r\nn_GPIO_val_%03d_%02d    %02d", m+1,pom,Var.gpio[m]);  dbg3(buf_p);
 

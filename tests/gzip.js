@@ -40,6 +40,23 @@ assert.equal(assets.size,4)
        assert(Buffer.from(bytes).equals(a.body),name)
      }
    }
+   for(const recording of [0,1]){
+     const panel=await b.newPage()
+     panel.setDefaultTimeout(4000)
+     await panel.goto(url+'/3main')
+     await panel.setContent(`<link rel=icon><i id=tu_zgr></i><i id=tu_gsm></i><script id=ports type=text/plain data-page=15 data-recording=${recording} data-refresh=1000>5,9,-1,-1,-1,4,4,-1,-1,-1,-1,0,5445,,,,,,
+7,4,-1,0,0,6,-1,-1,-1,-1,-1,0,5745,,,,,,
+21,1,10,-1,-1,-1,-1,-1,-1,0,0,0,4952,,,,,,</script>`)
+     await panel.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
+     assert.equal(await panel.locator('[name=n_GPIO_val_005]').isDisabled(),!!recording)
+     assert.equal(await panel.locator('[name=n_GPIO_val_007] option[value="02"]').evaluate(o=>o.disabled),!!recording)
+     if(!recording)await panel.selectOption('[name=n_GPIO_val_005]','03')
+     await panel.selectOption('[name=n_GPIO_val_021]','08')
+     const target=url+'/lpc.cgi/'+(recording?'':'n_GPIO_val_005=03&')+'n_GPIO_val_021=08&n_109_zapisz='
+     await panel.getByText('Zapisz Tryb',{exact:true}).click()
+     await panel.waitForURL(target)
+     await panel.close()
+   }
    for(const page of [6,15]){
      const panel=await b.newPage()
      panel.setDefaultTimeout(4000)
