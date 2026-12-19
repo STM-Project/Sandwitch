@@ -1,3 +1,4 @@
+#include <string.h>
 /* vim: set ai et ts=4 sw=4: */
 #include "stm32f1xx_hal.h"
 #include "st7735.h"
@@ -240,6 +241,9 @@ static const GlyphRange ranges[] = {
 static void ST7735_WriteChar(uint16_t x, uint16_t y, unsigned char ch,
                              const GlyphRange *face, uint16_t color, uint16_t bgcolor)
 {
+    // Stream all rows of this glyph into one controller window.
+    ST7735_SetAddressWindow(x, y, x+face->width-1, y+face->height-1);
+    HAL_GPIO_WritePin(ST7735_DC_GPIO_Port, ST7735_DC_Pin, GPIO_PIN_SET);
     unsigned glyph = ch - 32u;
     if(glyph >= face->count) glyph = 0;
     const uint16_t *run = glyphRun + glyphStart[face->first + glyph];
@@ -255,11 +259,10 @@ static void ST7735_WriteChar(uint16_t x, uint16_t y, unsigned char ch,
             bits = face->width == 32 ? largeRow[row] : (uint32_t)smallRow[row] << 16;
         }
         --repeat;
-        ST7735_SetAddressWindow(x, y+i, x+face->width-1, y+face->height-1);
         for(unsigned j=0; j<face->width; ++j) {
             uint16_t pixel = ((bits << j) & 0x80000000u) ? color : bgcolor;
-            uint8_t data[] = {pixel >> 8, pixel & 0xff};
-            ST7735_WriteData(data, sizeof data);
+            SPI_Transmit(pixel >> 8);
+            SPI_Transmit(pixel & 0xff);
         }
     }
 }
@@ -290,16 +293,11 @@ void ST7735_WriteString(uint16_t x, uint16_t y, const char* str, int nr_font, ui
 
 void ST7735_DrawRectangle(uint16_t xx, uint16_t yy, uint16_t w, uint16_t h, uint16_t color) {
 
-    for(int x = xx; x < xx+w; x++) {
-        ST7735_DrawPixel(x, yy, color);
-        ST7735_DrawPixel(x, yy+h-1, color);
-    }
-
-    for(int y = yy; y < yy+h; y++) {
-        ST7735_DrawPixel(xx, y, color);
-        ST7735_DrawPixel(xx+w-1, y, color);
-    }
-
+    if (!w || !h) return;
+    ST7735_FillRectangle(xx, yy, w, 1, color);
+    ST7735_FillRectangle(xx, yy+h-1, w, 1, color);
+    ST7735_FillRectangle(xx, yy, 1, h, color);
+    ST7735_FillRectangle(xx+w-1, yy, 1, h, color);
 }
 
 void ST7735_FillRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
@@ -422,22 +420,6 @@ uint32_t DrawWindowTempSmallPt(int x_start, int y_start, int width, int height, 
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
 
 }
-void DrawWindowPKSmall(int x_start, int y_start, int width, int height, char *txt, int fontcolor, char *info)
-{
-	char buf_p[80];  int i,j,len;  len=strlen(info); if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-	    char buf_p1[80];  int j1,len1;  len1=strlen(txt); if(len1>(width-2*5)/11) len1=(width-2*5)/11;
-		for(i=0;i<len1;i++) buf_p1[i]=txt[i];  buf_p1[i]=0;
-		if(11*strlen(txt)>width-2*5){ buf_p1[(width-2*5)/11-1]=0; j1=2+3; }
-		else   j1= (width-2*5-11*len1)/2;
-    ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_FillRectangle(x_start+5, y_start+2, width-2*5, height/2+2, ST7735_BLUE);
-    ST7735_WriteString(x_start+j1 ,   y_start+2,        buf_p1,             Font_11x18, fontcolor, ST7735_BLUE);
-    ST7735_WriteString(x_start+j,   y_start+height-11, buf_p, Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
-}
 void DrawWindowWESmall(int x_start, int y_start, int width, int height, char *txt, int fontcolor, char *info)
 {
 	char buf_p[80];  int i,j,len;  len=strlen(info);   if(len>(width/7)) len=width/7;
@@ -497,25 +479,47 @@ uint32_t DrawWindowTempPt(int x_start, int y_start, int width, int height, char 
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
 }
 
-void DrawWindowPK(int x_start, int y_start, int width, int height, char *txt, int fontcolor, char *info)
+void DrawWindowPK(int x, int y, int w, int h, const char *txt, int color, const char *info, int refresh)
 {
-	uint32_t xout,yout;
-	char buf_p[80];  int i,j,len;  len=strlen(info); if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-	    char buf_p1[80];  int j1,len1;  len1=strlen(txt); if(len1>(width-2*5)/11) len1=(width-2*5)/11;
-		for(i=0;i<len1;i++) buf_p1[i]=txt[i];  buf_p1[i]=0;
-		if(11*strlen(txt)>width-2*5){ buf_p1[(width-2*5)/11-1]=0; j1=2+3; }
-		else   j1= (width-2*5-11*len1)/2;
-	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_FillRectangle(x_start+5, y_start+8, width-2*5, height/2-3, ST7735_BLUE);
-    xout= x_start+j1;
-    yout= y_start+10;
-    ST7735_WriteString(xout ,   yout,   buf_p1,   Font_11x18, fontcolor, ST7735_BLUE);
-    ST7735_WriteString(x_start+j,   y_start+height-14, buf_p, Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    const int small = h == 30;
+    const int top = y + (small ? 2 : 10);
+    const int bg = ST7735_COLOR565(0x20,0x20,0x20);
+    char label[80];
+    if (w < 21 || w / 7 >= sizeof label) return;
+    int n = strlen(txt);
+    int left = (w-10-11*n)/2;
+    if (11*n > w-10) {
+        n = (w-10)/11-1;
+        left = 5;
+    }
+    memcpy(label, txt, n);
+    label[n] = 0;
+    if (!refresh) {
+        ST7735_DrawRectangle(x, y, w, h, ST7735_COLOR565(0x60,0x60,0x60));
+        ST7735_FillRectangle(x+1, y+1, w-2, h-2, bg);
+        ST7735_FillRectangle(x+5, y+(small ? 2 : 8), w-10, small ? 17 : 22, ST7735_BLUE);
+    }
+    if (refresh) {
+        // Restore only the margins exposed when the new text is shorter.
+        int right = left + 11*n;
+        if (left > 5) ST7735_FillRectangle(x+5, top, left-5, 18, ST7735_BLUE);
+        if (right < w-5) ST7735_FillRectangle(x+right, top, w-5-right, 18, ST7735_BLUE);
+        if (left > 1) ST7735_FillRectangle(x+1, top, (left < 5 ? left : 5)-1, 18, bg);
 
+        // The small caption overlaps the final row of the state text.
+        if (small) ST7735_FillRectangle(x+1, top+17, w-2, 1, bg);
+    }
+    ST7735_WriteString(x+left, top, label, Font_11x18, color, ST7735_BLUE);
+    if (refresh && !small) return;
+    n = strlen(info);
+    left = (w-7*n)/2;
+    if (7*n > w) {
+        n = w/7-1;
+        left = 3;
+    }
+    memcpy(label, info, n);
+    label[n] = 0;
+    ST7735_WriteString(x+left, y+h-(small ? 11 : 14), label, Font_7x10, ST7735_GREEN, bg);
 }
 
 void DrawWindowWE(int x_start, int y_start, int width, int height, char *txt, int fontcolor1, char *info)

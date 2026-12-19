@@ -238,6 +238,7 @@ void ST7735_Unselect();
 void ST7735_Init(void);
 void ST7735_DrawPixel(uint16_t x, uint16_t y, uint16_t color);
 void ST7735_WriteString(uint16_t x, uint16_t y, const char* str, int nr_font, uint16_t color, uint16_t bgcolor);
+void DrawWindowPK(int x, int y, int w, int h, const char *txt, int color, const char *info, int refresh);
 void ST7735_FillRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color);
 void ST7735_FillScreen(uint16_t color);
 void ST7735_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t* data);
