@@ -189,7 +189,16 @@ function pause(value){
   paused=value;$('pause').textContent=paused?'Włącz nasłuch':'Wstrzymaj';
   $('state').textContent=paused?'Pauza':'Nasłuch';
 }
-$('pause').onclick=()=>{if(!busy){pause(!paused);if(!paused){cursor=null;last=null}}};
+$('pause').onclick=()=>{
+  if(busy)return;
+  pause(!paused);
+  if(paused)return;
+  cursor=last=drag=null;
+  data=[];echo=[];scale=1;offset=0;
+  for(const id of ['times','bits','measure','test','frameNote','message'])$(id).textContent='';
+  $('info').textContent='Oczekiwanie na ramkę…';
+  controls();draw();
+};
 $('clear').onclick=()=>{if(!busy){history=[];last=null;cursor=null;rows()}};
 // Samsung32, Flipper-IRDB LN32D403E2GCTC (see Samsung32.txt).
 $('tvLoad').onclick=()=>{

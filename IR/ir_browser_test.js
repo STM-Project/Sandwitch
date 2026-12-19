@@ -71,6 +71,18 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    const times=(await p.textContent('#times')).split('\n').map(line=>line.trim().split(/\s+/)[2]);
    assert.equal(times.join(' '),vector.split('\n')[1]);
  }
+ ports='5,1,';
+ await p.click('#pause');
+ await p.waitForTimeout(500);
+ assert.match(await p.innerText('#info'),/Oczekiwanie/);
+ for(const id of ['times','bits','measure','test','frameNote'])assert.equal(await p.textContent('#'+id),'');
+ assert.ok(await p.isDisabled('#send'));
+ assert.equal(await p.locator('#rows section').count(),5);
+ assert.equal(await p.locator('#library option').count(),1);
+ await p.click('#pause');
+ ports='0,1,';
+ await p.click('#pause');
+ await p.waitForFunction(()=>document.querySelector('#info').textContent.includes('NEC'));
  assert.deepEqual(errors,[]); console.log('Chromium OK');
  } finally{await b.close()}
 })()
