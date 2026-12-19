@@ -3344,7 +3344,7 @@ else if( (packet->tcp.flags==0x18) )
 					{
 	                   //rprintf("\r\n");  rprintf(pkh1);  rprintf("\r\n");
 
-						if(strstr(pkh1,"GET /lpc.cgi/testemail")) delay_funkc[14]=1;
+						if(strstr(pkh1,"GET /lpc.cgi/testemail")) queue_email_test();
 						else  CGI_callback(pkh,&select_HTML);
 
 							NrPageToString(WhichPage, buf_p);

@@ -144,7 +144,7 @@
 "      wireless=[2,3,6].includes(state);\n"
 "      const high=state===1||state===3;\n"
 "      text=input?(state>=5?p.fault:high?p.open:p.closed):(high?p.on:p.off);\n"
-"      color=input?(high?'#202020':'#d00'):(high?'#fff':'#111');\n"
+"      color=input?(high?'#202020':'#d00'):(high?'#fff':toggle?'#000':'#111');\n"
 "    }\n"
 "    value.textContent=text;\n"
 "    value.style.color=color||'';\n"

@@ -44,6 +44,16 @@ void ipSend(uint32_t src,uint32_t dst,unsigned proto,unsigned n,void *tcp,int id
 #include "smtps.inc"
 int begin(const char *host,const char *title){
     strcpy((char*)Const.smtp_host,host);
+    strcpy((char*)Const.s_Email[0].port,"465");
+    strcpy(smtps_log,"previous session");
+    strcpy(info_email,"previous status");
+    smtps_busy=1;
+    queue_email_test();
+    assert(delay_funkc[14]==1 && !strcmp(smtps_log,"previous session"));
+    smtps_busy=0;
+    queue_email_test();
+    assert(!*smtps_log && !*info_email && delay_funkc[14]==1);
+    delay_funkc[14]=0;
     strcpy(email_tytul,title);
     return smtps_start();
 }

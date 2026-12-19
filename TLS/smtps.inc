@@ -35,6 +35,17 @@ static uint32_t smtp_ip(const unsigned char *p)
 #define engine (&workspace.tls.client.eng)
 int smtps_busy;
 char smtps_log[512];
+
+void queue_email_test(void)
+{
+    // An active transfer owns both buffers until it finishes.
+    if(smtp_port()==465 && !smtps_busy){
+        smtps_log[0]=0;
+        info_email[0]=0;
+    }
+    delay_funkc[14]=1;
+}
+
 static struct {
     uint32_t peer, tx, next, sent, progress;
     unsigned pending, window, connected, accepted;

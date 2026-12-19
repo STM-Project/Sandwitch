@@ -40,6 +40,31 @@ assert.equal(assets.size,4)
        assert(Buffer.from(bytes).equals(a.body),name)
      }
    }
+   for(const page of [6,15]){
+     const panel=await b.newPage()
+     panel.setDefaultTimeout(4000)
+     await panel.goto(url)
+     let state=0
+     await panel.route('**/TME.txt',r=>{
+       const t=Buffer.alloc(464,48)
+       t[25]=48+state
+       t[35]=48+(state^1)
+       return r.fulfill({body:t})
+     })
+     await panel.setContent(`<link rel=icon><i id=tu_zgr></i><i id=tu_gsm></i><script id=ports type=text/plain data-page=${page} data-refresh=80>28,0,0,-1,-1,-1,-1,-1,-1,-1,-1,0,504b,4f4e,4f4646,,,
+21,8,10,-1,-1,-1,-1,-1,-1,0,0,0,4952,4f4e,4f4646,,,</script>`)
+     await panel.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
+     for(state of [0,1,2,3]){
+       await panel.waitForFunction(on=>{
+         const buttons=[...document.querySelectorAll('button.c')]
+         return buttons.length===2 && buttons.every((el,i)=>
+           el.textContent===((on^i)?'ON':'OFF') &&
+           getComputedStyle(el).color===((on^i)?'rgb(255, 255, 255)':'rgb(0, 0, 0)'))
+       },state&1)
+     }
+     await panel.close()
+   }
+   console.log('Relay/IR button colors OK')
    const start=fw.indexOf('<table><tr>\r\n <td><td width="100px"></td><td><div id="mainselection"><select name="n_s_Rot_dob_001"')
    assert(start>=0)
    const settings=fw.subarray(start,fw.indexOf(0,start)).toString('latin1')

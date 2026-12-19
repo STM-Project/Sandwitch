@@ -126,7 +126,9 @@ void load_page(int page)
         return;
     }
     if(page==992 && smtp_port()==465){
-        HttpPagesBuffer[0]=*smtps_log?smtps_log:"HTTP/1.0 200 OK\r\nCache-Control: no-store\r\n\r\nBrak sesji SMTPS";
+        HttpPagesBuffer[0]=delay_funkc[14] ?
+            "HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" SMTP_WAIT :
+            *smtps_log?smtps_log:"HTTP/1.0 200 OK\r\nCache-Control: no-store\r\n\r\nBrak sesji SMTPS";
         HttpPagesBuffer[1]=0;
         WhichPage=WhichPage_p;
         return;
@@ -2080,7 +2082,7 @@ char *HttpNotificationData(int page)
         out = portText(out, box->nad, sizeof(box->nad)-1);
         out = portText(out, NULL, 0); // Never echo stored credentials to the browser.
         out = portText(out, box->port, sizeof(box->port)-1);
-        out = portText(out, info_email, sizeof(info_email)-1);
+        out = portText(out, delay_funkc[14] && smtp_port()==465 ? SMTP_WAIT : info_email, sizeof(info_email)-1);
         out = portText(out, Const.smtp_host,64);
     }
     strcpy(out, "</script>");

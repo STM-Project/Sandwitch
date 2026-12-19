@@ -7489,7 +7489,7 @@ if(email==0){
 
   		      }
   		 else if(strstr(buf_rx2,"n_czas_zapisz"));
-  		 else if(strstr(buf_rx2,"testemail")) delay_funkc[14]=1;
+         else if(strstr(buf_rx2,"testemail")) queue_email_test();
   		 else if(strstr(buf_rx2,"n_112_zapisz"))  //Zielony 'Adresuj'
   		 {
 
