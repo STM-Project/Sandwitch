@@ -18,6 +18,7 @@
 #include "wykres.h"
 #include "zdarzenia.h"
 #include "irda.h"
+#include "port_profile.h"
 #include "lcd.h"
 
 IWDG_HandleTypeDef hiwdg;
@@ -619,12 +620,42 @@ void load_page(int page)
 #endif
 }
 
+// Reuse the authenticated short-response path and its existing buffer.
+char *microRequest(const char *r,char *out,int customHeader)
+{
+    if(!strncmp(r,"GET /micro ",11)){
+        const char *check=" checked";
+        snprintf(out,820,"HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
+          "<!doctype html><meta name=viewport content='width=device-width'><title>Sandwitch</title>"
+          "<form onsubmit=\"event.preventDefault();fetch('/micro?m='+this.m.value,{headers:{'X-IR':'1'},cache:'no-store'}).then(r=>r.text()).then(t=>{if(t==='OK')location.replace('/3main');else throw 0}).catch(()=>alert('Blad zapisu'))\">"
+          "<fieldset><legend>Sandwitch</legend><label><input type=radio name=m value=0%s>Full (33)</label> "
+          "<label><input type=radio name=m value=1%s>Micro (12)</label> <button>Zapisz</button></fieldset></form>",
+          microMode()?"":check,microMode()?check:"");
+        return out;
+    }
+    if(!customHeader || strncmp(r,"GET /micro?m=",13) || (r[13]!='0' && r[13]!='1') || r[14]!=' ')
+        return "HTTP/1.0 400 Bad Request\r\nConnection: close\r\n\r\n";
+    if(microMode()!=(r[13]=='1')){
+        uint32_t previous=Const.portProfile;
+        Const.portProfile=r[13]=='1'?MICRO_TAG:0;
+        Flash_in_progr_char_na_32(_AdrFlashToRAM,Const.s_Lan[0].eth,sizeof Const);
+        const volatile unsigned char *flash=(const volatile unsigned char *)_AdrFlashToRAM;
+        for(unsigned i=0;i<sizeof Const;i++)
+            if(flash[i^3]!=((unsigned char *)&Const)[i]){
+                Const.portProfile=previous;
+                return "HTTP/1.0 500 Flash error\r\nConnection: close\r\n\r\n";
+            }
+        rotationReset();
+    }
+    return "HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nOK";
+}
+
 int WhichPageForGET(char *pt)
 {
 	int ret,m;  char *ptr;
 
     ptr=strstr(pt,"GET /");
-    if(ptr && !strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/')){
+    if(ptr && ((!strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/')) || !strncmp(ptr,"GET /micro ",11) || !strncmp(ptr,"GET /micro?",11))){
         irResponse=ir_request(ptr);
         return IR_PAGE;
     }
@@ -964,7 +995,8 @@ char *HttpPortRows(int *cursor)
     // At most 320 hex characters, 12 numbers and delimiters per row.
     while(*cursor < ddo && out - start + 420 < _Size_WskFragmentPage)
     {
-        int p = TabPort[(*cursor)++];
+        int p = panelPort((*cursor)++);
+        if(!p){ *cursor=ddo; break; }
         int wy = WyszukujPortElement(t_wy, _Size_wy, p);
         int we = WyszukujPortElement(t_we, _Size_we, p);
         int pwm = WyszukujPortElement(t_pwm, _Size_pwm, p);
@@ -1651,13 +1683,14 @@ static void sendChanges(const char *key, const char *source, char *html, int nr)
         {
             p += sprintf(p, "\n%d", Const.s_WE[nr-1].pk);
             for(i=0; i<_Size_port; ++i)
-                if(Const.s_GPIO[i].val == 0) p += sprintf(p,",%d",i+1);
+                if((panelVisible(i+1) || Const.s_WE[nr-1].pk==i+1) && Const.s_GPIO[i].val == 0) p += sprintf(p,",%d",i+1);
         }
         else
         {
             p += sprintf(p, "\n%d", Const.s_Term[nr-1].nr_temp);
             for(i=1; i<_Size_port; ++i)
             {
+                if(!panelVisible(i) && (Const.s_Term[nr-1].nr_temp&127)!=i) continue;
                 int humidity=0;
                 for(int j=0; j<2*_Size_te; ++j)
                     if(Const.s_Czujki[j].addr_DS[8] == i)
@@ -1703,7 +1736,7 @@ char *HttpFormData(int page, int fragment)
         for(i=0; i<_Size_wy; ++i)
         {
             int port = t_wy[i];
-            if(port < 1 || port > _Size_port) continue;
+            if(port < 1 || port > _Size_port || !panelVisible(port)) continue;
             int mode = Const.s_GPIO[port-1].val;
             if(mode != 8 && mode != 0) continue;
             p += sprintf(p, "\n%d,%d,%d,%d", port, i+1, mode, Const.s_Rot[0].ma[i]);
@@ -1718,6 +1751,7 @@ char *HttpFormData(int page, int fragment)
         p += sprintf(p, CFG_OPEN "logic,%d", lg);
         for(i=0; i<_Size_port; ++i)
         {
+            if(!panelVisible(i+1)) continue;
             if(p-start > _Size_WskFragmentPage-96) return "<p>Blad danych</p>";
             p += sprintf(p, "\n%d,%d", i, Const.s_GPIO[i].val);
             p = portText(p, Const.s_GPIO[i].nazwa, 30);
@@ -1891,6 +1925,7 @@ static char *plotResponse(void)
     unsigned n=0;
     for(int p=1; p<=_Size_port; ++p)
     {
+        if(!panelVisible(p)) continue;
         int j=WyszukajNrCzujkiDlaPortu(p), mode=Const.s_GPIO[p-1].val;
         if(j<0 || (mode!=2 && mode!=3 && mode!=9)) continue;
         channel[n]=j; port[n]=p; kind[n++]=mode;
@@ -2022,7 +2057,9 @@ char *HttpNotificationData(int page)
                    sms ? 'S' : 'E', minutes / 60, minutes % 60);
     for(int j = odd - 1; j < ddo; ++j)
     {
-        int p = TabPort[j], h = WyszukujPortElement(t_te, _Size_te, p);
+        int p = panelPort(j);
+        if(!p) break;
+        int h = WyszukujPortElement(t_te, _Size_te, p);
         if(h >= 0) out += sprintf(out, ",%d:%d:%d", p, h, Const.s_GPIO[p-1].val);
     }
     for(int i = 0; i < _Ilosc_Tel; ++i)
@@ -4863,7 +4900,7 @@ else if(ptr=strstr(var,"s_pEtr")){  nr=Cgi_liczba(ptr);   //n_s_pEtrgd1_004
 
     	   for(i=0;i<_Ilosc_Tel;i++)
     	   {  for(j=0;j<(1+(_Size_te-1)/16);j++){
-    		     Const.s_Ma[i].sms[j]=0;
+                 Const.s_Ma[i].sms[j]&=microMode()?(j?0xffff:0xfc0f):0;
     		   }
     	   }
     }
@@ -4883,7 +4920,7 @@ else if(strstr(var,"s_Rplan_001"))
             m=m*10+digit;
         }
         if(m>255) return;
-        masks[p]=m;
+        masks[p]=panelVisible(t_wy[p])?m:Const.s_Rot[0].ma[p];
     }
     memcpy(Const.s_Rot[0].ma,masks,sizeof masks);
     rotationReset();
@@ -5231,7 +5268,8 @@ else  if(ptr=strstr(var,"s_GPRShas")){ nr=Cgi_liczba(ptr); sprintf(Const.s_GPRS[
             for(i=0; i<_Ilosc_Mail; ++i)
             {
                 Const.s_Rap[0].mail[i] = 0;
-                memset(Const.s_Ma[i].mail, 0, sizeof(Const.s_Ma[i].mail));
+                if(microMode()) Const.s_Ma[i].mail[0]&=0xfc0f; // t_te[4..9]
+                else memset(Const.s_Ma[i].mail, 0, sizeof(Const.s_Ma[i].mail));
             }
     }
     // ----------- Usatw Maski EMAIL Raport  ----------------------------------
@@ -5439,7 +5477,7 @@ static void queueWifiReads(const char *p)
         const char *get = p + 2;
         while(*get >= '0' && *get <= '9') ++get;
         if(*get++ != ':' || strncmp(get, "GET /", 5)) continue;
-        if(!strncmp(get,"GET /ir",7) || !strncmp(get,"GET /lpc.cgi",12) || !strncmp(get,"GET /mobile/",12) ||
+        if(!strncmp(get,"GET /micro",10) || !strncmp(get,"GET /ir",7) || !strncmp(get,"GET /lpc.cgi",12) || !strncmp(get,"GET /mobile/",12) ||
            !strncmp(get,"GET /lcd ",9) || !strncmp(get,"GET /IRprg",10)) continue;
         const char *end = strchr(get, '\r');
         if(!end || end-frame > 44) continue;

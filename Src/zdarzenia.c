@@ -9,6 +9,7 @@
 #include "zdarzenia.h"
 #include "define.h"
 #include "modem_uart.h"
+#include "port_profile.h"
 
 
 
@@ -470,7 +471,7 @@ void ZapisZdarzenia(char TypZda, int RodzZda, int NrZda)
 
 	   	        for(i=0;i<_Size_wy;i++)
 	      		    {
-                        if(!Const.s_Rot[0].ma[i]) continue;
+                        if(!panelVisible(t_wy[i]) || !Const.s_Rot[0].ma[i]) continue;
                         /*   if(t_wy[i]==31) ss=6;   //to dla routi
 	   	            else if(t_wy[i]==32) ss=7;
 	   	            else if(t_wy[i]==33) ss=8;

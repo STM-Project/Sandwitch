@@ -40,9 +40,10 @@ static uint32_t HAL_GetTick(void){return ms;}
 static uint8_t clockData[7]={26,12,18,0,23,58};
 void PobierzCzas(uint8_t *t){memcpy(t,clockData,7);}
 ''' +part('Inc/modem_uart.h','struct __attribute__ ((packed))  s_Rotacja','struct __attribute__ ((packed))  s_Dzwonienie')+r'''
-struct {struct {int val;} s_GPIO[33],s_WY[1]; struct {int addr_DS[9];} s_Czujki[1]; struct {int nr_temp;} s_Term[13]; struct s_Rotacja s_Rot[1];} Const;
+struct {struct {int val;} s_GPIO[33],s_WY[1]; struct {int addr_DS[9];} s_Czujki[1]; struct {int nr_temp;} s_Term[13]; struct s_Rotacja s_Rot[1]; uint32_t portProfile;} Const;
 struct {short value[1];} Var;
 unsigned char t_wy[]={28,29,30,31,32,33,24,25,26,27,21,22,23},t_ir[]={21,22,23,24,25,26,27},TabPort[]={1},NrRot;
+''' + (root/'Inc/port_profile.h').read_text().replace('#pragma once','') +r'''
 short RotCzasNext;
 int wstrz, relay[13],slot[7],calls;
 int ir_replay(unsigned s){assert(s<14);slot[s/2]=s;calls++;return 1;}
@@ -88,6 +89,12 @@ int main(void){
  Var.value[0]=320;Rotacja();ms+=2000;Rotacja();
  assert(!wstrz && slot[0]==1 && slot[1]==3);
  memset(r->ma,0,13);assert(!RotacjaOnCzyOFF());
+ Const.portProfile=MICRO_TAG;r->ma[1]=2;assert(!RotacjaOnCzyOFF());
+ field("n_s_Rplan_001","001000000000000000000000000000001004000");
+ assert(r->ma[1]==2 && !member(1) && member(0) && member(10));
+ Const.s_GPIO[4].val=2;Const.s_Czujki[0].addr_DS[8]=5;Var.value[0]=500;
+ Rotacja();ms+=2000;Rotacja();assert(wstrz==HOT && relay[1]==7);
+ Const.portProfile=0;assert(member(1));
  puts("Rotation CGI, mixed IR/relay, midnight, restart, skipped stages, alarm and daily OK");
 }
 '''

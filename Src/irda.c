@@ -9,6 +9,7 @@
 
 #include "irda.h"
 #include "modem_uart.h"
+#include "port_profile.h"
 #include "gpio.h"
 #include "zdarzenia.h"
 
@@ -217,7 +218,7 @@ extern void PobierzCzas(uint8_t *buf);
 static int member(unsigned p)
 {
     unsigned port=t_wy[p];
-    if(!port || port>_Size__s_gpio || !Const.s_Rot[0].ma[p]) return 0;
+    if(!panelVisible(port) || !port || port>_Size__s_gpio || !Const.s_Rot[0].ma[p]) return 0;
     unsigned mode=Const.s_GPIO[port-1].val;
     return mode==0 || mode==8;
 }
@@ -273,7 +274,7 @@ static void alarmRelay(int on)
 static int temperatureChange(void)
 {
     const struct s_Rotacja *r=Const.s_Rot;
-    unsigned port=TabPort[0], target=wstrz;
+    unsigned port=panelPort(0), target=wstrz;
     if(!port || port>_Size__s_gpio || r->max<=r->min ||
        (Const.s_GPIO[port-1].val!=2 && Const.s_GPIO[port-1].val!=9)){
         target=NORMAL;

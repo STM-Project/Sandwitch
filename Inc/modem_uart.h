@@ -568,6 +568,7 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
 	struct s_LogicOutputName   OutNameLogic[1];
 	struct  s_Logic           Logic[MAX_SIGOUT];
     unsigned char smtp_host[65];
+    uint32_t portProfile; // appended, erased/legacy value selects Full
 
 
 

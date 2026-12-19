@@ -4,6 +4,8 @@
 #include "irda.h"
 #include "flash_in.h"
 #include "modem_uart.h"
+#include "port_profile.h"
+extern char *microRequest(const char *,char *,int);
 #include <stdio.h>
 #include <string.h>
 
@@ -140,7 +142,7 @@ static unsigned ports(void)
 {
     unsigned mask=0;
     for(unsigned i=0;i<_Size_ir;i++)
-        if(t_ir[i] && t_ir[i]<=_Size__s_gpio && Const.s_GPIO[t_ir[i]-1].val==8)
+        if(panelVisible(t_ir[i]) && t_ir[i] && t_ir[i]<=_Size__s_gpio && Const.s_GPIO[t_ir[i]-1].val==8)
             mask|=1u<<i;
     return mask;
 }
@@ -339,6 +341,7 @@ char *ir_request(const char *r)
     if(!strncmp(r,"GET /ir ",8)) return (char *)HttpScope;
     const char *h=strstr(r,"\r\nX-IR: 1\r\n");
     if(!h) h=strstr(r,"\r\nx-ir: 1\r\n");
+    if(!strncmp(r,"GET /micro",10)) return microRequest(r,reply,h && h<stop);
     if(h && h<stop){
         if(!strncmp(r,"GET /ir/learn/",14)) return learn_request(r+14);
         if(!strncmp(r,"GET /ir/status/",15)){
