@@ -20,11 +20,17 @@ static uint32_t bitmap[64];
 static void ST7735_Select(void){assert(!selected++);}
 static void ST7735_Unselect(void){assert(!--selected);}
 static void ST7735_SetAddressWindow(int x,int y,int x1,int y1){
-    assert(selected && x==3 && y==5+windows && x1==2+width && y1==4+height);
-    assert(count==width*windows++);
+    assert(selected && x==3 && y==5 && x1==2+width && y1==4+height);
+    assert(!count && !windows++);
 }
-static void ST7735_WriteData(uint8_t *data,unsigned len){
-    assert(len==2 && selected && count<width*height);
+#define HAL_GPIO_WritePin(port,pin,state) assert(selected && windows==1)
+static void SPI_Transmit(uint8_t byte){
+    static unsigned len;
+    static uint8_t data[2];
+    data[len++]=byte;
+    if(len<2) return;
+    len=0;
+    assert(selected && count<width*height);
     int set=bitmap[count/width] & (0x80000000u >> (count%width));
     assert(data[0]==(set?0x12:0xab) && data[1]==(set?0x34:0xcd));
     count++;
@@ -48,7 +54,7 @@ int main(void){
             }
             windows=count=0;
             ST7735_WriteString(3,5,text,f+1,0x1234,0xabcd);
-            assert(!selected && count==width*height && windows==height);
+            assert(!selected && count==width*height && windows==1);
         }
     }
 }

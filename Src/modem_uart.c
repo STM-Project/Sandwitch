@@ -1933,17 +1933,21 @@ void InitUartWifiHttp(void)
     HAL_UART_Abort(&huart1);
     ResumptionReceiveDataFromWifi();
     li_WifiCipsend[0] = li_WifiCipsend[1] = 0;
-    for(int attempt=0; attempt<3; ++attempt)
+    // Bound the entire recovery, including retries and UART contention.
+    uint32_t start = HAL_GetTick();
+    for(uint32_t deadline=400; deadline<=1200; deadline+=400)
     {
+        if(HAL_GetTick()-start >= 1200u) break;
         SendDataToModemWifi("AT\r\n");
-        for(int tick=0; tick<200; ++tick)
+        while(HAL_GetTick()-start < deadline)
         {
-            HAL_Delay(2);
             if(strstr(buf_rx2,"\r\nOK\r\n"))
             {
+                ResumptionReceiveDataFromWifi();
                 licz_htt=20;
                 return;
             }
+            HAL_Delay(2);
         }
     }
     RstWifi();

@@ -5430,18 +5430,31 @@ void SprawdzZadanieGET(void)
     if(first) queueWifiReads(first+5);
 }
 
-static int wifiWait(const char *token, int timeoutMs)
+// ESP notifications share UART1 with traffic from other browser sockets.
+// A close on a different link must not cancel this response.
+static int wifiWait(const char *token, uint32_t timeoutMs)
 {
-    for(int elapsed = 0; elapsed < timeoutMs; elapsed += 2)
-    {
-        if(strstr(buf_rx2, token)) return 1;
-        if(strstr(buf_rx2, "\r\nERROR\r\n") || strstr(buf_rx2, "\r\nSEND FAIL")) break;
-        // A slow SEND OK or CLOSED can cross a scheduled timer second.
-        // Leave the AT transmit buffer untouched until the command is sent.
-        if(elapsed && elapsed%250==0 && (wybor_bitowy & 0x0400)) ObslugaTimer();
+    char closed[] = "\r\n0,CLOSED";
+    closed[2] = HttpPort;
+    uint32_t start = HAL_GetTick(), nextTimer = 250;
+    for (;;) {
+        // HAL_Delay(2) waits three ticks on this HAL, plus interrupt time.
+        // Unsigned subtraction also works across the tick counter wrap.
+        uint32_t elapsed = HAL_GetTick() - start;
+        if (elapsed >= timeoutMs) return 0;
+        if (strstr(buf_rx2, token)) return 1;
+        if (strstr(buf_rx2, closed) || !strncmp(buf_rx2, closed+2, 8) ||
+            strstr(buf_rx2, "\r\nERROR\r\n") || strstr(buf_rx2, "\r\nSEND FAIL") ||
+            strstr(buf_rx2, "WIFI DISCONNECT\r\n") ||
+            strstr(buf_rx2, "link is not valid\r\n") ||
+            strstr(buf_rx2, "busy p...\r\n") || strstr(buf_rx2, "busy s...\r\n"))
+            return 0;
+        if (elapsed >= nextTimer) {
+            nextTimer = elapsed + 250;
+            if (wybor_bitowy & 0x0400) ObslugaTimer();
+        }
         HAL_Delay(2);
     }
-    return 0;
 }
 
 static int wifiSendPage(void)
@@ -5449,9 +5462,9 @@ static int wifiSendPage(void)
     do
     {
         // Leave the pending one-second recorder tick for modem_uart().
-        if(!wifiWait("\r\n>", 500)) return 0;
+        if(!wifiWait("\r\n>", 500)) goto failed;
         HttpDataSendService();
-        if(!wifiWait("\r\nSEND OK", 5000)) return 0;
+        if(!wifiWait("\r\nSEND OK", 5000)) goto failed;
         // A slow transfer can span the watchdog period. Feed only on progress.
         HAL_IWDG_Refresh(&hiwdg);
         queueWifiReads(buf_rx2);
@@ -5465,6 +5478,12 @@ static int wifiSendPage(void)
     queueWifiReads(buf_rx2);
     licz_htt = 20;
     return 1;
+
+failed:
+    // Socket IDs may be reassigned during ESP recovery. Never replay a
+    // pending request against a new client or reuse a partial response.
+    memset(HttpReload, 0, sizeof HttpReload);
+    return 0;
 }
 
 static void nextWifiRequest(void)
@@ -5510,7 +5529,7 @@ void HttpPageStartSend(void)
     		  SendDataToModemWifi(buf_p);  li_WifiCipsend[0]=1;
 
 
-      if(!wifiSendPage()) InitUartWifiHttp();
+      if(!wifiSendPage()) { InitUartWifiHttp(); return; }
 
       nextWifiRequest();
 }
