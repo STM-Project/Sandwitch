@@ -1476,19 +1476,17 @@ int ADC_avr_TT(int nr)   //ZROB KOREKTE O +0.2V  dodac powyzej napiec jakis !!!!
 
 int ADC_avr_pt(int nr)
 {
-	uint32_t a,c,i,j,bx[Size_probe_pt],t1,r;
+    uint32_t a=0,c,i,j,t1,r=0;
 
-    	HAL_ADC_Start(&hadc1);
-
-    	a=0;
-    	for(i=0;i<Size_probe_pt;i++)
-    	{
-    		czekaj_us(300);
-    		//HAL_Delay(1);
-    		bx[i]=HAL_ADC_GetValue(&hadc1);
-    		a+=bx[i];
-    	}
-    	a=a/Size_probe_pt;
+    for(i=0;i<Size_probe_pt;i++)
+    {
+        czekaj_us(300);
+        if(HAL_ADC_Start(&hadc1)!=HAL_OK ||
+           HAL_ADC_PollForConversion(&hadc1,2u)!=HAL_OK)
+            goto publish_result;
+        a+=HAL_ADC_GetValue(&hadc1);
+    }
+    a/=Size_probe_pt;
 
 
     	  t1=(34000*a)/4096;         //t1+=560;        // r = (t1*1Kohm)/(3,3V-t1)      t1-napiecie       a - wartosc z ADC
@@ -1517,6 +1515,7 @@ int ADC_avr_pt(int nr)
     	}
 
 
+publish_result:
     	  Const.s_ADC_pt[nr].val = Wpis_Pt1000(r);
 
 

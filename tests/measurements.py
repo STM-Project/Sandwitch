@@ -60,8 +60,9 @@ static void ZapisZdarzenia(int group,int kind,int index){
 }
 static void GPIO_PK(int n){ assert(n==0); switches++; }
 #define HAL_OK 0
-#define HAL_ADC_Start(h) (start_error)
-#define HAL_ADC_GetValue(h) (samples++,adc)
+#define HAL_ADC_Start(h) (starts++,start_error)
+static unsigned starts, adc_step;
+#define HAL_ADC_GetValue(h) (adc+adc_step*samples++)
 #define HAL_ADC_PollForConversion(h,t) (assert((t)>0 && (t)<=5),polls++,poll_error)
 #define HAL_Delay(ms) ((void)0)
 #define NrPortuNaPortZewn(p,g,pin) (*(g)=NULL,*(pin)=1)
@@ -126,7 +127,16 @@ static void test_adc(void){
         memset(tab_pt[i],0xff,sizeof tab_pt[i]);
         t_pt[i]=Const.s_Czujki[i].addr_DS[8]=i+1;
         Const.s_Czujki[i].korekcja=2;
-        adc=1942; assert(ADC_avr_pt(i)==-8 && Var.value[i]==-8);
+        starts=polls=samples=0;
+        adc=1942-(Size_probe_pt-1);
+        adc_step=2;
+        assert(ADC_avr_pt(i)==-8 && Var.value[i]==-8);
+        assert(starts==Size_probe_pt && polls==Size_probe_pt && samples==Size_probe_pt);
+        adc_step=0;
+        poll_error=1;
+        assert(ADC_avr_pt(i)==0x7fff && Var.value[i]==0x7fff);
+        assert(samples==Size_probe_pt && tab_pt[i][Size_probe_pt-1]==1942);
+        poll_error=0;
         adc=4095; assert(ADC_avr_pt(i)==0x7fff && Var.value[i]==0x7fff);
         assert(tab_pt[i][Size_probe_pt-1]==1942);
         adc=2335;
@@ -154,7 +164,7 @@ static void test_eol(void){
     Const.s_WE[0].pk=28;
     Const.s_WE[0].czas_reak=1;
     Var.eol[0]=0xffff; // power-on value must not be interpreted on ADC failure
-    samples=0;
+    polls=samples=0;
     start_error=1;
     ADC_avr_eol(0); WejsciaSMS();
     assert(!polls && !samples && Var.wsk_we[0]==EOL_ADC_INVALID);
