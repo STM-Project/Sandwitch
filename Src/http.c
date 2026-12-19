@@ -720,8 +720,8 @@ int WhichPageForGET(char *pt)
    else if(strstr(pt,"GET /licztyg.txt")) ret=  995;
    else if(strstr(pt,"GET /liczmies.txt")) ret=  996;
    else if(strstr(pt,"GET /agh")) ret=  21;
-   else if(strstr(pt,"GET /IRprga")) ret=  900;
-   else if(strstr(pt,"GET /IRprgb")) ret=  901;
+   else if(strstr(pt,"GET /IRprg")) ret=HTTP_TT_ERROR;
+
    else if(strstr(pt,"GET /Rot")) ret=  902;
    else if(strstr(pt,"GET /logic")) ret=  1669;
    else
@@ -1708,6 +1708,7 @@ char *HttpFormData(int page, int fragment)
             if(mode != 8 && mode != 0) continue;
             p += sprintf(p, "\n%d,%d,%d,%d", port, i+1, mode, Const.s_Rot[0].ma[i]);
             p = portText(p, Const.s_GPIO[port-1].nazwa, 30);
+            if(mode==8) p+=sprintf(p,",%u",ir_saved(WyszukujPortElement(t_ir,_Size_ir,port)));
         }
     }
     else if(page == 1669 && fragment == 2 && HttpPagesBuffer[2] == HttpWsk_1)
@@ -2771,9 +2772,9 @@ char* HttpParser(char*buf,int nr)   //asp
         	//dbg3("\r\nAWWWWWWWWQQQ ");
        	    if(Const.s_GPIO[ t_wy[nr-1]-1 ].val==8)
        	    {
-       	    	if(ptr[9]=='a') sprintf(buf_p,"<a href=\"/IRprga\" class=\"shiny-button\"><strong>Programuj IR ON</strong></a>");
-       	    	else            sprintf(buf_p,"<a href=\"/IRprgb\" class=\"shiny-button\"><strong>Programuj IR OFF</strong></a>");
-       	    	for(i=0;i<strlen(buf_p);i++)  *(ptr+i)= buf_p[i];
+                sprintf(buf_p,"<button type=button class=shiny-button data-learn=%02d%c>Programuj IR %s</button>",
+                    t_wy[nr-1],ptr[9]=='a'?'n':'f',ptr[9]=='a'?"ON":"OFF");
+                for(i=0;i<strlen(buf_p);i++)  *(ptr+i)= buf_p[i];
        	    }
        	    else
        	    {
@@ -4016,7 +4017,7 @@ void Wprowaz_Temp_i_Wilg(char port)
 		for(j=0;j<8;j++) Const.s_Czujki[i].addr_DS[j]=0;
 	}
 }
-void GPIO_PK(int p)
+int GPIO_PK(int p)
 {
     int rr;
 	GPIO_TypeDef* GPIOx;
@@ -4040,19 +4041,12 @@ void GPIO_PK(int p)
 
 	  rr = WyszukujPortElement(t_ir, _Size_ir, t_wy[p]);
 	  if(rr>=0 && rr<_Size_ir){
-	     if((Const.s_WY[p/16].val&(1<<(p-16*(p/16))))>0)
-	     {
-		    sprintf(buf_p,"\r\nIR zal %d  ",rr); dbg3(buf_p);
-		    if(!ir_replay(2*rr) && Flash_read_to_BufIrda(2*rr)==1) wyslij_z_buf_na_podczer(t_wy[p]);
-	     }
-	     else
-	     {
-		    sprintf(buf_p,"\r\nIR wyl %d  ",rr); dbg3(buf_p);
-		    if(!ir_replay(2*rr) && Flash_read_to_BufIrda(2*rr+1)==1) wyslij_z_buf_na_podczer(t_wy[p]);
-	     }
+	     unsigned on=(Const.s_WY[p/16].val>>(p%16))&1u;
+         return ir_replay(2u*rr+!on);
 	  }
+      return 0;
   }
-
+  return 1;
 }
 
 /*
@@ -4877,15 +4871,32 @@ else if(ptr=strstr(var,"s_pEtr")){  nr=Cgi_liczba(ptr);   //n_s_pEtrgd1_004
 
 
 // ----------- Usatw Rotacje  ----------------------------------
+else if(strstr(var,"s_Rplan_001"))
+{
+    unsigned char masks[_Size_wy];
+    if(strlen(buf_p)!=3*_Size_wy) return;
+    for(unsigned p=0;p<_Size_wy;p++){
+        unsigned m=0;
+        for(unsigned j=0;j<3;j++){
+            unsigned digit=buf_p[3*p+j]-'0';
+            if(digit>9) return;
+            m=m*10+digit;
+        }
+        if(m>255) return;
+        masks[p]=m;
+    }
+    memcpy(Const.s_Rot[0].ma,masks,sizeof masks);
+    rotationReset();
+}
 else if(ptr=strstr(var,"s_xxROTxx"))
 {
 	for(i=0;i<_Size_wy;i++) Const.s_Rot[0].ma[i]=0;  //dbg3("\r\nXXXXXXXXXXXXXXXXXXXXXXXXXXXXX");
-	NrRot=0;        HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR6, NrRot);
+	rotationReset();
 }
 else if(ptr=strstr(var,"s_Rot_akt"))  //name="n_s_Rot_akt001_001"
 {
 	k= 100*((*(ptr+9))&0x0f)+10*((*(ptr+10))&0x0f)+((*(ptr+11))&0x0f);     nr=Cgi_liczba(ptr);
-    Const.s_Rot[0].ma[nr-1] |= 0x01<<(k-1);
+    if(nr>=1 && nr<=_Size_wy && k>=1 && k<=8) Const.s_Rot[0].ma[nr-1] |= 0x01<<(k-1);
 }
 // ----------- Usatw Maski SMS  ----------------------------------
  else if(ptr=strstr(var,"s_MaS_akt"))
@@ -5140,7 +5151,7 @@ else if(ptr=strstr(var,"s_Lora_"))
 //-------------------------  Rotacja  ------------------------
 else if(ptr=strstr(var,"s_Rot_dob"))  //&n_s_Rot_dob_001=04&
 {   nr=Cgi_liczba(ptr);
-    Const.s_Rot[nr-1].dob= 10*(buf_p[0]&0x0f)+(buf_p[1]&0x0f);     RotDoby=0; HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR7, RotDoby);
+    Const.s_Rot[nr-1].dob= 10*(buf_p[0]&0x0f)+(buf_p[1]&0x0f);
 }
 else if(ptr=strstr(var,"s_Rot_int")){ nr=Cgi_liczba(ptr);
     if(Const.s_Rot[nr-1].dob==0){    wzor_wpisu_minsec(buf_p);  Const.s_Rot[nr-1].intrv = 60*buf_p[0] + buf_p[1];    if(Const.s_Rot[nr-1].intrv==0) Const.s_Rot[nr-1].intrv=1;  }
@@ -5149,7 +5160,7 @@ else if(ptr=strstr(var,"s_Rot_int")){ nr=Cgi_liczba(ptr);
 }
 else if(ptr=strstr(var,"s_Rot_sta")){ nr=Cgi_liczba(ptr);
     wzor_wpisu_minsec(buf_p);  Const.s_Rot[nr-1].sta = 60*buf_p[0] + buf_p[1];
-    if(Const.s_Rot[nr-1].dob==0){  RotCzasNext = Const.s_Rot[nr-1].sta;  HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR5, RotCzasNext);  }
+    if(Const.s_Rot[nr-1].sta>=1440) Const.s_Rot[nr-1].sta=0;
 }
 else if(ptr=strstr(var,"s_Rot_max")){ nr=Cgi_liczba(ptr);  wzor_wpisu_temp(buf_p); wartTemp(buf_p, &ttemp);   Const.s_Rot[nr-1].max = ttemp;  }
 else if(ptr=strstr(var,"s_Rot_min")){ nr=Cgi_liczba(ptr);  wzor_wpisu_temp(buf_p); wartTemp(buf_p, &ttemp);   Const.s_Rot[nr-1].min = ttemp;  }

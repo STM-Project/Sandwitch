@@ -1,4 +1,30 @@
 (async function(){
+ let teaching=false;
+ document.addEventListener('click',async event=>{
+  const button=event.target.closest('button[data-learn]');
+  if(!button || teaching)return;
+  teaching=true;
+  const title=button.textContent;
+  const request=async path=>{
+   const r=await fetch('/ir/'+path,{headers:{'X-IR':'1'},cache:'no-store'});
+   if(!r.ok)throw Error();
+   return r.text();
+  };
+  try{
+   button.textContent='Uruchamianie...';
+   const id=await request('learn/'+button.dataset.learn);
+   if(!/^\d{4}$/.test(id))throw Error();
+   button.textContent='Nacisnij pilot (10 s)';
+   for(let i=0;i<30;i++){
+    await new Promise(resolve=>setTimeout(resolve,400));
+    const status=await request('status/'+id);
+    if(status==='OK'){alert(title+' - zapisano do FLASH (38 kHz)');return}
+    if(status!=='WAIT')break;
+   }
+   throw Error();
+  }catch{alert(title+' - brak potwierdzenia zapisu. Sprawdz odbior IR i sprobuj ponownie.')}
+  finally{button.textContent=title;teaching=false}
+ });
  const nodes=[...document.querySelectorAll('script.cfg')];
  if(!nodes.length) return;
  const form=nodes[0].closest('form');
@@ -28,32 +54,61 @@
    });
    return html+'</div></div>';
   }
+  function portName(name,saved){
+   return text(name)+(saved==null || +saved===3?'':' <small style="color:#ffbd66">Brak '+['ON i OFF','OFF','ON'][+saved]+'</small>');
+  }
+  function rotationSave(rows){
+   // Compact all 104 checkboxes into a single bounded field for both CGI parsers.
+   form.addEventListener('formdata',({formData:d})=>{
+    const masks=Array(13).fill(0);
+    for(const key of [...d.keys()]){
+     const m=/^n_s_Rot_akt(00[1-8])_(\d{3})$/.exec(key);
+     if(m){ masks[+m[2]-1]|=1<<(+m[1]-1); d.delete(key) }
+    }
+    d.delete('n_s_xxROTxx');
+    d.set('n_s_Rplan_001',masks.map(pad).join(''));
+    d.delete('n_109_zapisz');
+    d.append('n_109_zapisz','');
+   });
+   form.addEventListener('submit',e=>{
+    const value=k=>form.elements.namedItem('n_s_Rot_'+k+'_001').value;
+    const plan=new FormData(form).get('n_s_Rplan_001');
+    if(!Number(plan))return;
+    const missing=rows.find(([,i,,,name,saved])=>saved!=null && +saved!==3 && +plan.slice(3*i-3,3*i));
+    let msg='';
+    if(missing)msg='Port '+missing[0]+' - zaprogramuj obie ramki IR (ON i OFF).';
+    else if(!/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(value('sta')))msg='Sprawdz godzine startu.';
+    else if(!+value('dob') && (!/^\d{1,2}:[0-5]\d$/.test(value('int')) || !+value('int').replace(':','')))msg='Ustaw niezerowy interwal gg:mm.';
+    else if(!/^\d{1,2}:[0-5]\d$/.test(value('rea')))msg='Sprawdz opoznienie mm:ss.';
+    if(msg){e.preventDefault();alert(msg)}
+   });
+  }
   function classicRotation(rows){
    let html='<input type=checkbox name=n_s_xxROTxx class="regular-checkbox checkbox" checked><table style="color:#ccc"><tr><th>Port</th><th>Typ</th>';
    for(let j=1;j<=8;j++) html+='<th width=30>'+j+'</th>';
    html+='<th>Nazwa portu</th></tr>';
-   for(const [port,index,mode,mask,name] of rows){
+   for(const [port,index,mode,mask,name,saved] of rows){
     html+=`<tr><td>${port}</td><td>${+mode?'IR':'PK'}</td>`;
     for(let j=0;j<8;j++){
      const id=pad(j+1)+'_'+pad(index);
      html+=`<td><input type=checkbox id="wr_checkboxS${id}" name="n_s_Rot_akt${id}" class="regular-checkbox checkbox" ${mask>>j&1?'checked':''}><label for="wr_checkboxS${id}"></label></td>`;
     }
-    html+='<td>'+text(name)+'</td></tr>';
+    html+='<td>'+portName(name,saved)+'</td></tr>';
    }
-   return html+'</table><p style="color:#eee">Wybrane porty ustawic jako Przekaznik lub Sterowanie IR</p>';
+   return html+'</table><p style="color:#eee">Puste etapy i niezaznaczone porty sa pomijane.</p>';
   }
   function rotation(rows){
    const matrix=document.createElement('section');
-   let html='<h2>Rotacja</h2><p>Zaznacz wyj&#347;cia aktywne w kolejnych etapach cyklu.</p><input hidden type=checkbox name=n_s_xxROTxx checked><div class=steps><table><thead><tr><th>Port</th><th>Typ</th>';
+   let html='<h2>Rotacja</h2><p>Zaznacz wyj&#347;cia aktywne w kolejnych etapach cyklu. Puste etapy s&#261; pomijane.</p><input hidden type=checkbox name=n_s_xxROTxx checked><div class=steps><table><thead><tr><th>Port</th><th>Typ</th>';
    for(let j=1;j<=8;j++) html+='<th>'+j+'</th>';
    html+='<th>Nazwa portu</th></tr></thead><tbody>';
-   for(const [port,index,mode,mask,name] of rows){
+   for(const [port,index,mode,mask,name,saved] of rows){
     html+='<tr><th>'+Number(port)+'</th><td><b>'+(+mode?'IR':'PK')+'</b></td>';
     for(let j=0;j<8;j++){
      const id=pad(j+1)+'_'+pad(index);
      html+='<td><input aria-label="Port '+Number(port)+', etap '+(j+1)+'" type=checkbox name="n_s_Rot_akt'+id+'" '+(mask>>j&1?'checked':'')+'></td>';
     }
-    html+='<td>'+text(name)+'</td></tr>';
+    html+='<td>'+portName(name,saved)+'</td></tr>';
    }
    matrix.innerHTML=html+'</tbody></table></div>'+(rows.length?'':'<p>Ustaw co najmniej jeden port jako przeka&#378;nik lub sterowanie IR.</p>');
    return matrix;
@@ -160,7 +215,7 @@
    const [key,...changes]=header;
    let html;
    if(key==='limits') html=limits(header,rows);
-   else if(key==='rotation'){matrix=rotation(rows);html=classicRotation(rows);}
+   else if(key==='rotation'){rotationSave(rows);matrix=rotation(rows);html=classicRotation(rows);}
    else if(key==='logic'){html=logic(header[1],rows);draw=true}
    else {
     const data=bytes(templates[key]);

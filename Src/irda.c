@@ -210,253 +210,172 @@ void wyslij_z_buf_na_podczer(int port)
 
 
 
-int RotacjaOnCzyOFF()
+extern void ZapisZdarzenia(char,int,int);
+extern int GPIO_PK(int p);
+extern void PobierzCzas(uint8_t *buf);
+
+static int member(unsigned p)
 {
-	int i,j;
-	for(i=0;i<_Size_wy;i++)
-	{
-		 if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==8))    //PK || IR
-		 {
-			 for(j=0;j<8;j++){
-			      if(((Const.s_Rot[0].ma[i]>>j)&0x01)>0) return 1;   }
-		 }
-	}
+    unsigned port=t_wy[p];
+    if(!port || port>_Size__s_gpio || !Const.s_Rot[0].ma[p]) return 0;
+    unsigned mode=Const.s_GPIO[port-1].val;
+    return mode==0 || mode==8;
+}
+
+static unsigned stages(void)
+{
+    unsigned bits=0;
+    for(unsigned p=0;p<_Size_wy;p++)
+        if(member(p)) bits|=Const.s_Rot[0].ma[p];
+    return bits;
+}
+
+int RotacjaOnCzyOFF(void){ return stages()!=0; }
+
+static int drive(unsigned p,int on)
+{
+    unsigned bit=1u<<(p%16);
+    unsigned old=Const.s_WY[p/16].val & bit;
+    if(on) Const.s_WY[p/16].val|=bit;
+    else Const.s_WY[p/16].val&=~bit;
+    if(GPIO_PK(p)) return 1;
+    Const.s_WY[p/16].val=(Const.s_WY[p/16].val&~bit)|old;
     return 0;
 }
 
-void Rotacja_PK()
+enum { NORMAL, HOT, COLD, WAITING=8 };
+static unsigned pending;
+static uint32_t since, nextMinute;
+static int restore;
+
+static void apply(void)
 {
-   int i,j;
-
-	        for(i=0;i<_Size_wy;i++)
-    		{
-    			 if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==8))    //PK || IR
-    			 {
-
-    			      if(((Const.s_Rot[0].ma[i]>>NrRot)&0x01)>0){   Const.s_WY[i/16].val|=(1<<(i-16*(i/16)));   GPIO_PK(i);  }
-    			      else                                      {   Const.s_WY[i/16].val&=~(1<<(i-16*(i/16)));   GPIO_PK(i);  }
-    			 }
-    		}
-	        ZapisZdarzenia(_ZdaRot,_RotKon,0);
-
+    int failed=0;
+    // Start the replacement before stopping the previous unit.
+    for(int on=1;on>=0;--on)
+        for(unsigned p=0;p<_Size_wy;p++) if(member(p)){
+            int wanted=wstrz==HOT || (wstrz==NORMAL && (Const.s_Rot[0].ma[p]&(1u<<NrRot)));
+            if(wanted!=on || (!on && failed)) continue;
+            if(!drive(p,on) && on) failed=1;
+        }
+    if(wstrz==HOT) ZapisZdarzenia(_ZdaRot,_AllPkOn,0);
+    else if(wstrz==COLD) ZapisZdarzenia(_ZdaRot,_AllPkOf,0);
+    else ZapisZdarzenia(_ZdaRot,_RotKon,0);
 }
 
-void Rotacja_PK_Alarm_on()
+static void alarmRelay(int on)
 {
-	   int i,j;
-
-	 for(i=0;i<_Size_wy;i++)
-	 {
-	       if(Const.s_GPIO[t_wy[i]-1].val==11)    //Termostat
-	       {
-	    	   if(t_wy[i]==__Port_PK_6){
-	    	     Const.s_WY[i/16].val|=(1<<(i-16*(i/16)));   GPIO_PK(i);
-	             return;
-	    	   }
-	       }
-	 }
-}
-void Rotacja_PK_Alarm_off()
-{
-	   int i,j;
-
-	 for(i=0;i<_Size_wy;i++)
-	 {
-	     if(Const.s_GPIO[t_wy[i]-1].val==11)    //Termostat
-	     {
-	          if(t_wy[i]==__Port_PK_6){
-	    	     Const.s_WY[i/16].val&=~(1<<(i-16*(i/16)));   GPIO_PK(i);
-	             return;
-	          }
-	     }
-	 }
+    for(unsigned p=0;p<_Size_wy;p++)
+        if(t_wy[p]==__Port_PK_6 && Const.s_GPIO[__Port_PK_6-1].val==11 && !Const.s_Term[p].nr_temp)
+            drive(p,on);
 }
 
-void Rotacja_All_PK_on()
+static int temperatureChange(void)
 {
-   int i,j;
-
-	        for(i=0;i<_Size_wy;i++)
-    		{
-    			 if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==8))    //PK || IR
-    			 {
-                     Const.s_WY[i/16].val|=(1<<(i-16*(i/16)));   GPIO_PK(i);
-    			 }
-    		}
-
-}
-
-void Rotacja_All_PK_off()
-{
-   int i,j;
-
-	        for(i=0;i<_Size_wy;i++)
-    		{
-    			 if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==8))    //PK || IR
-    			 {
-                      Const.s_WY[i/16].val&=~(1<<(i-16*(i/16)));   GPIO_PK(i);
-    			 }
-    		}
-
-}
-
-void Redudancja0_po_RST()
-{
-  int czas,czas_i,i,j;   char k;   dbg3("\r\nRedudancja0_po_RST  ");
-  wstrz=0;
-
-  PobierzCzas(buf_p);
-  czas = 60*buf_p[4]+buf_p[5];  //godz  min
-  czas_i= Const.s_Rot[0].intrv;
-
-  NrRot = HAL_RTCEx_BKUPRead(&hrtc, RTC_BKP_DR6);
-
-  Rotacja_PK();
-  if(NrRot==(8-1)) NrRot=0; else NrRot++;  //kolejne cykle rotacji  , jest ich az max 8
-
-
-  if(Const.s_Rot[0].dob>0)
-  {
-	  RotDoby = HAL_RTCEx_BKUPRead(&hrtc, RTC_BKP_DR7);
-  }
-  else
-  {
-      RotCzasNext = HAL_RTCEx_BKUPRead(&hrtc, RTC_BKP_DR5);
-
-      // sprintf(buf_p,"\r\nAA: %d  %d  %d %d  %d ",czas, czas_i, NrRot, RotCzasNext, RotDoby );   dbg3(buf_p);
-
-      if(RotCzasNext<czas)
-      {
-         do
-	     {
-    	     RotCzasNext+=czas_i;
-
-	     }while(RotCzasNext<czas);
-
-
-	     if(RotCzasNext>(60*23+59)) RotCzasNext=RotCzasNext-60*24;
-	   //  write_I2C(0x6a, _ADDR_eeprom__Re+0  , czas_p>>8, 1);  czekaj(30);
-        // write_I2C(0x6a, _ADDR_eeprom__Re+1  , czas_p>>0, 1);  czekaj(30);
-      }
-      if(RotCzasNext>czas)
-      {
-         do
-	     {
-    	     RotCzasNext-=czas_i;
-
-	     }while(RotCzasNext>czas);
-
-         RotCzasNext+=czas_i;
-	    // write_I2C(0x6a, _ADDR_eeprom__Re+0  , czas_p>>8, 1);  czekaj(30);
-        // write_I2C(0x6a, _ADDR_eeprom__Re+1  , czas_p>>0, 1);  czekaj(30);
-      }
-  }
-
-}
-
-
-void Rotacja()
-{
-    int czas_i,czas_a,czas_st;   dbg3("r"); // sprintf(buf_p,"R:%d ",Const.s_Rot[0].RotDoby);  dbg3(buf_p);
-
-	dzien=oblicz_dzien();
-
-	czas_a= 60*buf_p[4]+buf_p[5];  //godz  min
-	if(Const.s_Rot[0].dob==0)  czas_i= Const.s_Rot[0].intrv;
-	else                       czas_i= 24*60*Const.s_Rot[0].dob;
-    czas_st= Const.s_Rot[0].sta;
-
-
-
-if((Const.s_GPIO[TabPort[0]-1].val==2)||(Const.s_GPIO[TabPort[0]-1].val==9))
-{
-  for(i=0;i<_Size__s_Czujki_info;i++)
-  {   if(Const.s_Czujki[i].addr_DS[8]==TabPort[0]) break;
-  }
-  if(Var.value[i]!=0x7fff)
-  {
-    if(Var.value[i] > (Const.s_Rot[0].max + Const.s_Rot[0].hist/2))
-    {
-    	if(wstrz==0)
-    	{
-    		Rotacja_All_PK_on();
-    		Rotacja_PK_Alarm_on();     ZapisZdarzenia(_ZdaRot,_AllPkOn,0);
-    	}
-    	wstrz=1;
+    const struct s_Rotacja *r=Const.s_Rot;
+    unsigned port=TabPort[0], target=wstrz;
+    if(!port || port>_Size__s_gpio || r->max<=r->min ||
+       (Const.s_GPIO[port-1].val!=2 && Const.s_GPIO[port-1].val!=9)){
+        target=NORMAL;
+    } else {
+        unsigned i=0;
+        while(i<_Size__s_Czujki_info && Const.s_Czujki[i].addr_DS[8]!=port) ++i;
+        if(i==_Size__s_Czujki_info || Var.value[i]==0x7fff){
+            pending=wstrz;
+            return 0;
+        }
+        int temp=Var.value[i], h=r->hist>0?r->hist/2:0;
+        if(temp>r->max+h) target=HOT;
+        else if(temp<r->min-h) target=COLD;
+        else if(temp<r->max-h && temp>r->min+h) target=NORMAL;
     }
-    else if( (Var.value[i] < (Const.s_Rot[0].max-Const.s_Rot[0].hist/2)) && (Var.value[i] > (Const.s_Rot[0].min+Const.s_Rot[0].hist/2)) )
-    {
-		if(wstrz==1)
-		{
-			Redudancja0_po_RST();
-    		Rotacja_PK_Alarm_off();
-		}
-		wstrz=0;
-    }
-	else if(Var.value[i]< (Const.s_Rot[0].min-Const.s_Rot[0].hist/2))
-	{
-    	if(wstrz==0)
-    	{
-    		Rotacja_All_PK_off();
-    		Rotacja_PK_Alarm_off();    ZapisZdarzenia(_ZdaRot,_AllPkOf,0);
-    	}
-		wstrz=1;
-	}
-  }
+    uint32_t now=HAL_GetTick();
+    if(target!=pending){ pending=target; since=now; }
+    if(target==wstrz || (uint32_t)(now-since)<1000u*r->reak) return 0;
+    if(wstrz==HOT || target==HOT) alarmRelay(target==HOT);
+    wstrz=target;
+    return 1;
 }
 
+// Minutes since 2000-01-01. An unset RTC must not advance the schedule.
+static uint32_t rtcMinute(void)
+{
+    static const unsigned short offset[]={0,31,59,90,120,151,181,212,243,273,304,334};
+    uint8_t t[7];
+    PobierzCzas(t);
+    unsigned y=t[0],m=t[1],d=t[2];
+    if(!m || m>12 || !d || d>31 || t[4]>23 || t[5]>59 || y>99) return 0;
+    unsigned days=y*365+(y+3)/4+offset[m-1]+(m>2 && y%4==0)+d-1;
+    return days*1440u+60u*t[4]+t[5];
+}
 
+static void remember(void)
+{
+    RotCzasNext=nextMinute%1440;
+    HAL_RTCEx_BKUPWrite(&hrtc,RTC_BKP_DR5,RotCzasNext);
+    HAL_RTCEx_BKUPWrite(&hrtc,RTC_BKP_DR7,nextMinute/1440);
+    // Mark absolute dates separately from the legacy day counter.
+    HAL_RTCEx_BKUPWrite(&hrtc,RTC_BKP_DR6,0x5200u|(wstrz<<4)|NrRot);
+}
 
+void rotationReset(void)
+{
+    if(wstrz==HOT) alarmRelay(0);
+    wstrz=pending=restore=0;
+    NrRot=WAITING;
+    nextMinute=0;
+    remember();
+}
 
-
-    if(Const.s_Rot[0].dob>0)
-    {
-    	if(czas_a==czas_st)
-    	{
-    		if((wybor2_bitowy&0x0100)==0)
-    		{
-    			wybor2_bitowy|=0x0100;
-    			RotDoby++;
-    		   // if(RotDoby==(czas_i/(24*60)))
-    			if(RotDoby==Const.s_Rot[0].dob)
-    		    {
-    		    	RotDoby=0;
-    		    	dbg3("\r\nRotacja Doby ");
-
-    	    	   // RotCzasNext=czas_a+czas_i;  if(RotCzasNext>(23*60+59)) RotCzasNext=RotCzasNext-24*60;
-    	    	    //HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR5, RotCzasNext);
-    	    	    HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR6, NrRot);
-    	    	    dbg3("\r\nRotacja ");
-    	    	    if(wstrz==0) Rotacja_PK();
-    	    		if(NrRot==(8-1)) NrRot=0; else NrRot++;  //kolejne cykle rotacji  , jest ich az max 8
-
-
-    		    }
-    		    HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR7, RotDoby);   //FlashWsadPrg( &Const.s_Rot[0].ma[0], _Size_wy+1+2*2+2*2+2+1 );
-    		}
-    	}
-    	else
-    	{
-    		wybor2_bitowy&=~0x0100;
-    	}
-
+void Redudancja0_po_RST(void)
+{
+    unsigned saved=HAL_RTCEx_BKUPRead(&hrtc,RTC_BKP_DR6);
+    unsigned minute=HAL_RTCEx_BKUPRead(&hrtc,RTC_BKP_DR5);
+    unsigned day=HAL_RTCEx_BKUPRead(&hrtc,RTC_BKP_DR7);
+    wstrz=pending=0;
+    if(saved>=0x5200 && saved<=0x5228 && (saved&15)<=WAITING && minute<1440 && day<36600){
+        NrRot=saved&15;
+        wstrz=pending=(saved>>4)&3;
+        nextMinute=day*1440u+minute;
+    } else {
+        NrRot=saved<8?saved:WAITING;
+        nextMinute=0;
     }
-    else
-    {
-    	if(czas_a==RotCzasNext)
-        {
-    	    RotCzasNext=czas_a+czas_i;  if(RotCzasNext>(23*60+59)) RotCzasNext=RotCzasNext-24*60;
-    	    HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR5, RotCzasNext);
-    	    HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR6, NrRot);
-    	    dbg3("\r\nRotacja ");
-    	    if(wstrz==0) Rotacja_PK();
-    		if(NrRot==(8-1)) NrRot=0; else NrRot++;  //kolejne cykle rotacji  , jest ich az max 8
+    restore=1;
+}
 
-
+void Rotacja(void)
+{
+    unsigned bits=stages();
+    if(!bits) return;
+    const struct s_Rotacja *r=Const.s_Rot;
+    uint32_t now=rtcMinute(), period=r->dob?1440u*r->dob:r->intrv;
+    int changed=temperatureChange();
+    if(changed) remember();
+    if(restore && wstrz==HOT) alarmRelay(1);
+    if(NrRot>=8 || !(bits&(1u<<NrRot))) NrRot=WAITING;
+    if(now && period && r->sta<1440){
+        if(!nextMinute || nextMinute>now+(period>1440?period:1440)){
+            nextMinute=now-now%1440+r->sta;
+            if(nextMinute<now) nextMinute+=1440;
+            remember();
+        }
+        if(now>=nextMinute){
+            unsigned count=0;
+            for(unsigned b=bits;b;b>>=1) count+=b&1;
+            unsigned elapsed=(now-nextMinute)/period+1;
+            nextMinute+=elapsed*period;
+            // Skip missed periods without pulsing outputs for past stages.
+            unsigned steps=1+(elapsed-1)%count;
+            while(steps--){
+                unsigned n=NrRot==WAITING?0:(NrRot+1)%8;
+                while(!(bits&(1u<<n))) n=(n+1)%8;
+                NrRot=n;
+            }
+            remember();
+            if(wstrz==NORMAL) changed=1;
         }
     }
-
-
+    if(changed || (restore && (wstrz!=NORMAL || NrRot<WAITING))) apply();
+    restore=0;
 }
-
-

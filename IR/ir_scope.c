@@ -39,13 +39,16 @@ static void finish(void)
 
 static volatile unsigned measuring, started, received, clipped;
 static unsigned owner;
+static volatile unsigned learning;
+static unsigned learnSlot, learnId, learnResult;
+static uint32_t learnStart;
 
 void scope_suspend(void)
 {
     uint32_t mask=__get_PRIMASK();
     __disable_irq();
     EXTI->IMR &= ~TSOP_GPIO_nr;
-    lease=active=measuring=seq=owner=token=0;
+    lease=active=measuring=seq=owner=token=learning=learnResult=0;
     __set_PRIMASK(mask);
 }
 
@@ -63,6 +66,7 @@ void EXTI2_IRQHandler(void)
     unsigned high=!!(TSOP_GPIO->IDR & TSOP_GPIO_nr);
     unsigned dt=(now-edge)/ticks;
     if(measuring){
+        if(learning && (received&1) && dt>=65000u) return;
         if(!started){
             if(high) return;
             started=1;
@@ -148,6 +152,8 @@ static int emit(unsigned channel,const uint16_t *data,unsigned n,unsigned hz,int
     uint16_t pin=0;
     NrPortuNaPortZewn(t_ir[channel],&gpio,&pin);
     if(!gpio || !pin) return 0;
+    // Autonomous TX has priority. Never learn our own output.
+    if(!feedback && (lease || learning)) scope_suspend();
     if(feedback) listen();
     else cycle_clock();
     // Avoid driving a pin if a debugger has disabled the cycle counter.
@@ -257,6 +263,51 @@ static int ac_packet(const char *p)
 }
 
 #define OK "HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Type: text/plain\r\n\r\n"
+// Capture in EXTI, commit in the main loop, never wait inside HTTP.
+void ir_learn_service(void)
+{
+    if(!learning) return;
+    uint32_t mask=__get_PRIMASK();
+    __disable_irq();
+    unsigned n=received;
+    int complete=started && (DWT->CYCCNT-edge)/ticks>=65000u;
+    if(!complete && !clipped && lease && HAL_GetTick()-learnStart<10000u){
+        __set_PRIMASK(mask);
+        return;
+    }
+    measuring=learning=0;
+    __set_PRIMASK(mask);
+    if(!complete || clipped || n<19 || n>IR_LIMIT || !(n&1) ||
+       !(ports()&(1u<<(learnSlot/2)))) return;
+    unsigned total=0;
+    for(unsigned i=0;i<n;i++){
+        unsigned v=rx[i];
+        if(v<60 || (!(i&1) && v>32000) || (total+=v)>800000) return;
+    }
+    learnResult=ir_store(learnSlot,(const uint16_t *)rx,n,38000);
+}
+
+static char *learn_request(const char *p)
+{
+    if(p[0]!='2' || p[1]<'1' || p[1]>'7' ||
+       (p[2]!='n' && p[2]!='f') || p[3]!=' ') return OK "!";
+    unsigned ch=p[1]-'1';
+    if(!(ports()&(1u<<ch)) || t_ir[ch]!=21+ch || learning) return OK "!";
+    scope_suspend();
+    listen();
+    uint32_t mask=__get_PRIMASK();
+    __disable_irq();
+    lease=11000;
+    active=started=received=clipped=0;
+    learnSlot=2*ch+(p[2]=='f');
+    learnStart=HAL_GetTick();
+    learning=measuring=1;
+    __set_PRIMASK(mask);
+    learnId=learnId%9999+1;
+    sprintf(reply,OK "%04u",learnId);
+    return reply;
+}
+
 static char *read_frame(unsigned after)
 {
     unsigned latest=seq;
@@ -289,6 +340,14 @@ char *ir_request(const char *r)
     const char *h=strstr(r,"\r\nX-IR: 1\r\n");
     if(!h) h=strstr(r,"\r\nx-ir: 1\r\n");
     if(h && h<stop){
+        if(!strncmp(r,"GET /ir/learn/",14)) return learn_request(r+14);
+        if(!strncmp(r,"GET /ir/status/",15)){
+            char id[8];
+            sprintf(id,"%04u ",learnId);
+            if(strncmp(r+15,id,5)) return OK "!";
+            return learning?OK "WAIT":learnResult?OK "OK":OK "!";
+        }
+        if(learning) return OK "!";
         if(!strncmp(r,"GET /ir/echo/",13)){
             const char *p=r+13;
             unsigned id=0,off=0;

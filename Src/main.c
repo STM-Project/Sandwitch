@@ -55,6 +55,7 @@
 #include "agh.h"
 #include "gpio.h"
 #include "irda.h"
+#include "../IR/ir_scope.h"
 #include "st7735/st7735.h"
 #include "st7735/fonts.h"
 #include "ili9341/core.h"
@@ -543,6 +544,7 @@ for(i=0;i<_Ile_Czujek;i++)
 //ADC_kanal(ADC_CHANNEL_7);
   while (1)
   {
+      ir_learn_service();
 
 #ifdef _LoRa
 	  Odbior_LoRa();

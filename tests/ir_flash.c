@@ -49,10 +49,15 @@ int main(void){
     assert(ir_store(13,raw,1019,36700));
     assert(ir_replay(13) && length==1019 && carrier==36700);
     flash[13][100]^=1;
-    assert(ir_replay(13) && sends==15);
+    assert(!ir_replay(13) && sends==15 && ir_saved(6)==1);
     fail=1;
     assert(!ir_store(13,raw,853,38000) && !unlocked);
     assert(flash[13][0]==65535 && !ir_replay(13));
-    flash[0][0]=67;
+    for(unsigned i=0;i<14;i++){
+        flash[i][0]=67+2*i;
+        memcpy(flash[i]+1,raw,2*flash[i][0]);
+        assert(ir_replay(i) && length==67+2*i && channel==i/2 && carrier==38000);
+    }
+    flash[0][1]=0xffff;
     assert(!ir_replay(0));
 }

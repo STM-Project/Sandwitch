@@ -40,15 +40,30 @@ static int ir_store(unsigned slot,const uint16_t *data,unsigned n,unsigned hz)
     return HAL_FLASH_Lock()==HAL_OK && ok;
 }
 
-// Return zero only for the old format so the original reader can handle it.
-int ir_replay(unsigned slot)
+// Both formats use slot 2*channel for ON and the subsequent slot for OFF.
+static int ir_frame(unsigned slot,int send)
 {
-    if(slot>=2*_Size_ir) return 1;
-    const uint16_t *p=ir_page(slot);
-    if(p[0]!=IR_MARKER) return 0;
-    unsigned n=p[1],hz=p[2];
-    if(n>=3 && n<=IR_LIMIT && (n&1) && hz>=36000 && hz<=40000 &&
-       ir_crc(p+4,n,hz)==p[3] && (ports()&(1u<<(slot/2))))
-        emit(slot/2,p+4,n,hz,0);
-    return 1;
+    if(slot>=2*_Size_ir || !(ports()&(1u<<(slot/2)))) return 0;
+    const uint16_t *p=ir_page(slot), *data;
+    unsigned n,hz;
+    if(p[0]==IR_MARKER){
+        n=p[1]; hz=p[2]; data=p+4;
+        if(n<3 || n>IR_LIMIT || !(n&1) || hz<36000 || hz>40000 ||
+           ir_crc(data,n,hz)!=p[3]) return 0;
+    }else{
+        // Old TSOP pages hold only a count and alternating durations.
+        n=p[0]; hz=38000; data=p+1;
+        if(n<3 || n>800) return 0;
+        for(unsigned i=0;i<n;i++) if(!data[i] || data[i]>60000) return 0;
+        if(!(n&1)) --n; // trailing idle
+    }
+    return !send || emit(slot/2,data,n,hz,0);
+}
+
+int ir_replay(unsigned slot){ return ir_frame(slot,1); }
+
+unsigned ir_saved(unsigned channel)
+{
+    if(channel>=_Size_ir) return 0;
+    return ir_frame(2*channel,0) | (ir_frame(2*channel+1,0)<<1);
 }

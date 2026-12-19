@@ -28,6 +28,10 @@ short RotCzasNext;
 unsigned char NrRot, RotDoby;
 
 int wstrz;
+int RotacjaOnCzyOFF(void);
+void Rotacja(void);
+void Redudancja0_po_RST(void);
+void rotationReset(void);
 
 RTC_HandleTypeDef hrtc;
 

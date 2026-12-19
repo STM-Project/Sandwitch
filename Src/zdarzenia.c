@@ -470,7 +470,8 @@ void ZapisZdarzenia(char TypZda, int RodzZda, int NrZda)
 
 	   	        for(i=0;i<_Size_wy;i++)
 	      		    {
-	   	              /*   if(t_wy[i]==31) ss=6;   //to dla routi
+                        if(!Const.s_Rot[0].ma[i]) continue;
+                        /*   if(t_wy[i]==31) ss=6;   //to dla routi
 	   	            else if(t_wy[i]==32) ss=7;
 	   	            else if(t_wy[i]==33) ss=8;
 	   	            else if(t_wy[i]==21) ss=3;

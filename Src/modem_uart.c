@@ -6024,6 +6024,7 @@ void modem_uart()
 
 	 }
 
+	 if(RotacjaOnCzyOFF()==1) Rotacja();
 	 if(email_enc>0) goto omin_mmm2;
 
 	    if(start==1)
@@ -6068,7 +6069,7 @@ void modem_uart()
 
 	  }
 
-	  if(RotacjaOnCzyOFF()==1) Rotacja();
+
 
 
 /*
@@ -7652,32 +7653,7 @@ if(email==0){
   		//else   HttpAuthEsp(buf_rx2);
 
 
-	     if(WhichPage==900)  //IRprg
-		 {
-			WhichPage=WhichPage_p;
-			i= WyszukujPortElement(t_ir, _Size_ir, t_wy[WhichPage_p-500-1]);
-           i=2*i;
-			 sprintf(buf_p,"\r\nPrg IR:%d  ",i+1);  dbg3(buf_p);
-			 while(do_buf_kod_pilota()==0);
-			 Flash_in_progr_16( i*FLASH_PAGE_SIZE+_AdrFlashToIR, &buf_irda[0], (int)buf_irda[0]+1);
-			 sprintf(buf_p," %d  ",buf_irda[0]); dbg3(buf_p);
-		     dbg3("OK  ");
-
-		 }
-	     else if(WhichPage==901)  //IRprg
-		 {
-			WhichPage=WhichPage_p;
-			i= WyszukujPortElement(t_ir, _Size_ir, t_wy[WhichPage_p-500-1]);
-           i=2*i+1;
-			 sprintf(buf_p,"\r\nPrg IR:%d  ",i+1);  dbg3(buf_p);
-			 while(do_buf_kod_pilota()==0);
-			 Flash_in_progr_16( i*FLASH_PAGE_SIZE+_AdrFlashToIR, &buf_irda[0], (int)buf_irda[0]+1);
-			 sprintf(buf_p," %d  ",buf_irda[0]); dbg3(buf_p);
-		     dbg3("OK  ");
-
-		 }
-
-  		   if(WhichPage==5)
+	     if(WhichPage==5)
   		   {
   			  SearchWifiFunction();
   			  delay_funkc[2]=1;
