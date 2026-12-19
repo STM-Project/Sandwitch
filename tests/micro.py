@@ -36,13 +36,13 @@ int main(void){
  assert(microMode());
  assert(strstr(microRequest("GET /micro HTTP/1.1",b,0),"value=1 checked"));
  puts(strstr(b,"<!doctype"));
- unsigned list[]={5,6,7,8,9,10,28,21,22,23,24,33},count=0;
+ unsigned list[]={5,6,7,8,9,10,28,21,22,23,24,25},count=0;
  for(unsigned i=0;i<33;i++){
    count+=panelVisible(i+1);
    assert(panelPort(i)==(i<12?list[i]:0));
    if(i<12)assert(panelVisible(list[i]));
  }
- assert(count==12);
+ assert(count==12 && panelVisible(25) && !panelVisible(33));
  fail=1;assert(strstr(microRequest("GET /micro?m=0 HTTP/1.1",b,1),"500") && microMode());
  fail=0;assert(strstr(microRequest("GET /micro?m=0 HTTP/1.1",b,1),"200") && !microMode());
  for(unsigned i=0;i<33;i++)assert(panelPort(i)==i+1 && panelVisible(i+1));
