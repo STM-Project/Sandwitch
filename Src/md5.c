@@ -159,6 +159,8 @@ static void Transform (uint32_t *buf, uint32_t *in)
   buf[3] += d;
 }
 
+void MD5Update(MD5_CTX *mdContext, const unsigned char *inBuf, unsigned int inLen);
+
 void MD5Final (MD5_CTX *mdContext)
 {
   uint32_t in[16];
@@ -198,7 +200,7 @@ void MD5Final (MD5_CTX *mdContext)
 }
 
 
-void MD5Update (MD5_CTX *mdContext, unsigned char *inBuf, unsigned int inLen)
+void MD5Update (MD5_CTX *mdContext, const unsigned char *inBuf, unsigned int inLen)
 {
   uint32_t in[16];
   int mdi;

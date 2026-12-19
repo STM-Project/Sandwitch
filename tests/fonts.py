@@ -1,0 +1,62 @@
+"""Compare all TFT address windows and pixel bytes with the original bitmaps."""
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+generator = runpy.run_path(str(root/'tools/build_fonts.py'))
+assert generator['generate']() == generator['target'].read_text()
+directory = root/'Src/st7735'
+spi = (directory/'st7735.c').read_text('latin1')
+code = r'''
+#include <assert.h>
+#include "fonts.h"
+#define ST7735_WIDTH 160
+#define ST7735_HEIGHT 128
+#define dbg3(x)
+static unsigned width,height,count,windows,selected;
+static uint32_t bitmap[64];
+static void ST7735_Select(void){assert(!selected++);}
+static void ST7735_Unselect(void){assert(!--selected);}
+static void ST7735_SetAddressWindow(int x,int y,int x1,int y1){
+    assert(selected && x==3 && y==5+windows && x1==2+width && y1==4+height);
+    assert(count==width*windows++);
+}
+static void ST7735_WriteData(uint8_t *data,unsigned len){
+    assert(len==2 && selected && count<width*height);
+    int set=bitmap[count/width] & (0x80000000u >> (count%width));
+    assert(data[0]==(set?0x12:0xab) && data[1]==(set?0x34:0xcd));
+    count++;
+}
+''' + spi[spi.index('#include "font_rows.inc"'):spi.index('void ST7735_DrawRectangle(')] + r'''
+int main(void){
+    const uint16_t *small[]={Font7x10, Font11x18, Font16x26};
+    int widths[]={7,11,16,32}, heights[]={10,18,26,64};
+    for(int f=0; f<4; ++f) {
+        width=widths[f]; height=heights[f];
+        for(unsigned c=1;c<256;c++) {
+            char text[]={(char)c,0};
+            unsigned glyph=c-32;
+            if(glyph>=(f==3?32:95)) glyph=0;
+            for(unsigned i=0; i<height; ++i) {
+                unsigned k=glyph*height+i;
+                if(f==3){
+                    bitmap[i]=0;
+                    for(int j=0;j<4;j++) bitmap[i]=bitmap[i]<<8|Font32x64[k*4+j];
+                } else bitmap[i]=(uint32_t)small[f][k]<<16;
+            }
+            windows=count=0;
+            ST7735_WriteString(3,5,text,f+1,0x1234,0xabcd);
+            assert(!selected && count==width*height && windows==height);
+        }
+    }
+}
+'''
+with tempfile.TemporaryDirectory() as tmp:
+    exe = Path(tmp)/'fonts'
+    subprocess.run(['gcc','-std=c11','-fsanitize=undefined,address','-fno-sanitize-recover=all',
+                    '-no-pie','-I',str(directory),'-x','c','-','-o',str(exe)],
+                   input=code,text=True,check=True)
+    subprocess.run([exe],check=True)
+print('OK TFT 317 glyphs, 4 sizes, invalid characters, address windows and pixel stream')

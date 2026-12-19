@@ -32,9 +32,28 @@ void ServiceEOL(int i)
 
 }
 
+// The relay assignment can be cleared or changed during the hold time.
+static void inputRelay(int i,int on)
+{
+    unsigned port=Const.s_WE[i].pk;
+    if(!port || port>_Size_port || Const.s_GPIO[port-1].val!=0) return;
+    for(int j=0;j<_Size_wy;j++){
+        if(t_wy[j]!=port) continue;
+        unsigned mask=1u<<(j%16);
+        if(on) Const.s_WY[j/16].val|=mask;
+        else Const.s_WY[j/16].val&=~mask;
+        GPIO_PK(j);
+        ZapisZdarzenia(_ZdaWEPK,on ? _WEPKON : _WEPKOFF,j);
+        sprintf(buf_p,"  PK %u %s ",port,on ? "ON" : "OFF");
+        dbg3(buf_p);
+        if(on) Var.delay_wepk[i]=1;
+        break;
+    }
+}
+
 void WejsciaSMS()
 {
-   int i,j,is,ix;
+   int i,j,is;
 
    for(i=0;i<_Size_port;i++)
    {
@@ -49,7 +68,7 @@ void WejsciaSMS()
 		      if(j==_Size_we) goto end_we111;
 
 		      if(Const.s_GPIO[i].val==4) goto dffdghrrf;
-
+		      if(Var.wsk_we[j]&EOL_ADC_INVALID) continue;
 
 		  if(((Var.eol[j/16]>>(j-16*(j/16)))&0x0001)>0)  //EOL uszkodzenie lini
 		  {
@@ -98,6 +117,8 @@ void WejsciaSMS()
    is=sms_wsk[_Size_sms_wsk-1];
    for(i=0;i<_Size_we;i++)
    {
+      // Do not advance a pending alarm or switch its relay on missing samples.
+      if(Var.wsk_we[i]&EOL_ADC_INVALID) continue;
   	  if(Var.delay_we[i]>0)
   	  {
   		 if(Var.delay_we[i]>Const.s_WE[i].czas_reak)
@@ -110,16 +131,6 @@ void WejsciaSMS()
   				    sms_wsk[is++]=t_we[i];  //port
   				    sms_wsk[is++]=1;    ZapisZdarzenia(_ZdaWeZwRo,_WeRoz,i);   dbg3(" W1 SMS ");   Var.logicWe|=(1<<(t_we[i]-1));
   				 }
-
-				 /*if(Const.s_WE[i].pk>0)
-				 {   ix=Const.s_WE[i].pk-1;
-					 if(Const.s_GPIO[ix].val==0)
-					 {
-						 for(j=0;j<_Size_wy;j++){ if((ix+1)==t_wy[j]) break; }
-						 Const.s_WY[j/16].val&=~(1<<(j-16*(j/16)));  GPIO_PK(ix);   sprintf(buf_p,"  PK %d ON ",ix+1); dbg3(buf_p);
-					 }
-				 }*/
-
   			 }
   			 else if((Var.wsk_we[i]&0x03)==2)   //zwarcie
   			 {
@@ -130,15 +141,7 @@ void WejsciaSMS()
   				    sms_wsk[is++]=2;    ZapisZdarzenia(_ZdaWeZwRo,_WeZwa,i);   dbg3(" W2 SMS ");  Var.logicWe&=~(1<<(t_we[i]-1));
   				 }
 
-				 if(Const.s_WE[i].pk>0)
-				 {	 ix=Const.s_WE[i].pk-1;
-					 if(Const.s_GPIO[ix].val==0)
-					 {
-					      for(j=0;j<_Size_wy;j++){ if((ix+1)==t_wy[j]) break; }
-					      Const.s_WY[j/16].val|=(1<<(j-16*(j/16)));  GPIO_PK(j); ZapisZdarzenia(_ZdaWEPK,_WEPKON,j);  sprintf(buf_p,"  PK %d ON ",ix+1); dbg3(buf_p);
-					      Var.delay_wepk[i]=1;
-					 }
-				 }
+				 inputRelay(i,1);
 
   			 }
   			 else if((Var.wsk_we[i]&0x03)==3)   //uszkodzenie EOL
@@ -147,17 +150,7 @@ void WejsciaSMS()
   				 sms_wsk[is++]='W';  if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); return; }
   				 sms_wsk[is++]=t_we[i];   //port
   				 sms_wsk[is++]=3;    ZapisZdarzenia(_ZdaWeZwRo,_WeUsz,i);   dbg3(" W3 SMS ");
-
-
-				 if(Const.s_WE[i].pk>0)
-				 {	 ix=Const.s_WE[i].pk-1;
-					 if(Const.s_GPIO[ix].val==0)
-					 {
-					      for(j=0;j<_Size_wy;j++){ if((ix+1)==t_wy[j]) break; }
-					      Const.s_WY[j/16].val|=(1<<(j-16*(j/16)));  GPIO_PK(j); ZapisZdarzenia(_ZdaWEPK,_WEPKON,j);  sprintf(buf_p,"  PK %d ON ",ix+1); dbg3(buf_p);
-					      Var.delay_wepk[i]=1;
-					 }
-				 }
+				 inputRelay(i,1);
 
   			 }
   			 Var.delay_we[i]=0;
@@ -183,13 +176,8 @@ void WejsciaSMS()
      		 Var.delay_wepk[i]++;
      		 if(Var.delay_wepk[i]>Const.s_WE[i].czas_przyt)
      		 {
-     			 ix=Const.s_WE[i].pk-1;
-     			 if(Const.s_GPIO[ix].val==0)
-     			 {
-     			  	  for(j=0;j<_Size_wy;j++){ if((ix+1)==t_wy[j]) break; }
-     			  	  Const.s_WY[j/16].val&=~(1<<(j-16*(j/16)));  GPIO_PK(j);   ZapisZdarzenia(_ZdaWEPK,_WEPKOFF,j);  sprintf(buf_p,"  PK %d OFF ",ix+1); dbg3(buf_p);
-     			 }
-     			 Var.delay_wepk[i]=0;
+                 inputRelay(i,0);
+                 Var.delay_wepk[i]=0;
      		 }
      	 }
 

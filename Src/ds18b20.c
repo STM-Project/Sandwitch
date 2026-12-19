@@ -452,15 +452,29 @@ void start_DS18B20(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
 		sprintf(Temperatura, "%c%d%d.%d",cccc,((tempp1 >> 4) & 0x00FF)/10,((tempp1 >> 4) & 0x00FF)%10,((tempp1 & 0x000F)*6)/10);
  */
 
+int WyszukajNrCzujkiDlaPortu_2(int port);
+
+// Bits 0..31 represent temperatures, bits 32..63 represent humidity.
+// The second channel belongs to the same physical DHT port, even when
+// other DHT sensors appear between the two entries in the configuration.
+static uint64_t alarmInputMask(int index)
+{
+    unsigned port=Const.s_Czujki[index].addr_DS[8];
+    unsigned bit=port-1;
+    if(Const.s_GPIO[bit].val==9 && WyszukajNrCzujkiDlaPortu_2(port)==index)
+        bit+=32;
+    return UINT64_C(1)<<bit;
+}
+
 void sprawdz_prog_temp(void)
 {
 
- int iy,i,j,is,aa;    iy=0;
+ int i,is;
 
 
  for(i=0;i<_Size__s_Czujki_info;i++)
  {
-  if(Const.s_Czujki[i].addr_DS[8]>0)
+  if(Const.s_Czujki[i].addr_DS[8]>0 && Const.s_Czujki[i].addr_DS[8]<=32)
   {
 	  //sprintf(buf_p," 0x%x ",Var.value[i] ); dbg3(buf_p);
 	if(Var.value[i]!=0x7fff)
@@ -563,19 +577,10 @@ void sprawdz_prog_temp(void)
   }//}
  }
 
- aa=0;
-
  is=sms_wsk[_Size_sms_wsk-1];
  for(i=0;i<_Size__s_Czujki_info;i++)
- { if(Const.s_Czujki[i].addr_DS[8]>0)
+ { if(Const.s_Czujki[i].addr_DS[8]>0 && Const.s_Czujki[i].addr_DS[8]<=32)
    {
-
-
-	 if(Const.s_GPIO[ Const.s_Czujki[i].addr_DS[8]-1 ].val==9) aa++;   //operacja dla Logic wyodrebnienie DHT tem i wilg dla logicOper
-	 else aa=0;
-
-
-
 	  if(Var.delay_czujki[i]>0)
 	  {
 		 if(Var.delay_czujki[i]>Const.s_Czujki[i].czas_reak)
@@ -585,7 +590,8 @@ void sprawdz_prog_temp(void)
 				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); }
 				 else
 				 {
-				    sms_wsk[is++]='T';    ZapisZdarzenia(_ZdaTempWilg,_TempPowPmax1,i);  dbg3("  Prg1> ");        if(aa==2) Var.logicTemp|=(((uint64_t)1<<(Const.s_Czujki[i].addr_DS[8]-1))<<32);  else Var.logicTemp|=(1<<(Const.s_Czujki[i].addr_DS[8]-1));
+				    sms_wsk[is++]='T';    ZapisZdarzenia(_ZdaTempWilg,_TempPowPmax1,i);  dbg3("  Prg1> ");
+                    Var.logicTemp|=alarmInputMask(i);
 				    sms_wsk[is++]=i+1;
 				    sms_wsk[is++]=3;
 				 }
@@ -596,7 +602,8 @@ void sprawdz_prog_temp(void)
 				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! ");  }
 				 else
 				 {
-				    sms_wsk[is++]='T';   ZapisZdarzenia(_ZdaTempWilg,_TempNorm1,i);   dbg3("  Prg1= ");           if(aa==2) Var.logicTemp&=~(((uint64_t)1<<(Const.s_Czujki[i].addr_DS[8]-1))<<32);  else Var.logicTemp&=~(1<<(Const.s_Czujki[i].addr_DS[8]-1));
+				    sms_wsk[is++]='T';   ZapisZdarzenia(_ZdaTempWilg,_TempNorm1,i);   dbg3("  Prg1= ");
+                    Var.logicTemp&=~alarmInputMask(i);
 				    sms_wsk[is++]=i+1;
 				    sms_wsk[is++]=2;
 				 }
@@ -607,7 +614,8 @@ void sprawdz_prog_temp(void)
 				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); }
 				 else
 				 {
-				    sms_wsk[is++]='T';   ZapisZdarzenia(_ZdaTempWilg,_TempPonPmin1,i);   dbg3(" Prg1< ");       if(aa==2) Var.logicTemp|=(((uint64_t)1<<(Const.s_Czujki[i].addr_DS[8]-1))<<32);  else Var.logicTemp|=(1<<(Const.s_Czujki[i].addr_DS[8]-1));
+				    sms_wsk[is++]='T';   ZapisZdarzenia(_ZdaTempWilg,_TempPonPmin1,i);   dbg3(" Prg1< ");
+                    Var.logicTemp|=alarmInputMask(i);
 				    sms_wsk[is++]=i+1;
 				    sms_wsk[is++]=1;
 				 }
@@ -623,20 +631,11 @@ void sprawdz_prog_temp(void)
 
 
 
- aa=0;
-
  is=sms_wsk[_Size_sms_wsk-1];
  for(i=0;i<_Size__s_Czujki_info;i++)
  {
-	if(Const.s_Czujki[i].addr_DS[8]>0)
+	if(Const.s_Czujki[i].addr_DS[8]>0 && Const.s_Czujki[i].addr_DS[8]<=32)
     {
-
-
-		 if(Const.s_GPIO[ Const.s_Czujki[i].addr_DS[8]-1 ].val==9) aa++;   //operacja dla Logic wyodrebnienie DHT tem i wilg dla logicOper
-		 else aa=0;
-
-
-
 	  if(Var.delay_czujki2[i]>0)
 	  {
 		 if(Var.delay_czujki2[i]>Const.s_Czujki[i].czas_reak)
@@ -646,7 +645,8 @@ void sprawdz_prog_temp(void)
 				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); }
 				 else
 				 {
-				    sms_wsk[is++]='D';   ZapisZdarzenia(_ZdaTempWilg,_TempPowPmax2,i);  dbg3(" Prg2> ");      if(aa==2) Var.logicTemp|=(((uint64_t)1<<(Const.s_Czujki[i].addr_DS[8]-1))<<32);  else Var.logicTemp|=(1<<(Const.s_Czujki[i].addr_DS[8]-1));
+				    sms_wsk[is++]='D';   ZapisZdarzenia(_ZdaTempWilg,_TempPowPmax2,i);  dbg3(" Prg2> ");
+                    Var.logicTemp|=alarmInputMask(i);
 				    sms_wsk[is++]=i+1;
 				    sms_wsk[is++]=3;
 				 }
@@ -657,7 +657,8 @@ void sprawdz_prog_temp(void)
 				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! ");  }
 				 else
 				 {
-				    sms_wsk[is++]='D';   ZapisZdarzenia(_ZdaTempWilg,_TempNorm2,i);   dbg3(" Prg2= ");       if(aa==2) Var.logicTemp&=~(((uint64_t)1<<(Const.s_Czujki[i].addr_DS[8]-1))<<32);  else Var.logicTemp&=~(1<<(Const.s_Czujki[i].addr_DS[8]-1));
+				    sms_wsk[is++]='D';   ZapisZdarzenia(_ZdaTempWilg,_TempNorm2,i);   dbg3(" Prg2= ");
+                    Var.logicTemp&=~alarmInputMask(i);
 				    sms_wsk[is++]=i+1;
 				    sms_wsk[is++]=2;
 				 }
@@ -668,7 +669,8 @@ void sprawdz_prog_temp(void)
 				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); }
 				 else
 				 {
-				    sms_wsk[is++]='D';   ZapisZdarzenia(_ZdaTempWilg,_TempPonPmin2,i);  dbg3(" Prg2< ");     if(aa==2) Var.logicTemp|=(((uint64_t)1<<(Const.s_Czujki[i].addr_DS[8]-1))<<32);  else Var.logicTemp|=(1<<(Const.s_Czujki[i].addr_DS[8]-1));
+				    sms_wsk[is++]='D';   ZapisZdarzenia(_ZdaTempWilg,_TempPonPmin2,i);  dbg3(" Prg2< ");
+                    Var.logicTemp|=alarmInputMask(i);
 				    sms_wsk[is++]=i+1;
 				    sms_wsk[is++]=1;
 				 }
@@ -688,79 +690,49 @@ void sprawdz_prog_temp(void)
 }
 
 
+int WyszukajNrCzujkiDlaPortu(int port);
+
 void ObslugaTermostatu(void)
 {
-
- int iy,i,j,is,nr_temp,jo,stop;    iy=0;
-
-
- for(i=0;i<_Size_port;i++)
+ int i;
+ for(i=0;i<_Size_wy;i++)
  {
-   stop=1;
-   if(Const.s_GPIO[i].val==11)
-   {
+     unsigned port = t_wy[i];
+     unsigned sensor = Const.s_Term[i].nr_temp;
+     unsigned channel = sensor & 0x7f;
+     int idx = -1;
+     if(port && port <= _Size_port && Const.s_GPIO[port-1].val == 11 &&
+        channel && channel <= _Size_port)
+     {
+         idx = (sensor & 0x80) ? WyszukajNrCzujkiDlaPortu_2(channel)
+                               : WyszukajNrCzujkiDlaPortu(channel);
+     }
+     if(idx < 0 || Var.value[idx] == 0x7fff)
+     {
+         // Missing sample (including a missing second channel). Keep the
+         // physical output, cancel any pending transition until data returns.
+         if(Var.delay_termost[i])
+         {
+             Var.delay_termost[i] = 0;
+             Var.wsk_termost[i] &= ~0x03;
+         }
+         continue;
+     }
+     int value = Var.value[idx];
+     int threshold = Const.s_Term[i].prog;
+     int half = Const.s_Term[i].hist / 2;
+     int state = Var.wsk_termost[i] & 0x03;
+     int next;
+     if(value > threshold + half) next = 1;
+     else if(value < threshold - half) next = 2;
+     else continue;
 
-	  for(j=0;j<_Size_wy;j++)
-	  {   if((i+1)==t_wy[j])
-          {  iy= Const.s_Term[j].nr_temp;
-             if(iy==0);
-             else break;
-          }
-	  }
-      if(j==_Size_wy) goto end_term111;
-
-
-	  //sprintf(buf_p,"\r\niy: Temp port: %d   term port: %d  -- ",iy,i+1); dbg3(buf_p);
-      for(jo=0;jo<(2*_Size_te);jo++)
-	  {
-	 	 if(Const.s_Czujki[jo].addr_DS[8]==(0x7F&iy))
-	 	 {
-	 		if((iy&0x80)>0)
-	 		{
-	 		   for(is=jo+1;is<(2*_Size_te);is++)
-	  	       {
-	  	    	  if(Const.s_Czujki[is].addr_DS[8]==(0x7F&iy)) break;
-	  	       }
-	 		   stop=0; nr_temp=is; break;
-	 		}
-	 		else
-	 		{
-	 		   stop=0; nr_temp=jo;     break;
-	 		}
-
-	 	 }
-	  }
-
-      if(stop==0)
-      {	  //sprintf(buf_p,"f %d %d  ",nr_temp,Const.s_Czujki[nr_temp].addr_DS[8]); dbg3(buf_p);
-    	  if(Const.s_Czujki[nr_temp].addr_DS[8]>0)
-		   { dbg3("@");
-				if(Var.value[nr_temp]!=0x7fff)
-				{
-					  if(Var.value[nr_temp] > (Const.s_Term[j].prog + Const.s_Term[j].hist/2))
-					  {   // dbg3("F");
-						   if(((Var.wsk_termost[j]&0x03)==0)||((Var.wsk_termost[j]&0x03)==2))
-						   {//dbg3("M");
-							   Var.wsk_termost[j]&=~0x03; Var.wsk_termost[j]|=0x01;   if(Var.delay_termost[j]==0) Var.delay_termost[j]=1; else Var.delay_termost[j]=0;
-						   }
-
-					  }
-					  else if(Var.value[nr_temp] < (Const.s_Term[j].prog - Const.s_Term[j].hist/2))
-					  {     //dbg3("G");
-						   if(((Var.wsk_termost[j]&0x03)==0)||((Var.wsk_termost[j]&0x03)==1))
-						   {//dbg3("A");
-							   Var.wsk_termost[j]&=~0x03; Var.wsk_termost[j]|=0x02;   if(Var.delay_termost[j]==0) Var.delay_termost[j]=1; else Var.delay_termost[j]=0;
-						   }
-
-					  }
-				}
-		   }
-      }
-   }
-   end_term111:
-   asm("nop");
+     if(state == 0 || state == 3 - next)
+     {
+         Var.wsk_termost[i] = (Var.wsk_termost[i] & ~0x03) | next;
+         Var.delay_termost[i] = Var.delay_termost[i] ? 0 : 1;
+     }
  }
-
 
  for(i=0;i<_Size_wy;i++)
  {

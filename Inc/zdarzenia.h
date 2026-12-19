@@ -11,6 +11,8 @@
 
 uint32_t adr_flash_SesjaLogGSM, adr_flash_SesjaLogGSM_read;
 uint32_t adr_flash_Obraz, adr_flash_Obraz_read;
+int OdczytSesjiSMTP(int first);
+int recorderHasRow(uint32_t end, uint32_t size);
 
 
 

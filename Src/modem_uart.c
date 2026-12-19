@@ -106,6 +106,7 @@ char Received[2],buf_rx[_Size_buf_rx],ab;
 int li,pos,it,wsk,licz_start, licz_cclk;
 
 char licz_brak_Sim;
+static volatile uint8_t gsmOffNotice;
 
 uint32_t a;
 
@@ -117,7 +118,6 @@ char Received3[2],buf_rx3[_Size_buf_rx3];
 int li3,pos3,it3;
 
 char dataIn[1];
-extern int timer_main;
 
 char *ptr,*ptr1,*ptr2;
 int op;
@@ -127,8 +127,9 @@ char at_send[30];
 
 int LoraSynchro;
 
-uint32_t sms_czas_pk[33], sms_czas_pk_start[33], flaga_pk_[33], dzwonBlok;
-uint32_t godz_,min_,sec_;
+// Timed SMS commands use the mapped output index, not the physical port.
+static uint32_t sms_czas_pk[_Size_wy], sms_czas_pk_start[_Size_wy];
+static uint8_t flaga_pk_[_Size_wy], dzwonBlok;
 
 void send_Http()
 {
@@ -185,6 +186,17 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 
 
 
+// HAL aborts DMA reception on framing errors and overruns. Discard the
+// incomplete ESP response and rearm only the idle receiver, leaving TX alone.
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if(huart == &huart1 && huart->RxState == HAL_UART_STATE_READY) {
+        it2=0;
+        buf_rx2[0]=0;
+        HAL_UART_Receive_DMA(huart, Received2, 1);
+    }
+}
+
 void ResumptionReceiveDataFromGSM(void)
 {
 	int i;  //dbg3(buf_rx);
@@ -194,10 +206,15 @@ void ResumptionReceiveDataFromGSM(void)
 }
 void ResumptionReceiveDataFromWifi(void)
 {
-	int i;
-	for(i=0;i<_Size_BufWifi;i++) buf_rx2[i]=0;
-	HAL_UART_Receive_DMA(&huart1, Received2, 1);
-	it2=0;
+    // Keep the bulk clear interruptible. Publish an empty string and its
+    // write cursor together, before the next received byte can be appended.
+    memset(buf_rx2, 0, _Size_BufWifi);
+    uint32_t mask = __get_PRIMASK();
+    __disable_irq();
+    it2=0;
+    buf_rx2[0]=0;
+    __set_PRIMASK(mask);
+    HAL_UART_Receive_DMA(&huart1, Received2, 1);
 }
 void ResumptionReceiveDataFromDebug(void)
 {
@@ -241,116 +258,33 @@ void CzyJestCosNaWykresie()
 
 }
 
-void PrzeliczLicznik(int nr_licz, int nr_val, char *buf)
+static void formatImpulse(int channel, int period, char *buf, int width)
 {
-    int i,j;
-	uint32_t poprzecinku, dzies, ulam, pom;
-
-	i=nr_licz;
-	j=nr_val;
-
-      if(Const.s_Imp[i].licz<=10)     poprzecinku=10;
- else if(Const.s_Imp[i].licz<=100)    poprzecinku=100;
- else if(Const.s_Imp[i].licz<=1000)   poprzecinku=1000;
- else if(Const.s_Imp[i].licz<=10000)  poprzecinku=10000;
- else if(Const.s_Imp[i].licz<=100000) poprzecinku=100000;
-
-
-    dzies=   (Const.s_Imp[i].value[j]*Const.s_Imp[i].wart)/Const.s_Imp[i].licz;
-
-
-    pom=  ((Const.s_Imp[i].value[j]*Const.s_Imp[i].wart*Const.s_Imp[i].licz)/Const.s_Imp[i].licz)  -  (dzies*Const.s_Imp[i].licz);
-
-  ulam= (pom*poprzecinku)/Const.s_Imp[i].licz;
-
-if((Const.s_Imp[i].licz==1)&&(Const.s_Imp[i].wart==1)) sprintf(buf,"%10d %s               ",dzies,Const.s_Imp[i].jedn);
-else
-{
-        if(Const.s_Imp[i].licz<=10)     sprintf(buf,"%10d.%01d %s         ",dzies,ulam,Const.s_Imp[i].jedn);
-   else if(Const.s_Imp[i].licz<=100)    sprintf(buf,"%10d.%02d %s         ",dzies,ulam,Const.s_Imp[i].jedn);
-   else if(Const.s_Imp[i].licz<=1000)   sprintf(buf,"%10d.%03d %s         ",dzies,ulam,Const.s_Imp[i].jedn);
-   else if(Const.s_Imp[i].licz<=10000)  sprintf(buf,"%10d.%04d %s         ",dzies,ulam,Const.s_Imp[i].jedn);
-   else if(Const.s_Imp[i].licz<=100000) sprintf(buf,"%10d.%05d %s         ",dzies,ulam,Const.s_Imp[i].jedn);
+    const struct s_Impuls *cfg=&Const.s_Imp[channel];
+    uint32_t whole, fraction;
+    int digits=PrzeliczEtrValue(channel,period,&whole,&fraction);
+    int n;
+    if(!digits) n=sprintf(buf,"%*s",width,"--");
+    else if(cfg->licz==1 && cfg->wart==1) n=sprintf(buf,"%*u",width,(unsigned)whole);
+    else n=sprintf(buf,"%*u.%0*u",width,(unsigned)whole,digits,(unsigned)fraction);
+    sprintf(buf+n," %.5s%s",cfg->jedn,!width ? "" : cfg->licz==1 && cfg->wart==1 ?
+            "               " : "         ");
 }
 
-  //sprintf(buf,"%10d",ulam);
+void PrzeliczLicznik(int channel, int period, char *buf)
+{
+    formatImpulse(channel,period,buf,10);
 }
 
-
-void PrzeliczLicznik_wstep(int nr_licz, int nr_val, char *buf)
+void PrzeliczLicznik_wstep(int channel, int period, char *buf)
 {
-    int i,j;
-	uint32_t poprzecinku, dzies, ulam, pom;
-
-	i=nr_licz;
-	j=nr_val;
-
-      if(Const.s_Imp[i].licz<=10)     poprzecinku=10;
- else if(Const.s_Imp[i].licz<=100)    poprzecinku=100;
- else if(Const.s_Imp[i].licz<=1000)   poprzecinku=1000;
- else if(Const.s_Imp[i].licz<=10000)  poprzecinku=10000;
- else if(Const.s_Imp[i].licz<=100000) poprzecinku=100000;
-
-
-    dzies=   (Const.s_Imp[i].value[j]*Const.s_Imp[i].wart)/Const.s_Imp[i].licz;
-
-
-    pom=  ((Const.s_Imp[i].value[j]*Const.s_Imp[i].wart*Const.s_Imp[i].licz)/Const.s_Imp[i].licz)  -  (dzies*Const.s_Imp[i].licz);
-
-  ulam= (pom*poprzecinku)/Const.s_Imp[i].licz;
-
-  if((Const.s_Imp[i].licz==1)&&(Const.s_Imp[i].wart==1)) sprintf(buf,"%d %s",dzies,Const.s_Imp[i].jedn);
-  else
-  {
-          if(Const.s_Imp[i].licz<=10)     sprintf(buf,"%d.%01d %s",dzies,ulam,Const.s_Imp[i].jedn);
-     else if(Const.s_Imp[i].licz<=100)    sprintf(buf,"%d.%02d %s",dzies,ulam,Const.s_Imp[i].jedn);
-     else if(Const.s_Imp[i].licz<=1000)   sprintf(buf,"%d.%03d %s",dzies,ulam,Const.s_Imp[i].jedn);
-     else if(Const.s_Imp[i].licz<=10000)  sprintf(buf,"%d.%04d %s",dzies,ulam,Const.s_Imp[i].jedn);
-     else if(Const.s_Imp[i].licz<=100000) sprintf(buf,"%d.%05d %s",dzies,ulam,Const.s_Imp[i].jedn);
-  }
-
-
-  //sprintf(buf,"%10d",ulam);
+    formatImpulse(channel,period,buf,0);
 }
 
-void PrzeliczLicznikKolejny(int nr_licz, int nr_val, char *buf)
+void PrzeliczLicznikKolejny(int channel, int period, char *buf)
 {
-    int i,j,k;
-	uint32_t poprzecinku, dzies, ulam, pom;
-
-	i=nr_licz;
-	j=nr_val;
-
-      if(Const.s_Imp[i].licz<=10)     poprzecinku=10;
- else if(Const.s_Imp[i].licz<=100)    poprzecinku=100;
- else if(Const.s_Imp[i].licz<=1000)   poprzecinku=1000;
- else if(Const.s_Imp[i].licz<=10000)  poprzecinku=10000;
- else if(Const.s_Imp[i].licz<=100000) poprzecinku=100000;
-
-
-    dzies=   (Const.s_Imp[i].value[j]*Const.s_Imp[i].wart)/Const.s_Imp[i].licz;
-
-
-    pom=  ((Const.s_Imp[i].value[j]*Const.s_Imp[i].wart*Const.s_Imp[i].licz)/Const.s_Imp[i].licz)  -  (dzies*Const.s_Imp[i].licz);
-
-  ulam= (pom*poprzecinku)/Const.s_Imp[i].licz;
-
-if((Const.s_Imp[i].licz==1)&&(Const.s_Imp[i].wart==1)) sprintf(buf,"%10d      ",dzies);
-else
-{
-        if(Const.s_Imp[i].licz<=10)     sprintf(buf,"%10d.%01d    ",dzies,ulam);
-   else if(Const.s_Imp[i].licz<=100)    sprintf(buf,"%10d.%02d   ",dzies,ulam);
-   else if(Const.s_Imp[i].licz<=1000)   sprintf(buf,"%10d.%03d  ",dzies,ulam);
-   else if(Const.s_Imp[i].licz<=10000)  sprintf(buf,"%10d.%04d ",dzies,ulam);
-   else if(Const.s_Imp[i].licz<=100000) sprintf(buf,"%10d.%05d",dzies,ulam);
-}
-
-if(j==0)
-{
-	  k=strlen(buf);   sprintf(&buf[k]," %s       ",Const.s_Imp[i].jedn);
-}
-
-  //sprintf(buf,"%10d",ulam);
+    PrzeliczLicznikRej(channel,Const.s_Imp[channel].value[period],buf);
+    if(period==0) sprintf(buf+16," %.5s       ",Const.s_Imp[channel].jedn);
 }
 
 
@@ -522,7 +456,7 @@ void start_modem_uart()
 
 
 
-	 while(HAL_UART_Transmit_IT(&huart3, "\r\nStart Program", strlen("\r\nStart Program"))==HAL_BUSY);
+	 (void)HAL_UART_Transmit_IT(&huart3, "\r\nStart Program", strlen("\r\nStart Program"));
 
 
 	    HAL_UART_Receive_DMA(&huart4, Received, 1);
@@ -542,7 +476,7 @@ void start_modem_uart()
 
       LoraSynchro=0;
 
-      for(i=0;i<33;i++) flaga_pk_[i]=0;
+      memset(flaga_pk_,0,sizeof flaga_pk_);
 
 
 
@@ -559,20 +493,33 @@ void dbg(char* txt)
 		    ZapisSesjiLogGSM(txt, strlen(txt), &adr_flash_SesjaLogGSM);
 	      }
 	}}
-	while(HAL_UART_Transmit(&huart4,txt,strlen(txt),100)==HAL_BUSY);
+    // A stuck modem must not hold the main loop until the watchdog fires.
+    uint32_t since = HAL_GetTick();
+    while(HAL_UART_Transmit(&huart4,(uint8_t *)txt,strlen(txt),100)==HAL_BUSY) {
+        if(__get_IPSR() || __get_PRIMASK() || HAL_GetTick()-since >= 500u) break;
+    }
 }
 void dbg2(char* txt)
 {
 	while(HAL_UART_Transmit_DMA(&huart1,txt,strlen(txt))==HAL_BUSY);
 	//while(HAL_UART_Transmit(&huart2, txt, strlen(txt),10)==HAL_BUSY);
 }
+static void debugWrite(const void *data, unsigned length, unsigned timeout)
+{
+    // Do not wait for another UART owner in an ISR or when IRQs are masked.
+    if(__get_IPSR() || __get_PRIMASK()) return;
+    uint32_t start=HAL_GetTick();
+    while(HAL_UART_Transmit(&huart3,(uint8_t *)data,length,timeout)==HAL_BUSY) {
+        if(HAL_GetTick()-start >= timeout) break;
+    }
+}
 void dbg3(char* txt)
 {
-	while(HAL_UART_Transmit(&huart3,txt,strlen(txt),10)==HAL_BUSY);
+    debugWrite(txt,strlen(txt),10);
 }
 void dbg3_roz(char* txt)
 {
-	while(HAL_UART_Transmit(&huart3,txt,strlen(txt),100)==HAL_BUSY);
+    debugWrite(txt,strlen(txt),100);
 }
 
 
@@ -634,27 +581,48 @@ void send_SMS(char *tel)
 	}
 }
 
-void kopiuj_nr_tel(char *pp)
+static int smsSender(const char *header)
 {
-   int i; i=0;
-    while(*(pp+i)!='"')
-    {
-    	tel_nr[i]=*(pp+i);
-    	i++;
-    }
+    // Do not process a partial +CMT line or reply to a truncated address.
+    if(strncmp(header,"+CMT:",5)) return 0;
+    const char *from=header+5;
+    while(*from==' ') ++from;
+    if(*from!='"') return 0;
+    ++from;
+    size_t i=0;
+    while(i<sizeof tel_nr && from[i]>=' ' && from[i]!='"') ++i;
+    if(!i || i>=sizeof tel_nr || from[i]!='"') return 0;
+    memcpy(tel_nr,from,i);
     tel_nr[i]=0;
+    return 1;
 }
 
-int wpis_sms__nazwa(unsigned char *tx,unsigned char *buf)
+static void smsField(const char *text, const char *key, unsigned char *dst, size_t capacity)
 {
-   unsigned char *ptr2; int i,yy;
-   if(ptr2=strstr(buf,tx)){
-            yy=strlen(tx);   ptr2+=yy; if(*ptr2==' ') ptr2++; if(*ptr2==' ') ptr2++;  if(*ptr2==' ') ptr2++;
-      for(i=0;i<40;i++){ buf_p[i]= *(ptr2+i); if((buf_p[i]=='\r')||(buf_p[i]<0x20)) break; } buf_p[i]=0;
-	  return 1;
-   }
-   return 0;
+    const char *p=strstr(text,key);
+    if(!p) return;
+    p+=strlen(key);
+    for(int i=0; i<3 && *p==' '; ++i) ++p;
+    size_t n=0;
+    while(n<capacity && (unsigned char)p[n]>=0x20) ++n;
+    if(n>=capacity) return;
+    memcpy(dst,p,n);
+    dst[n]=0;
 }
+
+static int smsPort(const char *digits, int *two)
+{
+    if(*digits<'0' || *digits>'9') return 0;
+    int n=*digits-'0';
+    *two=digits[1]>='0' && digits[1]<='9';
+    if(*two) {
+        if(digits[2]>='0' && digits[2]<='9') return 0;
+        n=10*n+digits[1]-'0';
+    }
+    if(n<1 || n>_Size_port || !TabPort[n-1] || TabPort[n-1]>_Size_port) return 0;
+    return n;
+}
+
 int wpis_sms__temp(unsigned char *tx,unsigned char *buf)
 {
    unsigned char *ptr2;  int i,yy;      unsigned char bb[6];
@@ -688,7 +656,8 @@ int wpis_sms_minsec(unsigned char *tx,unsigned char *buf)
    unsigned char *ptr2; int i,yy;
    if(ptr2=strstr(buf,tx)){
             yy=strlen(tx);   ptr2+=yy; if(*ptr2==' ') ptr2++; if(*ptr2==' ') ptr2++;  if(*ptr2==' ') ptr2++;
-      for(i=0;i<5;i++){ buf_p[i]= *(ptr2+i);  } buf_p[i]=0;
+      memset(buf_p,0,6);
+      for(i=0;i<5 && ptr2[i];i++) buf_p[i]=ptr2[i];
       wzor_wpisu_minsec(buf_p);
 	  return 1;
    }
@@ -699,7 +668,8 @@ int wpis_sms_2x(unsigned char *tx,unsigned char *buf)
    unsigned char *ptr2; int i,yy;
    if(ptr2=strstr(buf,tx)){
             yy=strlen(tx);   ptr2+=yy; if(*ptr2==' ') ptr2++; if(*ptr2==' ') ptr2++;  if(*ptr2==' ') ptr2++;
-      for(i=0;i<2;i++){ buf_p[i]= *(ptr2+i);  } buf_p[i]=0;
+      memset(buf_p,0,3);
+      for(i=0;i<2 && ptr2[i];i++) buf_p[i]=ptr2[i];
       buf_p[0]=buf_p[0]&0x0f;
       buf_p[1]=buf_p[1]&0x0f;
 	  return 1;
@@ -711,7 +681,8 @@ int wpis_sms_tak_nie(unsigned char *tx,unsigned char *buf)
    unsigned char *ptr2; int i,yy;
    if(ptr2=strstr(buf,tx)){
             yy=strlen(tx);   ptr2+=yy; if(*ptr2==' ') ptr2++; if(*ptr2==' ') ptr2++;  if(*ptr2==' ') ptr2++;
-      for(i=0;i<3;i++){ buf_p[i]= *(ptr2+i);  } buf_p[i]=0;
+      memset(buf_p,0,4);
+      for(i=0;i<3 && ptr2[i];i++) buf_p[i]=ptr2[i];
 	  return 1;
    }
    return 0;
@@ -729,121 +700,71 @@ int wpis_sms__on_off(unsigned char *tx,unsigned char *buf)
    return 0;
 }
 
+// Reserve room for the status suffix, Ctrl-Z and NUL before appending
+// measurements. Retain the original ordering and cutoffs for replies that fit.
+static size_t smsMeasurements(size_t reserve)
+{
+    size_t used=0, limit=sizeof buf_sms-reserve;
+    const size_t cutoff=reserve==2 ? 150 : 100;
+    for(int pair=1; pair>=0; --pair)
+    {
+        for(int i=0; i<_Size_te; ++i)
+        {
+            unsigned port=t_te[i];
+            if(!port || port>_Size_port) continue;
+            unsigned mode=Const.s_GPIO[port-1].val;
+            if(pair ? mode!=9 : (mode!=2 && mode!=3)) continue;
+            int first=WyszukajNrCzujkiDlaPortu(port);
+            int second=WyszukajNrCzujkiDlaPortu_2(port);
+            if(first<0 || (second>=0)!=pair) continue;
+            if(mode==3) wartTemp_odwrotnie_Pt(buf_p+50,Var.value[first]);
+            else wartTemp_odwrotnie(buf_p+50,Var.value[first]);
+            int n=snprintf((char *)buf_sms+used,limit-used+1,
+                           pair?"P%u: %s":"P%u: %s\r\n",port,buf_p+50);
+            if(n<0 || (size_t)n>limit-used) return used;
+            used+=n;
+            if(used>cutoff) return used;
+            if(pair)
+            {
+                wartTemp_odwrotnie(buf_p+60,Var.value[second]);
+                n=snprintf((char *)buf_sms+used,limit-used+1," %s\r\n",buf_p+60);
+                if(n<0 || (size_t)n>limit-used) return used;
+                used+=n;
+                if(used>cutoff) return used;
+            }
+        }
+    }
+    return used;
+}
+
 void Raport_Te_SMS()
 {
-  int k,ix, poz, i,j;
-
-    k=0;  poz=0;  ix=0;
-		for(i=0;i<_Size_te;i++)  //Temp i RHU
-		{
-			j= WyszukajNrCzujkiDlaPortu_2(t_te[i]);
-			if(j!=-1)
-			{
-			    if(Const.s_GPIO[t_te[i]-1].val==9)
-				{
-			    	j= WyszukajNrCzujkiDlaPortu(t_te[i]);
-			    	 wartTemp_odwrotnie(&buf_p[50],Var.value[j]); sprintf(&buf_sms[ix],"P%d: %s",t_te[i],&buf_p[50]); ix+=strlen(&buf_sms[ix]);  if(ix>160-10) goto krrrr;
-				    j= WyszukajNrCzujkiDlaPortu_2(t_te[i]);
-                   wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  sprintf(&buf_sms[ix]," %s\r\n",&buf_p[60]); ix+=strlen(&buf_sms[ix]);           if(ix>160-10) goto krrrr;
-
-				}
-			}
-		}
-
-		for(i=0;i<_Size_te;i++)  //Temp
-		{
-			j= WyszukajNrCzujkiDlaPortu(t_te[i]);
-			if(WyszukajNrCzujkiDlaPortu_2(t_te[i])==-1)
-			{
-			    if(Const.s_GPIO[t_te[i]-1].val==2)
-				{
-			    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]); sprintf(&buf_sms[ix],"P%d: %s\r\n",t_te[i],&buf_p[50]); ix+=strlen(&buf_sms[ix]);     if(ix>160-10) goto krrrr;
-				}
-			    else if(Const.s_GPIO[t_te[i]-1].val==3)
-			    {   wartTemp_odwrotnie_Pt(&buf_p[50],Var.value[j]); sprintf(&buf_sms[ix],"P%d: %s\r\n",t_te[i],&buf_p[50]); ix+=strlen(&buf_sms[ix]);  if(ix>160-10) goto krrrr;
-			    }
-			}
-		}
-
-
-    krrrr:
-	sprintf(&buf_sms[ix],"\x1A");
-	send_SMS(tel_nr);
+    size_t used=smsMeasurements(2);
+    buf_sms[used]=0x1a;
+    buf_sms[used+1]=0;
+    send_SMS(tel_nr);
 }
 
 void Raport_SMS()
 {
-  int k,ix, poz, i,j;
-
-    k=0;  poz=0;  ix=0;
- 		for(i=0;i<_Size_te;i++)  //Temp i RHU
- 		{
- 			j= WyszukajNrCzujkiDlaPortu_2(t_te[i]);
- 			if(j!=-1)
- 			{
- 			    if(Const.s_GPIO[t_te[i]-1].val==9)
- 				{
- 			    	j= WyszukajNrCzujkiDlaPortu(t_te[i]);
- 			    	 wartTemp_odwrotnie(&buf_p[50],Var.value[j]); sprintf(&buf_sms[ix],"P%d: %s",t_te[i],&buf_p[50]); ix+=strlen(&buf_sms[ix]);  if(ix>160-60) goto krrrr;
- 				    j= WyszukajNrCzujkiDlaPortu_2(t_te[i]);
-                    wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  sprintf(&buf_sms[ix]," %s\r\n",&buf_p[60]); ix+=strlen(&buf_sms[ix]);           if(ix>160-60) goto krrrr;
-
- 				}
- 			}
- 		}
-
- 		for(i=0;i<_Size_te;i++)  //Temp
- 		{
- 			j= WyszukajNrCzujkiDlaPortu(t_te[i]);
- 			if(WyszukajNrCzujkiDlaPortu_2(t_te[i])==-1)
- 			{
- 			    if(Const.s_GPIO[t_te[i]-1].val==2)
- 				{
- 			    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]); sprintf(&buf_sms[ix],"P%d: %s\r\n",t_te[i],&buf_p[50]); ix+=strlen(&buf_sms[ix]);     if(ix>160-60) goto krrrr;
- 				}
- 			    else if(Const.s_GPIO[t_te[i]-1].val==3)
- 			    {   wartTemp_odwrotnie_Pt(&buf_p[50],Var.value[j]); sprintf(&buf_sms[ix],"P%d: %s\r\n",t_te[i],&buf_p[50]); ix+=strlen(&buf_sms[ix]);  if(ix>160-60) goto krrrr;
- 			    }
- 			}
- 		}
-
-
-     krrrr:
-
-
-
-		sprintf(&buf_sms[ix],"WE: ");  ix+=strlen(&buf_sms[ix]);
-		 buf_p[0]=0;
-		 for(i=0;i<_Size_we;i++)
-		 {  if(Const.s_GPIO[t_we[i]-1].val==4)  //WE
-		    {
-			     if((Var.we[i/16]&(1<<(i-16*(i/16))))>0) buf_p[i]='0';
-			 	 else                                    buf_p[i]='1';
-		    }
-		    else buf_p[i]=' ';
-		 }
-		 buf_p[i]=0;
-		 sprintf(&buf_sms[ix],buf_p); ix+=strlen(&buf_sms[ix]);
-
-
-
-		 sprintf(&buf_sms[ix],"\r\nWY: ");  ix+=strlen(&buf_sms[ix]);
-		buf_p[0]=0;
-		for(i=0;i<_Size_wy;i++)
-	    {  if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==10)||(Const.s_GPIO[t_wy[i]-1].val==11))   //WY
-		   {
-			    if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0) buf_p[i]='1';
-			    else                                            buf_p[i]='0';
-		   }
-		   else buf_p[i]=' ';
-		}
-		buf_p[i]=0;
-	    sprintf(&buf_sms[ix],buf_p); ix+=strlen(&buf_sms[ix]);
-
-
-
-	sprintf(&buf_sms[ix],"\r\nGSM: %s\x1A",zasieg_gsm);
-
+    char *inputs=(char *)buf_p;
+    char *outputs=inputs+_Size_we+1;
+    for(int i=0;i<_Size_we;i++)
+        inputs[i]=Const.s_GPIO[t_we[i]-1].val==4 ?
+            ((Var.we[i/16] & (1u<<(i%16))) ? '0' : '1') : ' ';
+    inputs[_Size_we]=0;
+    for(int i=0;i<_Size_wy;i++)
+    {
+        unsigned mode=Const.s_GPIO[t_wy[i]-1].val;
+        outputs[i]=(mode==0 || mode==10 || mode==11) ?
+            ((Const.s_WY[i/16].val & (1u<<(i%16))) ? '1' : '0') : ' ';
+    }
+    outputs[_Size_wy]=0;
+    _Static_assert(_Size_we+_Size_wy+2<=50, "SMS measurement scratch overlap");
+    size_t reserve=sizeof("WE: \r\nWY: \r\nGSM: \x1a")+_Size_we+_Size_wy+strlen(zasieg_gsm);
+    size_t used=smsMeasurements(reserve);
+    snprintf((char *)buf_sms+used,sizeof buf_sms-used,
+             "WE: %s\r\nWY: %s\r\nGSM: %s\x1a",inputs,outputs,zasieg_gsm);
 }
 
 void Wyslij_SMS_Czujki(int nr_T, int po)
@@ -919,18 +840,18 @@ void Wyslij_SMS_Termostat(int nr_T)
 {
     int port;
     port= Const.s_Term[nr_T-1].nr_temp;
-    if(Const.s_GPIO[port-1].val==3)
+    if(port >= 1 && port <= _Size_port && Const.s_GPIO[port-1].val==3)
     {
-		wartTemp_odwrotnie_Pt(&buf_p[6*0],Const.s_Term[nr_T-1].prog);
-		wartTemp_odwrotnie_Pt(&buf_p[6*1],Const.s_Term[nr_T-1].hist);
+		wartTemp_odwrotnie_Pt(&buf_p[10*0],Const.s_Term[nr_T-1].prog);
+		wartTemp_odwrotnie_Pt(&buf_p[10*1],Const.s_Term[nr_T-1].hist);
 	}
 	else
 	{
-		wartTemp_odwrotnie(&buf_p[6*0],Const.s_Term[nr_T-1].prog);
-	    wartTemp_odwrotnie(&buf_p[6*1],Const.s_Term[nr_T-1].hist);
+		wartTemp_odwrotnie(&buf_p[10*0],Const.s_Term[nr_T-1].prog);
+	    wartTemp_odwrotnie(&buf_p[10*1],Const.s_Term[nr_T-1].hist);
 	}
-    sprintf(&buf_p[6*2],"%02d:%02d",Const.s_Term[nr_T-1].czas_reak/60,  Const.s_Term[nr_T-1].czas_reak - 60*(Const.s_Term[nr_T-1].czas_reak/60) );
-    sprintf(buf_sms,"111 Te%d:\r\n%s\r\n%s\r\n%s\r\nProg zalacz: %s\r\nHistereza: %s\r\nCzas zwloki: %s\x1A", t_wy[nr_T-1], Const.s_PK[nr_T-1].nazwa, Const.s_PK[nr_T-1].nazwa_on, Const.s_PK[nr_T-1].nazwa_of, &buf_p[6*0],&buf_p[6*1],&buf_p[6*2]);
+    sprintf(&buf_p[10*2],"%02d:%02d",Const.s_Term[nr_T-1].czas_reak/60,  Const.s_Term[nr_T-1].czas_reak - 60*(Const.s_Term[nr_T-1].czas_reak/60) );
+    snprintf((char *)buf_sms,sizeof buf_sms,"111 Te%d:\r\n%.30s\r\n%.20s\r\n%.20s\r\nProg zalacz: %s\r\nHistereza: %s\r\nCzas zwloki: %s\x1A", t_wy[nr_T-1], Const.s_PK[nr_T-1].nazwa, Const.s_PK[nr_T-1].nazwa_on, Const.s_PK[nr_T-1].nazwa_of, &buf_p[10*0],&buf_p[10*1],&buf_p[10*2]);
     send_SMS(tel_nr);
 }
 void Wyslij_SMS_WE(int nr_T)
@@ -948,19 +869,43 @@ void Wyslij_SMS_WY(int nr_T)
     send_SMS(tel_nr);
 }
 
+static void smsTimerTime(unsigned char *dst, uint32_t seconds)
+{
+    // Keep the SMS minutes:seconds convention, including up to 1439 minutes.
+    if(seconds >= 86400) strcpy((char *)dst, "--:--");
+    else sprintf((char *)dst, "%02u:%02u", (unsigned)(seconds/60), (unsigned)(seconds%60));
+}
+
 void Wyslij_SMS_Timer(int nr_T)
 {
-    sprintf(&buf_p[6*0],"%02d:%02d",Const.s_Tim[nr_T-1].godzON1/60,  Const.s_Tim[nr_T-1].godzON1 - 60*(Const.s_Tim[nr_T-1].godzON1/60) );
-    sprintf(&buf_p[6*1],"%02d:%02d",Const.s_Tim[nr_T-1].godzON2/60,  Const.s_Tim[nr_T-1].godzON2 - 60*(Const.s_Tim[nr_T-1].godzON2/60) );
-    sprintf(&buf_p[6*2],"%02d:%02d",Const.s_Tim[nr_T-1].godzON3/60,  Const.s_Tim[nr_T-1].godzON3 - 60*(Const.s_Tim[nr_T-1].godzON3/60) );
-    sprintf(&buf_p[6*3],"%02d:%02d",Const.s_Tim[nr_T-1].godzON4/60,  Const.s_Tim[nr_T-1].godzON4 - 60*(Const.s_Tim[nr_T-1].godzON4/60) );
-      sprintf(&buf_p[6*4],"%02d:%02d",Const.s_Tim[nr_T-1].godzOF1/60,  Const.s_Tim[nr_T-1].godzOF1 - 60*(Const.s_Tim[nr_T-1].godzOF1/60) );
-      sprintf(&buf_p[6*5],"%02d:%02d",Const.s_Tim[nr_T-1].godzOF2/60,  Const.s_Tim[nr_T-1].godzOF2 - 60*(Const.s_Tim[nr_T-1].godzOF2/60) );
-      sprintf(&buf_p[6*6],"%02d:%02d",Const.s_Tim[nr_T-1].godzOF3/60,  Const.s_Tim[nr_T-1].godzOF3 - 60*(Const.s_Tim[nr_T-1].godzOF3/60) );
-      sprintf(&buf_p[6*7],"%02d:%02d",Const.s_Tim[nr_T-1].godzOF4/60,  Const.s_Tim[nr_T-1].godzOF4 - 60*(Const.s_Tim[nr_T-1].godzOF4/60) );
-    sprintf(buf_sms,"111 Ti%d:\r\n%s\r\nON1: %s\r\nON2: %s\r\nON3: %s\r\nON4: %s\r\nOFF1: %s\r\nOFF2: %s\r\nOFF3: %s\r\nOFF4: %s\r\nPo %d\r\nWt %d\r\nSr %d\r\nCz %d\r\nPi %d\r\nSo %d\r\nNi %d\x1A", t_wy[nr_T-1], Const.s_PK[nr_T-1].nazwa, &buf_p[6*0], &buf_p[6*1], &buf_p[6*2], &buf_p[6*3], &buf_p[6*4], &buf_p[6*5], &buf_p[6*6], &buf_p[6*7],(Const.s_Tim[nr_T-1].akt>>0)&0x01,(Const.s_Tim[nr_T-1].akt>>1)&0x01,(Const.s_Tim[nr_T-1].akt>>2)&0x01,(Const.s_Tim[nr_T-1].akt>>3)&0x01,(Const.s_Tim[nr_T-1].akt>>4)&0x01,(Const.s_Tim[nr_T-1].akt>>5)&0x01,(Const.s_Tim[nr_T-1].akt>>6)&0x01);
-    send_SMS(tel_nr);
+    const struct s_timer *t = &Const.s_Tim[nr_T-1];
+    unsigned days = t->akt;
+    smsTimerTime(buf_p,    t->godzON1);
+    smsTimerTime(buf_p+8,  t->godzON2);
+    smsTimerTime(buf_p+16, t->godzON3);
+    smsTimerTime(buf_p+24, t->godzON4);
+    smsTimerTime(buf_p+32, t->godzOF1);
+    smsTimerTime(buf_p+40, t->godzOF2);
+    smsTimerTime(buf_p+48, t->godzOF3);
+    smsTimerTime(buf_p+56, t->godzOF4);
+    for(int compact=0; compact<=1; ++compact)
+    {
+        // Long names or times can exceed one SMS. The grouped version needs
+        // at most 154 bytes including Ctrl-Z and NUL, with all eight times.
+        const char *format = compact
+            ? "111 Ti%d:\r\n%.30s\r\nON: %s %s %s %s\r\nOFF: %s %s %s %s\r\nPo %d Wt %d Sr %d Cz %d Pi %d So %d Ni %d\x1A"
+            : "111 Ti%d:\r\n%.30s\r\nON1: %s\r\nON2: %s\r\nON3: %s\r\nON4: %s\r\nOFF1: %s\r\nOFF2: %s\r\nOFF3: %s\r\nOFF4: %s\r\nPo %d\r\nWt %d\r\nSr %d\r\nCz %d\r\nPi %d\r\nSo %d\r\nNi %d\x1A";
+        int n = snprintf((char *)buf_sms, sizeof buf_sms, format, t_wy[nr_T-1], Const.s_PK[nr_T-1].nazwa,
+            buf_p, buf_p+8, buf_p+16, buf_p+24, buf_p+32, buf_p+40, buf_p+48, buf_p+56,
+            days&1, (days>>1)&1, (days>>2)&1, (days>>3)&1, (days>>4)&1, (days>>5)&1, (days>>6)&1);
+        if(n > 0 && n < sizeof buf_sms)
+        {
+            send_SMS(tel_nr);
+            break;
+        }
+    }
 }
+
 /*
 int strncmp_moj(char *in, char *out)
 {
@@ -977,6 +922,8 @@ int strncmp_moj(char *in, char *out)
    }
    return 0;
 }*/
+
+#define SMS_FIELD(key, field) smsField(ptr1, key, field, sizeof(field))
 
 void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
 {
@@ -1010,8 +957,8 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     //################   - SMS Wejscia -   ##################################
     if(ptr1=strstr(ptr,"\r\n111 We"))
     {
-               if(   ((*(ptr1+8)>0x2F)&&(*(ptr1+8)<0x3A)) && ((*(ptr1+9)>0x2F)&&(*(ptr1+9)<0x3A))  ){ k=1;   nr_T= 10*((*(ptr1+8))&0x0f) + ((*(ptr1+9))&0x0f);  }
-               else                                                                                 { k=0;   nr_T=     (*(ptr1+8))&0x0f;   }
+        nr_T=smsPort(ptr1+8, &k);
+        if(!nr_T) goto endSms;
 
                i= WyszukujPortElement(t_we,_Size_we,TabPort[nr_T-1]);
                if(i!=-1)
@@ -1024,9 +971,9 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
             	   	 strstr(ptr1,"Czas zwloki:")&&
             	   	 strstr(ptr1,"Reaguje:")    )
             	  {
-            		  wpis_sms__nazwa("Txt:",ptr1);  sprintf(Const.s_WE[i].nazwa, buf_p);
-            		  wpis_sms__nazwa("ON:",ptr1);   sprintf(Const.s_WE[i].nazwa_zw, buf_p);
-            		  wpis_sms__nazwa("OFF:",ptr1);  sprintf(Const.s_WE[i].nazwa_ro, buf_p);
+                SMS_FIELD("Txt:", Const.s_WE[i].nazwa);
+                SMS_FIELD("ON:", Const.s_WE[i].nazwa_zw);
+                SMS_FIELD("OFF:", Const.s_WE[i].nazwa_ro);
             		  wpis_sms_minsec("Czas zwloki:",ptr1);  Const.s_WE[i].czas_reak = 60*buf_p[0] + buf_p[1];
             		  wpis_sms__on_off("Reaguje:",ptr1);   Const.s_WE[i].param&=~0x03;   if(strstr(buf_p,"on/of")) Const.s_WE[i].param&=~0x03; else if(strstr(buf_p,"on")) Const.s_WE[i].param|=0x01; else if(strstr(buf_p,"of")) Const.s_WE[i].param|=0x02;
             		  delay_funkc[6]=1;  Wyslij_SMS_WE(i+1); brk=1;
@@ -1048,14 +995,17 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     			  strstr(tel_nr,&Const.s_Tel[0].tel8[3])	   )
 
     	   {
-    	    	nr_T = 10*((*(ptr1+6))&0x0f)+(*(ptr1+7)&0x0f);
+                nr_T=smsPort(ptr1+6,&k);
+                if(!nr_T || !k || strlen(ptr1)<17) goto endSms;
+                for(int d=9; d<=16; d++)
+                    if(d!=11 && d!=14 && (ptr1[d]<'0' || ptr1[d]>'9')) goto endSms;
     	    	j= WyszukujPortElement(t_wy,_Size_wy,TabPort[nr_T-1]);
     	    	if(j!=-1){
     	    	if((*(ptr1+11)==':')&&(*(ptr1+14)==':'))
     	    	{
-    	    		godz_ = 10*((*(ptr1+9))&0x0f)+((*(ptr1+10))&0x0f);
-    	    		min_ = 10*((*(ptr1+12))&0x0f)+((*(ptr1+13))&0x0f);
-    	    		sec_ = 10*((*(ptr1+15))&0x0f)+((*(ptr1+16))&0x0f);
+                uint32_t godz_ = 10*((*(ptr1+9))&0x0f)+((*(ptr1+10))&0x0f);
+                uint32_t min_ = 10*((*(ptr1+12))&0x0f)+((*(ptr1+13))&0x0f);
+                uint32_t sec_ = 10*((*(ptr1+15))&0x0f)+((*(ptr1+16))&0x0f);
     	    		sms_czas_pk[j]= (3600*godz_ + 60*min_ + sec_);
     	    		sms_czas_pk_start[j] = HAL_GetTick();
     	    		flaga_pk_[j]=1;   sprintf(buf_p,"\r\nSMS---%d-%d-%d-",nr_T, j, sms_czas_pk[j]); dbg3(buf_p);
@@ -1079,8 +1029,8 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     //################   - SMS Wyjscia -   ##################################
     else if(ptr1=strstr(ptr,"\r\n111 Wy"))
     {
-               if(   ((*(ptr1+8)>0x2F)&&(*(ptr1+8)<0x3A)) && ((*(ptr1+9)>0x2F)&&(*(ptr1+9)<0x3A))  ){ k=1;   nr_T= 10*((*(ptr1+8))&0x0f) + ((*(ptr1+9))&0x0f);  }
-               else                                                                                 { k=0;   nr_T=     (*(ptr1+8))&0x0f;   }
+        nr_T=smsPort(ptr1+8, &k);
+        if(!nr_T) goto endSms;
 
                i= WyszukujPortElement(t_wy,_Size_wy,TabPort[nr_T-1]);
                if(i!=-1)
@@ -1091,9 +1041,9 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
             	   	 strstr(ptr1,"ON:")&&
             	   	 strstr(ptr1,"OFF:")   )
             	  {
-            		  wpis_sms__nazwa("Txt:",ptr1);  sprintf(Const.s_PK[i].nazwa, buf_p);
-            		  wpis_sms__nazwa("ON:",ptr1);   sprintf(Const.s_PK[i].nazwa_on, buf_p);
-            		  wpis_sms__nazwa("OFF:",ptr1);  sprintf(Const.s_PK[i].nazwa_of, buf_p);
+                SMS_FIELD("Txt:", Const.s_PK[i].nazwa);
+                SMS_FIELD("ON:", Const.s_PK[i].nazwa_on);
+                SMS_FIELD("OFF:", Const.s_PK[i].nazwa_of);
             		  delay_funkc[6]=1;  Wyslij_SMS_WY(i+1); brk=1;
             	  }
                 }
@@ -1111,7 +1061,7 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
 
   	     if(ptr2=strstr(ptr,"\","))    ptr2+=2;  else{ ResumptionReceiveDataFromGSM(); goto ominsdsdc; }
   	     if(ptr1 =strstr(ptr2,",\""))  ptr1+=2;  else{ ResumptionReceiveDataFromGSM(); goto ominsdsdc; }
-  	     //UstawCzas(, , ,  , , );
+                if(strlen(ptr1)<17) { ResumptionReceiveDataFromGSM(); goto ominsdsdc; }
   	     czas[0]= 10*(*(ptr1+0)&0x0f)+(*(ptr1+1)&0x0f);
   	     czas[1]= 10*(*(ptr1+3)&0x0f)+(*(ptr1+4)&0x0f);
   	     czas[2]= 10*(*(ptr1+6)&0x0f)+(*(ptr1+7)&0x0f);
@@ -1126,24 +1076,26 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     }
     else if(ptr1=strstr(ptr,"\r\n111 Z"))
     {
-        if(   ((*(ptr1+7)>0x2F)&&(*(ptr1+7)<0x3A)) && ((*(ptr1+8)>0x2F)&&(*(ptr1+8)<0x3A))  ){ k=1;   nr_T= 10*((*(ptr1+7))&0x0f) + ((*(ptr1+8))&0x0f);  }
-        else                                                                                 { k=0;   nr_T=     (*(ptr1+7))&0x0f;   }
+        nr_T=smsPort(ptr1+7, &k);
+        if(!nr_T) goto endSms;
 
     	if((Const.s_GPIO[TabPort[nr_T-1]-1].val==0)||(Const.s_GPIO[TabPort[nr_T-1]-1].val==10)||(Const.s_GPIO[TabPort[nr_T-1]-1].val==11))  //PK. Timer, Termostat
     	{
-    		j= WyszukujPortElement(t_wy,_Size_wy,TabPort[nr_T-1]);
-    	    sprintf(buf_sms,"Port%d: %s %s\x1A",nr_T, Const.s_PK[j].nazwa, Const.s_PK[j].nazwa_on);   send_SMS(tel_nr); brk=1;  Const.s_WY[j/16].val|=(1<<(j-16*(j/16)));   GPIO_PK(j);
+            j= WyszukujPortElement(t_wy,_Size_wy,TabPort[nr_T-1]);
+            if(j<0) goto endSms;
+            sprintf(buf_sms,"Port%d: %s %s\x1A",nr_T, Const.s_PK[j].nazwa, Const.s_PK[j].nazwa_on);   send_SMS(tel_nr); brk=1;  Const.s_WY[j/16].val|=(1<<(j-16*(j/16)));   GPIO_PK(j);
     	}
     }
     else if(ptr1=strstr(ptr,"\r\n111 W"))
     {
-        if(   ((*(ptr1+7)>0x2F)&&(*(ptr1+7)<0x3A)) && ((*(ptr1+8)>0x2F)&&(*(ptr1+8)<0x3A))  ){ k=1;   nr_T= 10*((*(ptr1+7))&0x0f) + ((*(ptr1+8))&0x0f);  }
-        else                                                                                 { k=0;   nr_T=     (*(ptr1+7))&0x0f;   }
+        nr_T=smsPort(ptr1+7, &k);
+        if(!nr_T) goto endSms;
 
     	if((Const.s_GPIO[TabPort[nr_T-1]-1].val==0)||(Const.s_GPIO[TabPort[nr_T-1]-1].val==10)||(Const.s_GPIO[TabPort[nr_T-1]-1].val==11))  //PK. Timer, Termostat
     	{
-    		j= WyszukujPortElement(t_wy,_Size_wy,TabPort[nr_T-1]);
-    	    sprintf(buf_sms,"Port%d: %s %s\x1A",nr_T, Const.s_PK[j].nazwa, Const.s_PK[j].nazwa_of);   send_SMS(tel_nr); brk=1;  Const.s_WY[j/16].val&=~(1<<(j-16*(j/16)));   GPIO_PK(j);
+            j= WyszukujPortElement(t_wy,_Size_wy,TabPort[nr_T-1]);
+            if(j<0) goto endSms;
+            sprintf(buf_sms,"Port%d: %s %s\x1A",nr_T, Const.s_PK[j].nazwa, Const.s_PK[j].nazwa_of);   send_SMS(tel_nr); brk=1;  Const.s_WY[j/16].val&=~(1<<(j-16*(j/16)));   GPIO_PK(j);
     	}
     }
     else if(pt=strstr(ptr,"\r\n111 RapTe"))
@@ -1161,8 +1113,8 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
      else if(ptr1=strstr(ptr,"\r\n111 Te"))
      {
 
-       if(   ((*(ptr1+8)>0x2F)&&(*(ptr1+8)<0x3A)) && ((*(ptr1+9)>0x2F)&&(*(ptr1+9)<0x3A))  ){ k=1;   nr_T= 10*((*(ptr1+8))&0x0f) + ((*(ptr1+9))&0x0f);  }
-       else                                                                                 { k=0;   nr_T=     (*(ptr1+8))&0x0f;   }
+        nr_T=smsPort(ptr1+8, &k);
+        if(!nr_T) goto endSms;
 
        i= WyszukujPortElement(t_wy,_Size_wy,TabPort[nr_T-1]);
        if(i!=-1)
@@ -1178,12 +1130,12 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     	   	  strstr(ptr1,"Czas zwloki:")   )
     	  {
 
-    		  wpis_sms__nazwa("Txt:",ptr1);  sprintf(Const.s_PK[i].nazwa, buf_p);
-    		  wpis_sms__nazwa("ON:",ptr1);   sprintf(Const.s_PK[i].nazwa_on, buf_p);
-    		  wpis_sms__nazwa("OFF:",ptr1);  sprintf(Const.s_PK[i].nazwa_of, buf_p);
+                SMS_FIELD("Txt:", Const.s_PK[i].nazwa);
+                SMS_FIELD("ON:", Const.s_PK[i].nazwa_on);
+                SMS_FIELD("OFF:", Const.s_PK[i].nazwa_of);
 
     		  port= Const.s_Term[i].nr_temp;
-    		  if(Const.s_GPIO[port-1].val==3)
+                  if(port >= 1 && port <= _Size_port && Const.s_GPIO[port-1].val==3)
     		  {
         		  wpis_sms__temp_Pt("Prog zalacz:",ptr1);    Const.s_Term[i].prog=ttemp;
         		  wpis_sms__temp_Pt("Histereza:",ptr1);    Const.s_Term[i].hist=ttemp;
@@ -1207,8 +1159,8 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
              else if(ptr1=strstr(ptr,"\r\n111 Ti"))
              {
 
-               if(   ((*(ptr1+8)>0x2F)&&(*(ptr1+8)<0x3A)) && ((*(ptr1+9)>0x2F)&&(*(ptr1+9)<0x3A))  ){ k=1;   nr_T= 10*((*(ptr1+8))&0x0f) + ((*(ptr1+9))&0x0f);  }
-               else                                                                                 { k=0;   nr_T=     (*(ptr1+8))&0x0f;   }
+        nr_T=smsPort(ptr1+8, &k);
+        if(!nr_T) goto endSms;
 
                i= WyszukujPortElement(t_wy,_Size_wy,TabPort[nr_T-1]);
                if(i!=-1)
@@ -1262,8 +1214,8 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
  else if(ptr1=strstr(ptr,"\r\n111 T"))
  {
 
-   if(   ((*(ptr1+7)>0x2F)&&(*(ptr1+7)<0x3A)) && ((*(ptr1+8)>0x2F)&&(*(ptr1+8)<0x3A))  ){ k=1;   nr_T= 10*((*(ptr1+7))&0x0f) + ((*(ptr1+8))&0x0f); }
-   else                                                                                 { k=0;   nr_T=     (*(ptr1+7))&0x0f;      }
+        nr_T=smsPort(ptr1+7, &k);
+        if(!nr_T) goto endSms;
 
    j=WyszukujPortElement(t_te,_Size_te,TabPort[nr_T-1]);
    if(j!=-1)
@@ -1283,7 +1235,7 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
 	   	 strstr(ptr1,"Korekt:")&&
 	   	 strstr(ptr1,"Zwlok:")  )
 	  {
-		 wpis_sms__nazwa("Nazwa:",ptr1);  sprintf(Const.s_Czujki[i].nazwa,buf_p);// dbg3(Const.s_Czujki[nr_T-1].nazwa);
+         SMS_FIELD("Nazwa:", Const.s_Czujki[i].nazwa);
 		 port= Const.s_Czujki[i].addr_DS[8];
 		 if(Const.s_GPIO[port-1].val==3)
 		 {
@@ -1314,8 +1266,8 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
      else if(ptr1=strstr(ptr,"\r\n111 Rh"))
      {
 
-       if(   ((*(ptr1+8)>0x2F)&&(*(ptr1+8)<0x3A)) && ((*(ptr1+9)>0x2F)&&(*(ptr1+9)<0x3A))  ){ k=1;   nr_T= 10*((*(ptr1+8))&0x0f) + ((*(ptr1+9))&0x0f); }
-       else                                                                                 { k=0;   nr_T=     (*(ptr1+8))&0x0f;      }
+        nr_T=smsPort(ptr1+8, &k);
+        if(!nr_T) goto endSms;
 
        j=WyszukujPortElement(t_te,_Size_te,TabPort[nr_T-1]);
        if(j!=-1)
@@ -1335,7 +1287,7 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     	   	 strstr(ptr1,"Korekt:")&&
     	   	 strstr(ptr1,"Zwlok:")  )
     	  {
-    		 wpis_sms__nazwa("Nazwa:",ptr1);  sprintf(Const.s_Czujki[i].nazwa,buf_p);// dbg3(Const.s_Czujki[nr_T-1].nazwa);
+             SMS_FIELD("Nazwa:", Const.s_Czujki[i].nazwa);
     		 port= Const.s_Czujki[i].addr_DS[8];
     		 if(Const.s_GPIO[port-1].val==3)
     		 {
@@ -1373,8 +1325,8 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     	   	 strstr(ptr1,"haslo:")&&
     	   	 strstr(ptr1,"aktyw:")  )
     	  {
-    		  wpis_sms__nazwa("ssid:",ptr1);  sprintf(Const.s_Wifi[nr_T-1].ssid,buf_p);
-    		  wpis_sms__nazwa("haslo:",ptr1);  sprintf(Const.s_Wifi[nr_T-1].haslo,buf_p);
+              SMS_FIELD("ssid:", Const.s_Wifi[nr_T-1].ssid);
+              SMS_FIELD("haslo:", Const.s_Wifi[nr_T-1].haslo);
     		  wpis_sms_tak_nie("aktyw:",ptr1);   if(strstr(buf_p,"tak")) Const.s_Lan[nr_T-1].param|=0x04;  else Const.s_Lan[nr_T-1].param&=~0x04;
     		  delay_funkc[6]=1;  Wyslij_SMS_Wifi(nr_T); brk=1;
     	  }
@@ -1392,8 +1344,8 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     	   	 strstr(ptr1,"haslo:")&&
     	   	 strstr(ptr1,"aktyw:")  )
     	  {
-    		  wpis_sms__nazwa("ssid:",ptr1);  sprintf(Const.s_Wifi[nr_T-1].AP_ssid,buf_p);
-    		  wpis_sms__nazwa("haslo:",ptr1);  sprintf(Const.s_Wifi[nr_T-1].AP_haslo,buf_p);
+              SMS_FIELD("ssid:", Const.s_Wifi[nr_T-1].AP_ssid);
+              SMS_FIELD("haslo:", Const.s_Wifi[nr_T-1].AP_haslo);
     		  wpis_sms_tak_nie("aktyw:",ptr1);   if(strstr(buf_p,"tak")) Const.s_Lan[nr_T-1].param|=0x08;  else Const.s_Lan[nr_T-1].param&=~0x08;
     		  delay_funkc[6]=1;  Wyslij_SMS_AP(nr_T); brk=1;
     	  }
@@ -1412,16 +1364,17 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     	   	 strstr(ptr1,"Brama:")&&
     	   	 strstr(ptr1,"Port:") )
     	  {
-    		  wpis_sms__nazwa("IP:",ptr1);  sprintf(Const.s_Lan[nr_T-1].ip,buf_p);
-    		  wpis_sms__nazwa("Maska:",ptr1);  sprintf(Const.s_Lan[nr_T-1].mask,buf_p);
-    		  wpis_sms__nazwa("Brama:",ptr1);  sprintf(Const.s_Lan[nr_T-1].br,buf_p);
-    		  wpis_sms__nazwa("Port:",ptr1);  sprintf(Const.s_Lan[nr_T-1].port,buf_p);
+              SMS_FIELD("IP:", Const.s_Lan[nr_T-1].ip);
+              SMS_FIELD("Maska:", Const.s_Lan[nr_T-1].mask);
+              SMS_FIELD("Brama:", Const.s_Lan[nr_T-1].br);
+              SMS_FIELD("Port:", Const.s_Lan[nr_T-1].port);
     		  delay_funkc[6]=1;  Wyslij_SMS_LAN(nr_T); brk=1;
     	  }
         }
         else{ Wyslij_SMS_LAN(nr_T); brk=1; }
      }
 
+endSms:
      if(brk==0)
      {
     	 if(strstr(ptr,"\r\n111 "));
@@ -1429,7 +1382,7 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
     	 {
     		 if(Const.s_Tel[0].tel1[3]!='0')
     		 {
-        		 snprintf(buf_sms,158,"%s",ptr); buf_sms[strlen(buf_sms)]=0x1A;
+                snprintf((char *)buf_sms,sizeof buf_sms,"%.157s\x1a",ptr);
         	     send_SMS(Const.s_Tel[0].tel1);
         	     goto ominrdfxzg;
     		 }
@@ -1443,6 +1396,8 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
 
 
 }
+
+#undef SMS_FIELD
 
 void SendDataToModemWifi(char *txt)
 {
@@ -2042,6 +1997,7 @@ int WyszukajNrCzujkiDlaPortu_2(int port)
 
 int HttpMobilePK(char ni)  //mobile/pk
 {
+     if((unsigned)ni >= _Size_wy) return 0;
      if((Const.s_WY[ni/16].val&(1<<(ni-16*(ni/16))))>0)
      {	 Const.s_WY[ni/16].val&=~(1<<(ni-16*(ni/16)));
          sprintf(buf_PK, "<font color=\"#000\">%s</font>",Const.s_PK[ni].nazwa_of);
@@ -3083,40 +3039,46 @@ void MainPanel_pwm()
 
 
 
+// ESP scan replies occupy the last 1000 bytes of the workspace. A truncated
+// final row must not be scanned past its terminator. Keep all 32 SSID bytes.
+static void wifiScanRows(const char *p)
+{
+    static const char *const types[] = {"OPEN","WEP","WPA_PSK","WPA2_PSK","WPA_WPA2_PSK","WPA2_Enterpr"};
+    unsigned row = 0;
+    while(row < 15 && (p=strstr(p,"+CWLAP:("))) {
+        p += 8;
+        if(!p[0] || p[1]!=',' || p[2]!='"') continue;
+        unsigned type = *p-'0';
+        const char *ssid=p+3, *end=strchr(ssid,'"');
+        if(!end || end[1]!=',' || end-ssid>32) continue;
+        const char *rssi=end+2, *comma=strchr(rssi,',');
+        if(!comma || comma-rssi>4) continue;
+        const char *channel=comma+1;
+        if(*channel=='"') { // BSSID is optional with AT+CWLAPOPT.
+            const char *macEnd=strchr(channel+1,'"');
+            if(!macEnd || macEnd[1]!=',') continue;
+            channel=macEnd+2;
+        }
+        const char *tail=channel;
+        while(*tail>='0' && *tail<='9') ++tail;
+        if(tail==channel || tail-channel>2 || (*tail!=',' && *tail!=')')) continue;
+        char *out=buf_rx2+64*row++;
+        if(type<sizeof types/sizeof *types) strcpy(out,types[type]);
+        memcpy(out+14,rssi,comma-rssi);
+        memcpy(out+19,channel,tail-channel);
+        memcpy(out+22,ssid,end-ssid);
+        p=tail;
+    }
+}
+
 void SearchWifiFunction()
 {
-  int m;
-  			if((wybor_bitowy&0x0001)>0)
-  			{
-  				ResumptionReceiveDataFromWifi();
-  				wybor_bitowy&=~0x0001;
-  				j=0;
-  				ptr1=&buf_rx2[_Size_BufWifi+3000];
-  				powt_cwlap:
-  				if(ptr=strstr(ptr1,"+CWLAP:"))
-  				{
-  					     if(*(ptr+8)=='0') sprintf(&buf_rx2[j*50+0],"OPEN");
-  					else if(*(ptr+8)=='1') sprintf(&buf_rx2[j*50+0],"WEP");
-  					else if(*(ptr+8)=='2') sprintf(&buf_rx2[j*50+0],"WPA_PSK");
-  					else if(*(ptr+8)=='3') sprintf(&buf_rx2[j*50+0],"WPA2_PSK");
-  					else if(*(ptr+8)=='4') sprintf(&buf_rx2[j*50+0],"WPA_WPA2_PSK");
-  					else if(*(ptr+8)=='5') sprintf(&buf_rx2[j*50+0],"WPA2_Enterpr");
-
-  					i=0; do{  buf_rx2[j*50+22+i]=*(ptr+11+i); i++; }while(*(ptr+11+i)!='"'); buf_rx2[j*50+22+i]=0;  m=i;
-  					k=11+i+2;
-  					i=0; do{  buf_rx2[j*50+14+i]=*(ptr+k+i); i++; }while(*(ptr+k+i)!=',');  buf_rx2[j*50+14+i]=0;
-
-  					//k=k+i+1;
-  					  //i=0; do{  buf_rx2[j*40+19+i]=*(ptr+k+i); i++; }while(*(ptr+k+i)!=')');  buf_rx2[j*40+19+i]=0;
-  					k=k+i+1+20;
-  					i=0; do{  buf_rx2[j*50+19+i]=*(ptr+k+i); i++; }while(*(ptr+k+i)!=',');  buf_rx2[j*50+19+i]=0;
-
-  					ptr1=ptr+10;
-  					 j++;
-  					 goto powt_cwlap;
-  				}
-  			}
-  			else{ for(i=0;i<3000;i++) buf_rx2[i]=0;  }
+    if(wybor_bitowy&0x0001) {
+        ResumptionReceiveDataFromWifi();
+        wybor_bitowy&=~0x0001;
+        wifiScanRows(&buf_rx2[_Size_BufWifi+3000]);
+    }
+    else memset(buf_rx2,0,3000);
 /*
 sprintf(&buf_rx2[_Size_BufWifi],"<!DOCTYPE html PUBLIC \"-//WAPFORUM//DTD XHTML Mobile 1.2//EN\"\"http://www.openmobilealliance.org/tech/DTD/xhtml-mobile12.dtd\"><html><head><link rel=\"shortcut icon\" href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAABGdBTUEAALGPC/xhBQAAACRJREFUOE9jZGj4z0AaAGogCZGmGuQckowf1UBkcI0GKxEBBQA55GigBl4jdAAAAABJRU5ErkJggg==\"><meta http-equiv=\"refresh\" content=\"10\"></head><body><br><font size=\"5\" color=\"blue\">Przeszukuje ...<br><br></font>\
 <table><tr><td width=\"100px\"><b>Encrypt</b></td><td width=\"70px\"><b>RSSI</b></td><td width=\"70px\"><b>Channel</b></td><td width=\"300px\">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>SSID</b></td></tr>\
@@ -3162,8 +3124,8 @@ sprintf(&buf_rx2[_Size_BufWifi],"<!DOCTYPE html PUBLIC \"-//WAPFORUM//DTD XHTML 
 for(i=0;i<15;i++)
 {
    sprintf(&buf_rx2[   _Size_BufWifi + strlen(&buf_rx2[_Size_BufWifi])   ],"\
-<tr><td width=\"170px\">%s</td><td width=\"60px\">%s</td><td width=\"70px\">%s</td><td width=\"300px\">%s</td></tr>"\
-,&buf_rx2[i*50],&buf_rx2[i*50+14],&buf_rx2[i*50+19],&buf_rx2[i*50+22] );
+<tr><td width=\"170px\">%.13s</td><td width=\"60px\">%.4s</td><td width=\"70px\">%.2s</td><td width=\"300px\">%.32s</td></tr>"\
+,&buf_rx2[i*64],&buf_rx2[i*64+14],&buf_rx2[i*64+19],&buf_rx2[i*64+22] );
 }
 
 sprintf(&buf_rx2[   _Size_BufWifi + strlen(&buf_rx2[_Size_BufWifi])   ],"</table><br> <a href=\"/wifi\"; return false\"><button type=\"button\">Wroc</button></a> </body></html>");
@@ -3895,9 +3857,13 @@ void send_buf_sms()
 #ifdef _Fibocom
   ResumptionReceiveDataFromGSM();
  // sprintf(buf_p,"\r\nXXXX: %d     ",strlen(buf_sms));  dbg3(buf_p);
-  dbg3_roz(buf_sms);
-  //dbg3("\r\nTRESC... ");
-  dbg(buf_sms);
+  // An event can occupy the full slot (159 bytes plus Ctrl-Z).
+  // Keep the terminal NUL outside those 160 bytes for the UART string API.
+  _Static_assert(sizeof buf_p > sizeof buf_sms, "SMS send scratch size");
+  memcpy(buf_p,buf_sms,sizeof buf_sms);
+  buf_p[sizeof buf_sms]=0;
+  dbg3_roz(buf_p);
+  dbg(buf_p);
 #endif
 
 
@@ -3905,141 +3871,31 @@ void send_buf_sms()
 
 int odczyt_liczby_cgi(char *p)
 {
-  int i,j;
-  i=0;
-  do{ buf_p[i]=p[i]; i++; }while((p[i]!='&')&&(p[i]!='.'));   buf_p[i]=0;
-  return liczba_char_na_int();
+    int n = 0;
+    while(p[n] >= '0' && p[n] <= '9' && n < 4) {
+        buf_p[n] = p[n];
+        ++n;
+    }
+    buf_p[n] = 0;
+    if(!n || (p[n] != '&' && p[n] != '.')) return 0;
+    return liczba_char_na_int();
+}
+
+extern uint8_t computeDayOfWeek(uint16_t y, uint8_t m, uint8_t d);
+
+int podaj_dzien(int rok, int mies, int dzien)
+{
+    static const uint8_t days[] = {31,28,31,30,31,30,31,31,30,31,30,31};
+    // RTC stores a two-digit year. An unset date must not trigger timers.
+    if(rok < 10 || rok > 99 || mies < 1 || mies > 12 || dzien < 1 ||
+       dzien > days[mies-1] + (mies == 2 && rok % 4 == 0)) return 0;
+    return computeDayOfWeek(2000 + rok, mies, dzien);
 }
 
 int oblicz_dzien(void)
 {
-	unsigned char rok,mies,dzie;
-	unsigned short aak,bbk,cck,xx; unsigned char dzien=0;
-
-	PobierzCzas(buf_p);
-	rok=buf_p[0];
-	mies=buf_p[1];
-	dzie=buf_p[2];
-
-
-    if(rok>9)
-	{
-           xx = 31+28;
-
-        for(j=0;j<rok-10;j++)
-        {
-            for(i=1;i<13;i++)
-		    {
-               if((i==1)||(i==3)||(i==5)||(i==7)||(i==8)||(i==10)||(i==12)) xx += 31;
-			   else if((i==4)||(i==6)||(i==9)||(i==11)) xx += 30;
-			   else if(i==2)
-			   {
-                  if(((10+j)%4)==0) xx += 29;
-				  if(((10+j)%4)!=0) xx += 28;
-			   }
-		    }
-        }
-
-            for(i=1;i<mies;i++)
-		    {
-               if((i==1)||(i==3)||(i==5)||(i==7)||(i==8)||(i==10)||(i==12)) xx += 31;
-			   else if((i==4)||(i==6)||(i==9)||(i==11)) xx += 30;
-			   else if(i==2)
-			   {
-                  if((rok%4)==0) xx += 29;
-				  if((rok%4)!=0) xx += 28;
-			   }
-		    }
-
-
-		   xx += (unsigned short)dzie;
-
-           aak=xx/7;
-		   bbk=xx%7;
-
-           if(bbk!=0)
-	       {
-               cck = xx-(aak*7);
-			   dzien = 0x01<<cck;
-		   }
-		   else dzien = 0x01;
-
-
-             if(dzien==0x01){ return 1;}
-		else if(dzien==0x02){ return 2;}
-		else if(dzien==0x04){ return 3;}
-		else if(dzien==0x08){ return 4;}
-		else if(dzien==0x10){ return 5;}
-		else if(dzien==0x20){ return 6;}
-		else if(dzien==0x40){ return 7;}
-	    else                { return 0;}
-
-	}
-}
-
-int podaj_dzien(int rrok, int mmies, int ddzie)
-{
-	unsigned char rok,mies,dzie;
-	unsigned short aak,bbk,cck,xx; unsigned char dzien=0;
-
-	rok=rrok;
-	mies=mmies;
-	dzie=ddzie;
-
-
-    if(rok>9)
-	{
-           xx = 31+28;
-
-        for(j=0;j<rok-10;j++)
-        {
-            for(i=1;i<13;i++)
-		    {
-               if((i==1)||(i==3)||(i==5)||(i==7)||(i==8)||(i==10)||(i==12)) xx += 31;
-			   else if((i==4)||(i==6)||(i==9)||(i==11)) xx += 30;
-			   else if(i==2)
-			   {
-                  if(((10+j)%4)==0) xx += 29;
-				  if(((10+j)%4)!=0) xx += 28;
-			   }
-		    }
-        }
-
-            for(i=1;i<mies;i++)
-		    {
-               if((i==1)||(i==3)||(i==5)||(i==7)||(i==8)||(i==10)||(i==12)) xx += 31;
-			   else if((i==4)||(i==6)||(i==9)||(i==11)) xx += 30;
-			   else if(i==2)
-			   {
-                  if((rok%4)==0) xx += 29;
-				  if((rok%4)!=0) xx += 28;
-			   }
-		    }
-
-
-		   xx += (unsigned short)dzie;
-
-           aak=xx/7;
-		   bbk=xx%7;
-
-           if(bbk!=0)
-	       {
-               cck = xx-(aak*7);
-			   dzien = 0x01<<cck;
-		   }
-		   else dzien = 0x01;
-
-
-             if(dzien==0x01){ return 1;}
-		else if(dzien==0x02){ return 2;}
-		else if(dzien==0x04){ return 3;}
-		else if(dzien==0x08){ return 4;}
-		else if(dzien==0x10){ return 5;}
-		else if(dzien==0x20){ return 6;}
-		else if(dzien==0x40){ return 7;}
-	    else                { return 0;}
-
-	}
+    PobierzCzas(buf_p); // ObslugaTimer also uses this sample for HH:MM:SS.
+    return podaj_dzien(buf_p[0], buf_p[1], buf_p[2]);
 }
 
 void WgrajMacENC()
@@ -4068,94 +3924,66 @@ void WyznaczDzienTygodnia(void)
 
 int RaportStanu(int *part_len, int rodz)
 {
+    // Keep the original order and whole-line boundary. Wi-Fi calls this
+    // twice with the same offset, first for CIPSEND length and then for data.
+    enum { Dht, Temperature, Input, Output, Chunk = 800, MaxLine = 20 + 3 + 30 + 2 };
+    _Static_assert(_Size_WskFragmentPage >= Chunk + MaxLine + 1, "Report buffer too small");
+    char *report = &buf_rx2[_Size_BufWifi];
+    int total = 0, used = 0;
 
-    int i,j,k,f,itx,itx2,SIZE,psize;    itx=0;  itx2=0;   SIZE=800;
+    for (int group = Dht; group <= Output; ++group) {
+        int count = group == Dht ? 2 * _Size__s_gpio : group == Temperature ? _Size__s_gpio :
+                    group == Input ? _Size_we : _Size_wy;
+        for (int i = 0; i < count; ++i) {
+            const unsigned char *value, *name;
+            if (group == Dht || group == Temperature) {
+                int port = group == Dht ? i / 2 : i;
+                int mode = Const.s_GPIO[port].val;
+                if (group == Dht ? mode != 9 : (mode != 2 && mode != 3)) continue;
+                int humidity = group == Dht && (i & 1);
+                int sensor = humidity ? WyszukajNrCzujkiDlaPortu_2(port + 1) :
+                                        WyszukajNrCzujkiDlaPortu(port + 1);
+                if (sensor < 0 || sensor >= _Size__s_Czujki_info) continue;
+                name = Const.s_Czujki[sensor].nazwa;
+                unsigned char *text = &buf_p[50];
+                if (mode == 3) {
+                    wartTemp_odwrotnie_Pt_http(text, Var.value[sensor]);
+                    korekta_Pt_lcd(text);
+                } else {
+                    wartTemp_odwrotnie(text, Var.value[sensor]);
+                    if (humidity) {
+                        text[0] = text[3] = ' ';
+                        text[4] = rodz == 1 ? '%' : ' ';
+                        text[5] = 0;
+                    } else korekta_lcd(text);
+                }
+                value = text;
+            } else if (group == Input) {
+                if (!t_we[i] || t_we[i] > _Size__s_gpio || Const.s_GPIO[t_we[i]-1].val != 4) continue;
+                name = Const.s_WE[i].nazwa;
+                value = Var.we[i/16] & (1u << (i%16)) ? Const.s_WE[i].nazwa_ro : Const.s_WE[i].nazwa_zw;
+            } else {
+                if (!t_wy[i] || t_wy[i] > _Size__s_gpio) continue;
+                int mode = Const.s_GPIO[t_wy[i]-1].val;
+                if (mode != 0 && mode != 10 && mode != 11) continue;
+                name = Const.s_PK[i].nazwa;
+                value = Const.s_WY[i/16].val & (1u << (i%16)) ? Const.s_PK[i].nazwa_on : Const.s_PK[i].nazwa_of;
+            }
 
-	   k=0;
-		  for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
-		  {
-			j= WyszukajNrCzujkiDlaPortu(i+1);
-			if(j!=-1)
-			{
-			    if(Const.s_GPIO[i].val==9)
-				{
-			    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-			    	sprintf(&buf_rx2[_Size_BufWifi+3000+itx2],"%s   %s\r\n",&buf_p[50],Const.s_Czujki[j].nazwa);   psize=strlen(&buf_rx2[_Size_BufWifi+3000+itx2]);  itx+=psize;   if(itx>*part_len) itx2+=psize;    if(itx2>SIZE) goto konczRaportStanu;
-
-			    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
-			    	if(j!=-1)
-			    	{
-			    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);
-			    		     if(rodz==0){   buf_p[60]=' ';buf_p[63]=' ';buf_p[64]=' ';buf_p[65]=0;  }
-			    		else if(rodz==1){   buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]='%';buf_p[66]='%';buf_p[67]='%';buf_p[68]=0;  }
-				    	sprintf(&buf_rx2[_Size_BufWifi+3000+itx2],"%s   %s\r\n",&buf_p[60],Const.s_Czujki[j].nazwa);   psize=strlen(&buf_rx2[_Size_BufWifi+3000+itx2]);  itx+=psize;   if(itx>*part_len) itx2+=psize;     if(itx2>SIZE) goto konczRaportStanu;
-			    	}
-				}
-			}
-		  }
-		  for(i=0;i<_Size__s_gpio;i++)  //Temp
-		  {
-			j= WyszukajNrCzujkiDlaPortu(i+1);
-		    if(j!=-1)
-			{
-			    if(Const.s_GPIO[i].val==2)
-				{
-			    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-			    	sprintf(&buf_rx2[_Size_BufWifi+3000+itx2],"%s   %s\r\n",&buf_p[50],Const.s_Czujki[j].nazwa);   psize=strlen(&buf_rx2[_Size_BufWifi+3000+itx2]);  itx+=psize;   if(itx>*part_len) itx2+=psize;     if(itx2>SIZE) goto konczRaportStanu;
-				}
-			    else if(Const.s_GPIO[i].val==3)
-				{
-			    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-			    	sprintf(&buf_rx2[_Size_BufWifi+3000+itx2],"%s   %s\r\n",&buf_p[50],Const.s_Czujki[j].nazwa);   psize=strlen(&buf_rx2[_Size_BufWifi+3000+itx2]);  itx+=psize;   if(itx>*part_len) itx2+=psize;     if(itx2>SIZE) goto konczRaportStanu;
-
-
-				}
-			}
-		  }
-
-
-	 for(i=0;i<_Size_we;i++)
-	 {  if(Const.s_GPIO[t_we[i]-1].val==4)  //WE
-	 	{
-		   if((Var.we[i/16]&(1<<(i-16*(i/16))))>0){
-			   sprintf(&buf_rx2[_Size_BufWifi+3000+itx2],"%s   %s\r\n",Const.s_WE[i].nazwa_ro, Const.s_WE[i].nazwa);   psize=strlen(&buf_rx2[_Size_BufWifi+3000+itx2]);  itx+=psize;   if(itx>*part_len) itx2+=psize;     if(itx2>SIZE) goto konczRaportStanu;
-		   }
-		   else{
-			   sprintf(&buf_rx2[_Size_BufWifi+3000+itx2],"%s   %s\r\n",Const.s_WE[i].nazwa_zw, Const.s_WE[i].nazwa);   psize=strlen(&buf_rx2[_Size_BufWifi+3000+itx2]);  itx+=psize;   if(itx>*part_len) itx2+=psize;     if(itx2>SIZE) goto konczRaportStanu;
-		   }
-	   }
-	}
-
-	for(i=0;i<_Size_wy;i++)  //WY
-	{  if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==10)||(Const.s_GPIO[t_wy[i]-1].val==11))   //WY
-	   {
-		   if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
-			   sprintf(&buf_rx2[_Size_BufWifi+3000+itx2],"%s   %s\r\n",Const.s_PK[i].nazwa_on, Const.s_PK[i].nazwa);   psize=strlen(&buf_rx2[_Size_BufWifi+3000+itx2]);  itx+=psize;   if(itx>*part_len) itx2+=psize;     if(itx2>SIZE) goto konczRaportStanu;
-		   }
-		   else{
-			   sprintf(&buf_rx2[_Size_BufWifi+3000+itx2],"%s   %s\r\n",Const.s_PK[i].nazwa_of, Const.s_PK[i].nazwa);   psize=strlen(&buf_rx2[_Size_BufWifi+3000+itx2]);  itx+=psize;   if(itx>*part_len) itx2+=psize;     if(itx2>SIZE) goto konczRaportStanu;
-		   }
-	   }
-	}
-
-	if(itx==0){ sprintf(&buf_rx2[_Size_BufWifi],"Brak konfiguracji\r\n");   itx+=strlen(&buf_rx2[_Size_BufWifi]);  *part_len=itx;  return 1; }
-
-
-	/*  buf_rx2[_Size_BufWifi+itx+0]='\r';
-	  buf_rx2[_Size_BufWifi+itx+1]='\n';
-	  buf_rx2[_Size_BufWifi+itx+2]='\x1A';
-	  buf_rx2[_Size_BufWifi+itx+3]=0;
-*/
-	// if(itx>_Size_WskFragmentPage) dbg3("\r\nPRZEKROCZONO RaportStanu itx !!!");
-
-
-	 konczRaportStanu:
-	 sprintf(&buf_rx2[_Size_BufWifi],&buf_rx2[_Size_BufWifi+3000]);
-	 *part_len += itx2;
-
-	 if(itx2<=SIZE) return 1;
-	 else           return 0;
-
+            // Only request another part when a further eligible line exists.
+            if (used > Chunk) {
+                *part_len += used;
+                return 0;
+            }
+            int size = snprintf(report + used, MaxLine + 1, "%.20s   %.30s\r\n", value, name);
+            total += size;
+            if (total > *part_len) used += size;
+        }
+    }
+    if (!total) used = sprintf(report, "Brak konfiguracji\r\n");
+    report[used] = 0;
+    *part_len += used;
+    return 1;
 }
 
 void RRRRRWIFI()
@@ -4888,7 +4716,17 @@ void OdczytPomiarowFlashZewn_p_CSV(int k, int* j)
     	ttemp=   0xff00&(((uint16_t)buf_p[4+i+0])<<8) | 0x00ff&(((uint16_t)buf_p[4+i+1])<<0);
 
    	    a=SprawdzKtoraCzujkaZapisu(i/2);
-   	         if(a=='T'){  if(ttemp!=0x7fff){ wartTemp_odwrotnie(&buf_p[0], ttemp);  sprintf(&buf_p[90],"%d,%c",ttemp>>4,buf_p[4]);      }  else sprintf(&buf_p[90],"null");  }
+        if (a == 'T') {
+            if (ttemp == 0x7fff) sprintf((char *)&buf_p[90], "null");
+            else {
+                /* Split the magnitude before shifting to preserve -0,x and
+                 * reuse the existing positive fractional conversion. */
+                int magnitude = ttemp < 0 ? -(int)ttemp : ttemp;
+                wartTemp_odwrotnie(buf_p, magnitude & 15);
+                sprintf((char *)&buf_p[90], "%s%d,%c", ttemp < 0 ? "-" : "",
+                        magnitude >> 4, buf_p[4]);
+            }
+        }
    	    else if(a=='D'){  if(ttemp!=0x7fff){ wartTemp_odwrotnie(&buf_p[90], ttemp);   buf_p[90+0]=buf_p[90+1]; buf_p[90+1]=buf_p[90+2]; buf_p[90+2]=0; } else sprintf(&buf_p[90],"null");  }
    	    else if(a=='P'){  if(ttemp!=0x7fff) sprintf(&buf_p[90],"%d",ttemp);   else sprintf(&buf_p[90],"null"); }
 
@@ -5121,12 +4959,20 @@ void wyslij_zdarzenia()   //zda
 
 
 	  //for(i=0;i<(_Size_sms_wsk-1)/3;i++)
-	  for(i=0;i<sms_wsk[_Size_sms_wsk-1]/3;i++)
+	  for(i=0;i<sms_wsk[_Size_sms_wsk-1]/3 && i<sizeof sms_wsk/3;i++)
 	  {
+        // A sensor may have been removed since this event was queued.
+        if(sms_wsk[3*i]=='T' || sms_wsk[3*i]=='D') {
+            nr_czujki=sms_wsk[3*i+1]-1;
+            if(nr_czujki<0 || nr_czujki>=_Size__s_Czujki_info ||
+               !Const.s_Czujki[nr_czujki].addr_DS[8] ||
+               Const.s_Czujki[nr_czujki].addr_DS[8]>_Size_port) {
+                j+=3;
+                continue;
+            }
+        }
 
-
-
-		 if(sms_wsk[3*i+0]=='T')    //-------Zdarzenie temp 1
+        if(sms_wsk[3*i+0]=='T')    //-------Zdarzenie temp 1
 	     {
 			   nr_czujki = sms_wsk[3*i+1]-1;
                port= Const.s_Czujki[nr_czujki].addr_DS[8];
@@ -5156,7 +5002,7 @@ void wyslij_zdarzenia()   //zda
 				            {
 				    	       if(i_sms[p]+strlen(buf_p)<160)
 				    	       {
-				    		       sprintf(&b_sms[160*p+i_sms[p]],buf_p);
+                            strcpy((char *)&b_sms[160*p+i_sms[p]],(const char *)buf_p);
 					               i_sms[p]= i_sms[p]+strlen(buf_p);
 					               s=1;
 	 					           if(Const.s_Dzw[0].ma[p]>0) Var.DzwMa[p]=1;
@@ -5186,7 +5032,7 @@ void wyslij_zdarzenia()   //zda
 	 				            {
 	 				               if(i_mail[p]+strlen(buf_p)<_Dlg_buf_Mail)
 				    	           {
-	 					              sprintf(&b_mail[_Dlg_buf_Mail*p+i_mail[p]],buf_p);
+                            strcpy((char *)&b_mail[_Dlg_buf_Mail*p+i_mail[p]],(const char *)buf_p);
 	 					              i_mail[p]= i_mail[p]+strlen(buf_p);
 	 					              m=1;
 	 					           }
@@ -5232,7 +5078,7 @@ void wyslij_zdarzenia()   //zda
 				            {
 				    	       if(i_sms[p]+strlen(buf_p)<160)
 				    	       {
-				    	           sprintf(&b_sms[160*p+i_sms[p]],buf_p);
+                            strcpy((char *)&b_sms[160*p+i_sms[p]],(const char *)buf_p);
 					               i_sms[p]= i_sms[p]+strlen(buf_p);
 					               s=1;
 	 					           if(Const.s_Dzw[0].ma[p]>0) Var.DzwMa[p]=1;
@@ -5262,7 +5108,7 @@ void wyslij_zdarzenia()   //zda
 	 				             {
 	 				                if(i_mail[p]+strlen(buf_p)<_Dlg_buf_Mail)
 				    	            {
-	 					               sprintf(&b_mail[_Dlg_buf_Mail*p+i_mail[p]],buf_p);
+                            strcpy((char *)&b_mail[_Dlg_buf_Mail*p+i_mail[p]],(const char *)buf_p);
 	 					               i_mail[p]= i_mail[p]+strlen(buf_p);
 						               m=1;
 	 					            }
@@ -5305,7 +5151,7 @@ void wyslij_zdarzenia()   //zda
 	 				            {
 	 				               if(i_sms[p]+strlen(buf_p)<160)
 				    	           {
-	 					              sprintf(&b_sms[160*p+i_sms[p]],buf_p);
+                            strcpy((char *)&b_sms[160*p+i_sms[p]],(const char *)buf_p);
 	 					              i_sms[p]= i_sms[p]+strlen(buf_p);
 	 					              s=1;
 	 					              if(Const.s_Dzw[0].ma[p]>0) Var.DzwMa[p]=1;
@@ -5334,7 +5180,7 @@ void wyslij_zdarzenia()   //zda
 		 				            {
 		 				               if(i_mail[p]+strlen(buf_p)<_Dlg_buf_Mail)
 					    	           {
-		 					              sprintf(&b_mail[_Dlg_buf_Mail*p+i_mail[p]],buf_p);
+                            strcpy((char *)&b_mail[_Dlg_buf_Mail*p+i_mail[p]],(const char *)buf_p);
 		 					              i_mail[p]= i_mail[p]+strlen(buf_p);
 		 					              m=1;
 		 					           }
@@ -5474,7 +5320,10 @@ void wyslij_zdarzenia()   //zda
 
 	     for(p=0;p<_Ilosc_Tel;p++)
 		 {
-	    	if(i_sms[p]>0) b_sms[160*p+i_sms[p]]=0x1A;
+            if(i_sms[p]>0) {
+                b_sms[160*p+i_sms[p]]=0x1A;
+                if(i_sms[p]<159) b_sms[160*p+i_sms[p]+1]=0;
+            }
 		 }
 
 	     for(p=0;p<_Ilosc_Mail;p++)
@@ -5650,7 +5499,7 @@ void debugPrintHexTable(unsigned short length, unsigned char *buffer)
 				s = buf[(j<<4)+i];
 				// make sure character is printable
 				if(s >= 0x20)
-				    while(HAL_UART_Transmit(&huart3,&s,1,10)==HAL_BUSY);
+				    debugWrite(&s,1,10);
 				else
 					dbg3(".");
 			}
@@ -5902,8 +5751,52 @@ void gsmClockService(void)
   }
 }
 
+// ESP firmware can split a report anywhere, even before the closing quote.
+// Only publish a complete IPv4 field which fits the saved configuration.
+static int wifiIpField(const char *field)
+{
+    if(strncmp(field,",\"",2)) return 0;
+    field += 2;
+    int n=0;
+    while((field[n]>='0' && field[n]<='9') || field[n]=='.') {
+        if(++n >= sizeof Const.s_Lan[0].ip) return 0;
+    }
+    if(!n || field[n]!='"') return 0;
+    memcpy(buf_p,field,n);
+    buf_p[n]=0;
+    return 1;
+}
+
+// A queued read may consist only of the request line. Wait for its end
+// before dispatching any action. Long forms may span several +IPD records.
+static char wifiGetPort(char *begin, char **request)
+{
+    char *get=strstr(begin,":GET /");
+    if(!get) return 0;
+    *request=++get;
+    const char *frame=get;
+    while(frame>begin && frame[-1]!='\n') --frame;
+    if(get-frame<9 || strncmp(frame,"+IPD,",5) ||
+       frame[5]<'0' || frame[5]>'4' || frame[6]!=',' || get[-1]!=':') return 0;
+    for(const char *p=frame+7; p<get-1; ++p)
+        if(*p<'0' || *p>'9') return 0;
+    const char *end=strstr(get,"\r\n");
+    while(end) {
+        if(end-get>=9 && !strncmp(end-9," HTTP/1.",8) &&
+           (end[-1]=='0' || end[-1]=='1')) return frame[5];
+        if(strncmp(end,"\r\n+IPD,",7) || end[7]!=frame[5]) break;
+        end=strstr(end+8,"\r\n");
+    }
+    return 0;
+}
+
 void modem_uart()
 {
+    // Never block SysTick waiting for a UART owned by the interrupted code.
+    if(gsmOffNotice) {
+        gsmOffNotice=0;
+        dbg3("\r\nGSM OFF !!!");
+    }
 	if(email_enc>0) goto omin_mmm1;
 
 	   if(li_WifiCipsend[0]>6)
@@ -6245,8 +6138,8 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 		  ekran_tymczasowy=2;    sms_reply_end=0;
 	  }
 
-	  kopiuj_nr_tel(ptr+7);
-	  sprawdz_SMS(ptr+5);
+	  if(smsSender(ptr)) sprawdz_SMS(ptr+5);
+      else ResumptionReceiveDataFromGSM();
 	  //ResumptionReceiveDataFromGSM();
 
     }
@@ -6705,33 +6598,24 @@ if(email==0){
   if(ptr=strstr(&buf_rx2[0],"+CIPSTAMAC:"))  //+CIPSTAMAC:"a0:20:a6:32:c2:76"
   {
 	  HAL_Delay(100);
-	  Const.s_Lan[0].eth[0]=*(ptr+12);
-	  Const.s_Lan[0].eth[1]=*(ptr+13);
-	  Const.s_Lan[0].eth[2]=*(ptr+15);
-	  Const.s_Lan[0].eth[3]=*(ptr+16);
-	  Const.s_Lan[0].eth[4]=*(ptr+18);
-	  Const.s_Lan[0].eth[5]=*(ptr+19);
-	  Const.s_Lan[0].eth[6]=*(ptr+21);
-	  Const.s_Lan[0].eth[7]=*(ptr+22);
-	  Const.s_Lan[0].eth[8]=*(ptr+24);
-	  Const.s_Lan[0].eth[9]=*(ptr+25);
-	  Const.s_Lan[0].eth[10]=*(ptr+27);
-	  Const.s_Lan[0].eth[11]=*(ptr+28);
-
-
-	  //sprintf(buf_p,"\r\nMAC: %02x:%02x:%02x:%02x:%02x:%02x",ETHADDRESS[0],ETHADDRESS[1],ETHADDRESS[2],ETHADDRESS[3],ETHADDRESS[4],ETHADDRESS[5]);
-	 // dbg3(buf_p);
-	 // NRF_Start();  WgrajMacENC(); netstackInit(IPADDRESS, NETMASK, GATEWAY);   NRF_Stop();
-	  delay_funkc[15]=1;  //send arp request
-
-	  ResumptionReceiveDataFromWifi();
+      if(strlen(ptr)>=30 && ptr[29]=='"') {
+          for(int octet=0;octet<6;++octet) {
+              Const.s_Lan[0].eth[octet*2]=ptr[12+octet*3];
+              Const.s_Lan[0].eth[octet*2+1]=ptr[13+octet*3];
+          }
+          delay_funkc[15]=1; // send ARP request
+      }
+      ResumptionReceiveDataFromWifi();
   }
   if(ptr=strstr(&buf_rx2[0],"+CWLAP:"))
   {
 	  HAL_Delay(1000);
 	  dbg3(ptr);
-	    if(strlen(buf_rx2)>1000) buf_rx2[999]=0;
-	    sprintf(&buf_rx2[_Size_BufWifi+3000],&buf_rx2[0]);
+	    // Network names are data, including any '%' characters.
+        size_t n = strlen(buf_rx2);
+        if(n > 999) n = 999;
+        memcpy(&buf_rx2[_Size_BufWifi+3000],buf_rx2,n);
+        buf_rx2[_Size_BufWifi+3000+n] = 0;
 	    wybor_bitowy|=0x0001;
 	  ResumptionReceiveDataFromWifi();
   }
@@ -6742,13 +6626,12 @@ if(email==0){
 		  if(ptr=strstr(&buf_rx2[0],"+CIFSR:STAIP"))
 		  {
 			  HAL_Delay(200);
-			  i=0;
-			  do{ buf_p[i]=*(ptr+14+i); }while(*(ptr+14+i++)!='"');  buf_p[i-1]=0;
+			  if(!wifiIpField(ptr+12)) goto wifiStartServer;
 #ifndef _LCD_TFT
-	sprintf(Const.s_Lan[0].ip, buf_p);
+	strcpy((char *)Const.s_Lan[0].ip, (char *)buf_p);
     StringFont5x7(buf_p,strlen(buf_p));  NewLineFont5x7(strlen(buf_p)-1,0);
 #else
-    sprintf(Const.s_Lan[0].ip, buf_p);
+    strcpy((char *)Const.s_Lan[0].ip, (char *)buf_p);
     sprintf(&buf_p[100],"Wifi: %s",buf_p);
 	lcd_tft(&buf_p[100],ST7735_WHITE);
     sprintf(&buf_p[100],"Wifi: %s",Const.s_Wifi[0].ssid);
@@ -6758,8 +6641,7 @@ if(email==0){
 	          if(ptr=strstr(&buf_rx2[0],"+CIFSR:APIP"))
 			  {
 				  HAL_Delay(200);
-				  i=0;
-				  do{ buf_p[i]=*(ptr+13+i); }while(*(ptr+13+i++)!='"');  buf_p[i-1]=0; // dbg3("\r\nZZZZ "); dbg3(buf_p);
+				  if(!wifiIpField(ptr+11)) goto wifiStartServer;
 
 	              sprintf(&buf_p[100],"Wifi: %s  AP",buf_p);
 		          lcd_tft(&buf_p[100],ST7735_WHITE);
@@ -6778,14 +6660,13 @@ if(email==0){
 		  else if(ptr=strstr(&buf_rx2[0],"+CIFSR:APIP"))
 		  {
 			  HAL_Delay(200);
-			  i=0;
-			  do{ buf_p[i]=*(ptr+13+i); }while(*(ptr+13+i++)!='"');  buf_p[i-1]=0; // dbg3("\r\nZZZZ "); dbg3(buf_p);
+			  if(!wifiIpField(ptr+11)) goto wifiStartServer;
 
 #ifndef _LCD_TFT
-    sprintf(Const.s_Lan[0].ip, buf_p);
+    strcpy((char *)Const.s_Lan[0].ip, (char *)buf_p);
 	StringFont5x7(buf_p,strlen(buf_p));  NewLineFont5x7(strlen(buf_p)-1,0);
 #else
-    sprintf(Const.s_Lan[0].ip, buf_p);
+    strcpy((char *)Const.s_Lan[0].ip, (char *)buf_p);
 	sprintf(&buf_p[100],"Wifi: %s  AP",buf_p);
 	lcd_tft(&buf_p[100],ST7735_WHITE);
     HAL_IWDG_Refresh(&hiwdg);
@@ -6795,7 +6676,8 @@ if(email==0){
 
 
 		  }
-		  dbg3("\r\nWIFI:  ");
+		  wifiStartServer:
+          dbg3("\r\nWIFI:  ");
 		  HAL_Delay(100);
 		  dbg3(&buf_rx2[0]);
 		  sprintf(buf_p,"AT+CIPSERVER=1,%s\x0D\x0A",Const.s_Lan[0].port);  dbg3("\r\nWIFI:  ");  dbg3(buf_p);
@@ -7416,10 +7298,20 @@ if(email==0){
   }
   if(ptr=strstr(buf_rx2,"\r\n+IPD,"))
   {
-	 if(email==0)
+     // Ethernet and ESP use the same page generator and fragment cursors.
+     // Leave the ESP request in the RX buffer until Ethernet releases them.
+     if(email==0 && !http_wstrz)
 	 {
-        // Start immediately once the request is complete. A queued GET
-        // contains just the request line, without browser headers.
+        // A UART fragment must not stall each pass of the main loop, or
+        // change an output before the full request line has arrived.
+        char getPort=wifiGetPort(ptr,&ptr1);
+        int post=!getPort && strstr(ptr,":POST /tt-save ") && !strstr(ptr,"GET /");
+        if(!getPort && !post) {
+            if(strstr(ptr,":GET /") && strstr(ptr,"\r\n\r\n"))
+                ResumptionReceiveDataFromWifi();
+            goto omin_ipd;
+        }
+        // A queued GET contains just the request line, without headers.
         for(int wait = 0; wait < 50 && !strstr(ptr, "\r\n\r\n"); ++wait)
         {
             if(strstr(ptr, " HTTP/1.1\r\n") && strlen(ptr) < 50) break;
@@ -7438,7 +7330,7 @@ if(email==0){
           //sprintf(buf_p,"\r\nRRRRR: %c",HttpPort);  dbg3(buf_p);
 
 
-        if((ptr1 = strstr(ptr, ":POST /tt-save ")) && !strstr(ptr, "GET /"))
+      if(post)
       {
           HttpPort = ptr[7];
           wybor_bitowy |= 0x0200;
@@ -7448,16 +7340,10 @@ if(email==0){
           ResumptionReceiveDataFromWifi();
           HttpPageStartSend();
       }
-      else if(ptr1=strstr(buf_rx2,"GET / HTTP/"))
-  	  {
-		  i=0;
-  		  porrr:
-  		  if(*(ptr1-i++)=='\n'); else goto porrr;
-  		  ptr=(ptr1-i); ptr1=strstr(ptr,"\r\n+IPD,");
-  		  HttpPort=ptr1[7]; // sprintf(buf_p,"\r\nRRRRR: %c",HttpPort);  dbg3(buf_p);
-
-
-  		     WhichPage=15;
+      else if(!strncmp(ptr1,"GET / HTTP/",11))
+      {
+          HttpPort=getPort;
+          WhichPage=15;
 
 
   		  wybor_bitowy|=0x0200;
@@ -7472,17 +7358,10 @@ if(email==0){
   		 HttpPageStartSend();
 
   	  }
-  	  else if(ptr1=strstr(buf_rx2,"GET /lpc.cgi"))
-  	  {//dbg3_roz(&buf_rx2[0]);
-		  i=0;
-  		  porrr1:
-  		  if(*(ptr1-i++)=='\n'); else goto porrr1;
-  		  ptr=(ptr1-i); ptr1=strstr(ptr,"\r\n+IPD,");
-  		  HttpPort=ptr1[7]; // sprintf(buf_p,"\r\nRRRRR: %c",HttpPort);  dbg3(buf_p);
-  		   // HAL_Delay(3000);
-          i=0;
-  		  poworz_cgi:
-  		      if(ptr1=strstr(buf_rx2,"n_109_zapisz"))
+      else if(!strncmp(ptr1,"GET /lpc.cgi",12))
+      {
+          HttpPort=getPort;
+          if(ptr1=strstr(buf_rx2,"n_109_zapisz"))
   		      {
   		    	 // *(ptr1+13)=0;
   		    	 // dbg3("\r\nn_109_zapisz");
@@ -7512,13 +7391,15 @@ if(email==0){
   		 else if(strstr(buf_rx2,"wykrprzedz"));
   		 else if(ptr=strstr(buf_rx2,"n_115_zapisz"))  //slider PWM
   		 {
-  			if(ptr1=strstr(buf_rx2,"n_pwm"));
+            ptr1=buf_rx2;
   			for(i=0;i<_Size__s_pwm;i++)
   			{
   			  if(ptr=strstr(ptr1,"n_pwm"))
   			  {
-  				 j=(ptr[5]&0x0f);  j--;
-  				 Const.s_PWM[j].duty = odczyt_liczby_cgi(ptr+7);   sprintf(buf_p,"\r\nJJ: %d",Const.s_PWM[j].duty); dbg3(buf_p); //HAL_Delay(3000);
+                  if(ptr[5]<'1' || ptr[5]>'0'+_Size__s_pwm || ptr[6]!='=' ||
+                     ptr[7]<'0' || ptr[7]>'9') goto omin_htp_cgi;
+                  j=ptr[5]-'1';
+                  Const.s_PWM[j].duty = odczyt_liczby_cgi(ptr+7);   sprintf(buf_p,"\r\nJJ: %d",Const.s_PWM[j].duty); dbg3(buf_p); //HAL_Delay(3000);
   				 /*     if(j==0) PWM_1(Const.s_PWM[j].freq, Const.s_PWM[j].duty);
   			     else if(j==1) PWM_2(Const.s_PWM[j].freq, Const.s_PWM[j].duty);
   			     else if(j==2) PWM_3(Const.s_PWM[j].freq, Const.s_PWM[j].duty);
@@ -7530,40 +7411,23 @@ if(email==0){
   			  ptr1=ptr+2;
   			}
   			//ZapiszFlash();
-  			FlashWsadPrg( &Const.s_PWM[0].freq, ((2+1)*_Size__s_pwm) );
+            if(i) FlashWsadPrg( &Const.s_PWM[0].freq, ((2+1)*_Size__s_pwm) );
   		 }
   		 else
   		 {
   			if(WhichPage!=1669)
   			{
-  	  			 if(strstr(buf_rx2,"n_110_zapisz")){ delay_funkc[1]=1;  goto omin_htp_cgi; }
-  	  			 HAL_Delay(1000);
-  	  			 if(i>10) goto omin_htp_cgi;
-  	  			 i++;
-  	  			 dbg3("cgi.");
-  	  			 goto poworz_cgi;
+                 if(strstr(buf_rx2,"n_110_zapisz")) delay_funkc[1]=1;
+                 // Complete but unknown CGI. Sleeping here used to block all
+                 // other main-loop work for up to twelve seconds.
+                 goto omin_htp_cgi;
+            }
+         }
 
-  			}
-  		 }
-
-           // #ifdef _DebugEnable
-		      // dbg3_roz(&buf_rx2[0]);
-		   // #endif
-
-
-
-  		    if(WhichPage==1669)
+            if(WhichPage==1669)
   		    {
-  		    	char *pttr1, *pttr2;    //dbg3_roz(&buf_rx2[0]);
-  		    	pttr2= buf_rx2;
-  		    	do
-  		    	{
-            	   pttr1=pttr2;
-            	   pttr2 = HttpLogicParser(pttr1);
-
-  		    	}while(pttr2!=pttr1);
-
-  		        dbg3("\r\nZapis...");
+                if(!HttpLogicParser(buf_rx2)) goto omin_htp_cgi;
+                dbg3("\r\nZapis...");
   		         Flash_in_progr_char_na_32(_AdrFlashToRAM, Const.s_Lan[0].eth ,_Size_Zmienne_zapisywalne);
   		        dbg3("ok ");
   		      FunctionLogicOperation();
@@ -7622,18 +7486,9 @@ if(email==0){
 
  //######################################################################################
 
-  	  else if(ptr1=strstr(buf_rx2,"GET /"))
-  	  {
-		  // Only use a complete ESP connection prefix in the receive buffer.
-          // An interrupted UART receive must never scan below buf_rx2.
-          char *frame = ptr1;
-          while(frame > (char *)buf_rx2 && frame[-1] != '\n') --frame;
-          if(strncmp(frame, "+IPD,", 5) || frame[5] < '0' || frame[5] > '4' ||
-             frame[6] != ',' || frame >= (char *)ptr1 || ptr1[-1] != ':'){
-              ResumptionReceiveDataFromWifi();
-              return;
-          }
-          HttpPort=frame[5];
+      else
+      {
+          HttpPort=getPort;
           WhichPage_p = WhichPage;
         WhichPage = WhichPageForGET(ptr1);    //sprintf(buf_p,"\r\nGGGGG: %d  ",WhichPage ); dbg3(buf_p);
   		 zmiana_ekranu();
@@ -7664,19 +7519,25 @@ if(email==0){
   		   else if(WhichPage==77)
   		   {  if(ptr1=strstr(buf_rx2,"GET /SensLora.txt"))
   		      {
-                unsigned short ppm;
+                // Validate the full coordinate list before changing a map.
                 ptr1+=18;  j=0;
+                char *coord=ptr1;
+                for(i=0;i<2*_IleLor;i++) {
+                    if(*coord<'0' || *coord>'9') break;
+                    while(*coord>='0' && *coord<='9') ++coord;
+                    if(*coord!='_') break;
+                    ++coord;
+                }
+                if(i==2*_IleLor)
                 for(i=0;i<_IleLor;i++)
                 {
-               	   ppm= wybierz_cyfry(ptr1);
-               	   if(ppm!=Const.s_Map[0].x[i]) j=1;
-               	   Const.s_Map[0].x[i]=ppm;
-               	   while(1){ ptr1++; if(*ptr1=='_'){ ptr1++; break; } }
-
-               	   ppm= wybierz_cyfry(ptr1);
-               	   if(ppm!=Const.s_Map[0].y[i]) j=1;
-               	   Const.s_Map[0].y[i]=ppm;
-                  while(1){ ptr1++; if(*ptr1=='_'){ ptr1++; break; } }
+                   unsigned short x=wybierz_cyfry(ptr1);
+                   ptr1=strchr(ptr1,'_')+1;
+                   unsigned short y=wybierz_cyfry(ptr1);
+                   ptr1=strchr(ptr1,'_')+1;
+                   if(x!=Const.s_Map[0].x[i] || y!=Const.s_Map[0].y[i]) j=1;
+                   Const.s_Map[0].x[i]=x;
+                   Const.s_Map[0].y[i]=y;
                 }
                 if(j==1) ZapiszFlash();
 
@@ -7704,7 +7565,11 @@ if(email==0){
   		   else if(WhichPage==17)
   		   {   if(ptr1=strstr(buf_rx2,"GET /mobile/pk"))
   			   {
-  			       HttpMobilePK(  100*(0x0f&(*(ptr1+14)))+10*(0x0f&(*(ptr1+15)))+(0x0f&(*(ptr1+16)))   -1);
+                   if(ptr1[14]>='0' && ptr1[14]<='9' && ptr1[15]>='0' && ptr1[15]<='9' &&
+                      ptr1[16]>='0' && ptr1[16]<='9') {
+                       int id=100*(ptr1[14]-'0')+10*(ptr1[15]-'0')+ptr1[16]-'0';
+                       if(id>0 && id<=_Size_wy) HttpMobilePK(id-1);
+                   }
 
   			   }
   		     /*  else if(ptr1=strstr(buf_rx2,"GET /mobile/aghpk"))
@@ -8279,7 +8144,7 @@ void SysTick__modem_GSM()      //wykonuje sie co 1 sekunde  NIE WYKONYWAC FUNKCJ
 
   if(li_sms>0) li_sms--;
                                                                                                                  //Start na rozpoczecie pomiarów  //send arp request   //koniec powtarzania komend GSM
-  if((licz_brak_Sim>5)&&(licz_brak_Sim<50)){ wybor_bitowy|=0x0020; dbg3("\r\nGSM OFF !!!"); licz_brak_Sim=100;  wybor_bitowy|=0x0400;             delay_funkc[15]=1;   delay_funkc[5]=0; } //GSM OFF
+  if((licz_brak_Sim>5)&&(licz_brak_Sim<50)){ wybor_bitowy|=0x0020; gsmOffNotice=1; licz_brak_Sim=100;  wybor_bitowy|=0x0400;             delay_funkc[15]=1;   delay_funkc[5]=0; } //GSM OFF
 
   if(idx_email_GPRS==0){
   if(email==0){

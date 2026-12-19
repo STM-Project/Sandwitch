@@ -41,6 +41,7 @@ static void finish(void)
 
 static volatile unsigned measuring, started, received, clipped;
 static unsigned owner;
+static unsigned suspendedSeq;
 static volatile unsigned learning;
 static unsigned learnSlot, learnId, learnResult;
 static uint32_t learnStart;
@@ -50,7 +51,9 @@ void scope_suspend(void)
     uint32_t mask=__get_PRIMASK();
     __disable_irq();
     EXTI->IMR &= ~TSOP_GPIO_nr;
-    lease=active=measuring=seq=owner=token=learning=learnResult=0;
+    // Keep HTTP cursors monotonic, but forget all slots before TLS can reuse them.
+    suspendedSeq=seq;
+    lease=active=measuring=owner=token=learning=learnResult=0;
     __set_PRIMASK(mask);
 }
 
@@ -96,12 +99,15 @@ void ir_tick(void)
     if(!lease) return;
     uint32_t mask=__get_PRIMASK();
     __disable_irq();
-    if(active && DWT->CYCCNT-edge>=ticks*GAP) finish();
-    if(edges_per_tick>24){
+    // SysTick can preempt EXTI2 between updating a slot and its timestamp,
+    // or between detecting excessive edges and masking the input.
+    if(active && DWT->CYCCNT-edge>=ticks*GAP && !NVIC_GetActive(EXTI2_IRQn)) finish();
+    if(edges_per_tick<=24) edges_per_tick=0;
+    else if(!NVIC_GetActive(EXTI2_IRQn)){
         EXTI->PR=TSOP_GPIO_nr;
         EXTI->IMR |= TSOP_GPIO_nr;
+        edges_per_tick=0;
     }
-    edges_per_tick=0;
     if(!--lease){
         EXTI->IMR &= ~TSOP_GPIO_nr;
         active=0;
@@ -119,6 +125,7 @@ static void cycle_clock(void)
 static void listen(void)
 {
     if(!lease){
+        active=0;
         edges_per_tick=0;
         cycle_clock();
         GPIO_InitTypeDef input = {0};
@@ -313,6 +320,7 @@ static char *learn_request(const char *p)
 static char *read_frame(unsigned after)
 {
     unsigned latest=seq;
+    if(after<suspendedSeq) after=suspendedSeq;
     if(after>=latest) return OK "-";
     unsigned id=latest-after>5 ? latest-4 : after+1;
     volatile Frame *f=&ring[(id-1)%SLOTS];

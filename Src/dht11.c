@@ -97,21 +97,23 @@ int DHT11_read(uint8_t *temparature, uint8_t *humidity, GPIO_TypeDef* GPIOx, uin
 
 }
 
-uint8_t read_dht11_dat(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
+static int read_dht11_dat(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
 {
-  char i = 0;
-  char result=0;
-
-  for(i=0; i< 8; i++){
-	  while(!TM_GPIO_GetInputPinValue(GPIOx, GPIO_Pin));  // wait for 50us
-    czekaj_us(30);
-
-    if(TM_GPIO_GetInputPinValue(GPIOx, GPIO_Pin))
-      result |=(1<<(7-i));
-    while(TM_GPIO_GetInputPinValue(GPIOx, GPIO_Pin));  // wait '1' finish
-  }
-
-  return result;
+    int result=0;
+    for(int i=0; i<8; i++){
+        // A sensor may disconnect mid-byte. Use the same TIM6 timeout
+        // as the handshake and reserve -1 for a missing edge.
+        __HAL_TIM_SET_COUNTER(&htim6,0);
+        while(!TM_GPIO_GetInputPinValue(GPIOx, GPIO_Pin)){
+            if(__HAL_TIM_GET_COUNTER(&htim6)>200u) return -1;
+        }
+        czekaj_us(30);
+        if(TM_GPIO_GetInputPinValue(GPIOx, GPIO_Pin)) result|=1<<(7-i);
+        while(TM_GPIO_GetInputPinValue(GPIOx, GPIO_Pin)){
+            if(__HAL_TIM_GET_COUNTER(&htim6)>200u) return -1;
+        }
+    }
+    return result;
 }
 
 int DHT22_read(uint8_t *temparature, uint8_t *humidity, GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
@@ -159,7 +161,9 @@ int DHT22_read(uint8_t *temparature, uint8_t *humidity, GPIO_TypeDef* GPIOx, uin
 
   /* DHT22 sends, finally, data */
   for (i=0; i<5; i++){
-    data[i] = read_dht11_dat(GPIOx,GPIO_Pin);
+    int byte = read_dht11_dat(GPIOx,GPIO_Pin);
+    if(byte<0) return 0;
+    data[i] = (uint8_t)byte;
   }
 
 

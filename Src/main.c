@@ -38,6 +38,7 @@
   */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "stm32f1xx_it.h"
 #include "stm32f1xx_hal.h"
 
 /* USER CODE BEGIN Includes */
@@ -55,6 +56,7 @@
 #include "agh.h"
 #include "gpio.h"
 #include "irda.h"
+#include "we.h"
 #include "../IR/ir_scope.h"
 #include "st7735/st7735.h"
 #include "st7735/fonts.h"
@@ -177,8 +179,6 @@ void SetPinAsInput(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin) {
 	  HAL_GPIO_Init(GPIOx, &GPIO_InitStruct);
 }
 
-int timer_main;
-
 int NRF_wyslij(char *buf)
 {
 	 int sts;
@@ -196,17 +196,13 @@ void NRF_odbieranie()
 
 int NRF_odbierz(char *buf, int ms)
 {
-    timer_main=0;
-    while (!TM_NRF24L01_DataReady() && (timer_main < ms));
-    if(timer_main < ms)
-    {
-		 TM_NRF24L01_GetData(buf);
-		 return 1;
-    }
-    else
-    {
-   	     return 0;
-    }
+    // Unsigned elapsed time is valid even when the millisecond tick wraps.
+    const uint32_t start = HAL_GetTick();
+    if(ms <= 0) return 0;
+    while(!TM_NRF24L01_DataReady() && HAL_GetTick()-start < (uint32_t)ms) {}
+    if(HAL_GetTick()-start >= (uint32_t)ms) return 0;
+    TM_NRF24L01_GetData(buf);
+    return 1;
 }
 void NRF_Start()
 {
@@ -303,6 +299,7 @@ int main(void)
   SCB->VTOR = _JumpToProgr;
   __DSB();
   __ISB();
+  CaptureResetStatus();
 #endif
 
 
@@ -566,22 +563,9 @@ for(i=0;i<_Ile_Czujek;i++)
 
 #ifdef _ENC
 
-   if(email_enc>0)
-   {  if(delay_funkc[28]==3)  //retr dla email
-	  {
-		  //netstackService();
-		  delay_funkc[28]=0;
-	  	   dbg3("\r\nRetr");
-	  	     j =  ((unsigned short)buf_retrans[0]<<8)&0xFF00  |  ((unsigned short)buf_retrans[1]<<0)&0x00FF;
-	  		             nicSend(j,  &buf_retrans[2]);  HAL_Delay(200);  delay_funkc[28]=1;
-	  		//dbg3("\r\nRetr"); nicSend(j,  &buf_retrans[2]);  HAL_Delay(400);
+   if(email_enc>0 && delay_funkc[28]==3) smtpLanRetry();
 
-	  	  //debugPrintHexTable(dowymazz, buf_retrans);
-
-	 }}
-
-
-	 if(delay_funkc[13]==10)  //email ENC STOP    //PRZY DUZYCH MAILI MUSI BYC CHYBA RETRANSMISJA PAKIETOW BO INACZEJ NIGDY NIE WYSLE  !!!!!
+     if(delay_funkc[13]==10)  //email ENC STOP    //PRZY DUZYCH MAILI MUSI BYC CHYBA RETRANSMISJA PAKIETOW BO INACZEJ NIGDY NIE WYSLE  !!!!!
 	 {
 		if((wybor_bitowy&0x1000)==0)
 		{
@@ -1462,7 +1446,7 @@ void IntToChar(unsigned short b, unsigned char *buf)
 
 int ADC_avr_TT(int nr)   //ZROB KOREKTE O +0.2V  dodac powyzej napiec jakis !!!!!!!!!!!!!!!!!!!!!!!!!
 {
-	uint32_t a,b,c,i;   uint32_t t1,t2,t3,t4,t5,r;
+	uint32_t a,i,t1;
 
 	HAL_ADC_Start(&hadc1);HAL_Delay(1);
 
@@ -1486,13 +1470,13 @@ int ADC_avr_TT(int nr)   //ZROB KOREKTE O +0.2V  dodac powyzej napiec jakis !!!!
 
     	//sprintf(buf_p,"\r\nB%d: %d   ",nr,a); dbg3(buf_p);
 
-    return b;
+    return Const.s_ADC_TT[nr].val;
 }
 
 
 int ADC_avr_pt(int nr)
 {
-	uint32_t a,b,c,i,j,bx[Size_probe_pt];   uint32_t t1,t2,t3,t4,t5,r;
+	uint32_t a,c,i,j,bx[Size_probe_pt],t1,r;
 
     	HAL_ADC_Start(&hadc1);
 
@@ -1549,34 +1533,30 @@ int ADC_avr_pt(int nr)
     	  }
 
 
-    return b;
+    return (int16_t)Const.s_ADC_pt[nr].val;
 }
 
 void ADC_avr_eol(int nr)
 {
-	int i;
-	i=nr;
-	uint32_t a[5];
+    // Do not turn a failed conversion into an alarm or relay command.
+    int valid=HAL_ADC_Start(&hadc1)==HAL_OK &&
+              HAL_ADC_PollForConversion(&hadc1,2u)==HAL_OK;
+    uint32_t sample=valid ? HAL_ADC_GetValue(&hadc1) : 0;
+    Var.wsk_we[nr]&=~EOL_ADC_INVALID;
+    if(lifeLora[t_eol[nr]-1]) return;
+    if(!valid){
+        Var.wsk_we[nr]|=EOL_ADC_INVALID;
+        return;
+    }
 
-	HAL_ADC_Start(&hadc1); 	while (HAL_ADC_PollForConversion(&hadc1, HAL_MAX_DELAY) != HAL_OK); //czekaj_us(300);
-	a[0]=HAL_ADC_GetValue(&hadc1);
-
-
-		if(lifeLora[t_eol[i]-1]==0)
-		{
-
-			if(a[0]>(4096-(4096/12)))
-			{
-				Var.eol[i/16] |= (1<<(i-((i/16)*16)));
-			}
-			else
-			{
-				Var.eol[i/16] &= ~(1<<(i-((i/16)*16)));
-
-				if(a[0]>(4096-(4096/5))){ Var.we[i/16] |= (1<<(i-((i/16)*16)));    }
-				else   		  			 { Var.we[i/16] &= ~(1<<(i-((i/16)*16)));   }
-			}
-		}
+    unsigned mask=1u<<(nr%16);
+    if(sample>4096-4096/12){
+        Var.eol[nr/16]|=mask;
+    }else{
+        Var.eol[nr/16]&=~mask;
+        if(sample>4096-4096/5) Var.we[nr/16]|=mask;
+        else Var.we[nr/16]&=~mask;
+    }
 }
 
 void ConvertParamNET()
@@ -2352,20 +2332,20 @@ void RewriteLogicInputs(void)
 				nrPortu = Const.Logic[c].InitGate[i].NameInputSignal[j];
 				if(nrPortu>0)
 				{
-					if(nrPortu<60)
+					if(nrPortu<=_Size_port)
 					{
                                                      //WE
-						if(( Const.s_GPIO[nrPortu-1].val==4))
+						if(nrPortu<=32 && Const.s_GPIO[nrPortu-1].val==4)
 						{
-						   if(Var.logicWe&(1<<(nrPortu-1)))
+						   if(Var.logicWe&(1u<<(nrPortu-1)))
 							   Var.Logic[c].IGate[i].binaryInputSignal &= ~(1<<j);
 						   else
 							   Var.Logic[c].IGate[i].binaryInputSignal |= (1<<j);
 
 						} 									  //Ti
-						else if(( Const.s_GPIO[nrPortu-1].val==10))
+						else if(nrPortu>20 && Const.s_GPIO[nrPortu-1].val==10)
 						{
-						   if(Var.logicTi&(1<<(nrPortu-20-1)))
+						   if(Var.logicTi&(1u<<(nrPortu-20-1)))
 							   Var.Logic[c].IGate[i].binaryInputSignal |= (1<<j);
 						   else
 							   Var.Logic[c].IGate[i].binaryInputSignal &= ~(1<<j);
@@ -2373,14 +2353,14 @@ void RewriteLogicInputs(void)
 						} 						            //DS                               //DHT							//Pt
 						else if((Const.s_GPIO[nrPortu-1].val==2)||(Const.s_GPIO[nrPortu-1].val==9)||(Const.s_GPIO[nrPortu-1].val==3))
 						{
-						   if(Var.logicTemp&(1<<(nrPortu-1)))
+						   if(Var.logicTemp&(1ull<<(nrPortu-1)))
 							   Var.Logic[c].IGate[i].binaryInputSignal |= (1<<j);
 						   else
 							   Var.Logic[c].IGate[i].binaryInputSignal &= ~(1<<j);
 
 						}
 					}
-					else
+					else if(nrPortu>60 && nrPortu<=60+32 && nrPortu<=60+_Size_port)
 					{                                 //DHT
 						if((Const.s_GPIO[nrPortu-60-1].val==9))
 						{
@@ -2406,13 +2386,14 @@ void FunctionLogicOperation(void)
 {
 
 	uint8_t nr_Gate;
-	int c;
+	int c,i;
 
 	for(c=0;c<MAX_SIGOUT;c++)
 	{
 
 
-		for(i=0;i<MAX_INPUT_INITIAL_LOGIC_GATE;i++)
+		// Each initial gate has eight inputs, but there are only four gates.
+		for(i=0;i<MAX_INITIAL_LOGIC_GATES;i++)
 				Var.Logic[c].IGate[i].binaryOutputSignal = GateLogicOperat(c,INIT_GATE,i);
 
 
@@ -2422,7 +2403,7 @@ void FunctionLogicOperation(void)
 			for(int j=0;j<MAX_INPUT_ADD_LOGIC_GATE;j++)
 			{
 				nr_Gate= Const.Logic[c].AddGate[i].NameInputSignal[j];
-				if(nr_Gate>0)
+				if(nr_Gate>0 && nr_Gate<=MAX_INITIAL_LOGIC_GATES)
 				{
 					Var.Logic[c].AGate[i].binaryInputSignal |= (Var.Logic[c].IGate[nr_Gate-1].binaryOutputSignal << j);
 				}
@@ -2443,7 +2424,7 @@ void FunctionLogicOperation(void)
 			for(int j=0;j<MAX_INPUT_FIN_LOGIC_GATE;j++)
 			{
 				nr_Gate= Const.Logic[c].FinGate[i].NameInputSignal[j];
-				if(nr_Gate>0)
+				if(nr_Gate>0 && nr_Gate<=MAX_ADDITIONAL_LOGIC_GATES)
 				{
 					Var.Logic[c].FGate[i].binaryInputSignal |= (Var.Logic[c].AGate[nr_Gate-1].binaryOutputSignal << j);
 				}

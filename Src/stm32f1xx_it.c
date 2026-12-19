@@ -42,7 +42,25 @@
 #include "eth.h"
 
 extern int tim_retr_lora;
-        int itx;   int timer_main;  int uj;
+
+#define FAULT_MARK 0x53464C54u
+static volatile struct {
+    uint32_t cfsr, hfsr, mark;
+} faultRecord __attribute__((section(".fault_record")));
+
+uint32_t bootFlags, bootCfsr, bootHfsr;
+
+void CaptureResetStatus(void)
+{
+    bootFlags = RCC->CSR & 0xfc000000u;
+    if(!(bootFlags & RCC_CSR_PORRSTF) &&
+       faultRecord.mark == (FAULT_MARK ^ faultRecord.cfsr ^ faultRecord.hfsr)) {
+        bootCfsr = faultRecord.cfsr;
+        bootHfsr = faultRecord.hfsr;
+    }
+    faultRecord.mark = 0;
+    __HAL_RCC_CLEAR_RESET_FLAGS();
+}
 
 /* USER CODE END 0 */
 
@@ -78,6 +96,11 @@ void NMI_Handler(void)
 void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
+  // No UART, Flash writes or waits on peripherals in a fault handler.
+  faultRecord.cfsr = SCB->CFSR;
+  faultRecord.hfsr = SCB->HFSR;
+  faultRecord.mark = FAULT_MARK ^ faultRecord.cfsr ^ faultRecord.hfsr;
+  __DSB();
 
   /* USER CODE END HardFault_IRQn 0 */
   while (1)
@@ -191,29 +214,21 @@ void SysTick_Handler(void)
   /* USER CODE BEGIN SysTick_IRQn 0 */
 
 
-	  itx++;
+  // Preserve the existing 1001-tick cadence for modem and delay counters.
+  static uint16_t ticks;
+  if(++ticks>1000)
+  {
+      SysTick__modem_GSM();
+      FunctionDelayService();
+      if(li_WifiCipsend[0]>0) li_WifiCipsend[0]++;
+      if(li_WifiCipsend[1]>0) li_WifiCipsend[1]++;
+      ticks=0;
+      czujki_timer++;
+      if(tim_retr_lora>0) tim_retr_lora++;
+  }
 
-				if(itx>1000)
-				{
-					SysTick__modem_GSM();
-					FunctionDelayService();
-					if(li_WifiCipsend[0]>0) li_WifiCipsend[0]++;
-					if(li_WifiCipsend[1]>0) li_WifiCipsend[1]++;
-					itx=0;
-					czujki_timer++;
-					if(tim_retr_lora>0) tim_retr_lora++;
-				}
-
-
-
-timer_main++;
-
- for(uj=0;uj<HTTP_task_LEN;uj++)
- {
-	       if(replay_packet[uj]<191)
-		   {
-			  replay_packet[uj]++;
-		   }
+  for(int slot=0;slot<HTTP_task_LEN;slot++) {
+      if(replay_packet[slot]<191) replay_packet[slot]++;
   }
 
   /* USER CODE END SysTick_IRQn 0 */

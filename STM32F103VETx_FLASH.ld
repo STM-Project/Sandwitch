@@ -42,7 +42,8 @@ _Min_Stack_Size = 0x400; /* required amount of stack */
 MEMORY
 {
 RAM (xrw)      : ORIGIN = 0x20000000, LENGTH = 64K
-FLASH (rx)      : ORIGIN = 0x800A000, LENGTH = 512K
+/* Application ends before the first IR slot at 0x08070000. */
+FLASH (rx)      : ORIGIN = 0x800A000, LENGTH = 408K
 }
 
 /* Define output sections */
@@ -140,6 +141,14 @@ SECTIONS
     . = ALIGN(4);
     _ebss = .;         /* define a global symbol at bss end */
     __bss_end__ = _ebss;
+  } >RAM
+
+  /* The fault handler writes only status registers. The bootloader may
+     overwrite SRAM, so the application also checks a marker and PORRSTF. */
+  .fault_record (NOLOAD) :
+  {
+    . = ALIGN(4);
+    KEEP(*(.fault_record))
   } >RAM
 
   /* User_heap_stack section, used to check that there is enough RAM left */

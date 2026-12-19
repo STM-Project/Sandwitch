@@ -34,7 +34,7 @@ int tim_retr_lora, tim_retr_lora_end, i_pwr[_Ile_Czujek];
 
 int czujki_timer;
 
-char Lora[_Ile_Czujek];   uint32_t lifeLora[_Size_port];   int start_alarm, start_odpytyw[_Ile_Czujek];
+char Lora[_Ile_Czujek];   uint32_t lifeLora[_Size_port];   int start_alarm; uint8_t start_odpytyw[_Ile_Czujek];
 int SendLife_p;
 
 

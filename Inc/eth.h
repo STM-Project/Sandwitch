@@ -19,8 +19,8 @@ unsigned long ip_addr_dest;
 #define _IloscPowtARP    4
 
 #define IPDOT(a,b,c,d)	((a<<24)|(b<<16)|(c<<8)|(d))
-#define HTONS(s)		((s<<8) | (s>>8))
-#define HTONL(l)		((l<<24) | ((l&0x00FF0000l)>>8) | ((l&0x0000FF00l)<<8) | (l>>24))
+#define HTONS(s) __builtin_bswap16((uint16_t)(s))
+#define HTONL(l) __builtin_bswap32((uint32_t)(l))
 
 #define HTTP_task_LEN	8             //(HTTP_task_LEN-3):IPGSM     (HTTP_task_LEN-2):SMTP     (HTTP_task_LEN-1):HTTPS
 #define HTTP_CACHE_TIME_TO_LIVE	6
@@ -40,7 +40,9 @@ unsigned long ip_addr_dest;
 unsigned char Operation_DATA_SRAM[_SIZE_Operation_DATA_SRAM] __attribute__((aligned(4)));
 
 
-unsigned long Adr_Net_retrans;    unsigned char buf_retrans[(NETSTACK_BUFFERSIZE/2)+500];
+void smtpLanRetry(void);
+unsigned long zamiana_txt_na_iplong_v2(unsigned char *ptr);
+unsigned char buf_retrans[NETSTACK_BUFFERSIZE/2];
 unsigned char buf_retrans2[NETSTACK_BUFFERSIZE/2];
 
 
@@ -59,10 +61,8 @@ struct HTTP_query
    uint32_t	seq;
    uint32_t	ack;
    uint8_t  kup;    // na jakim etapie http
-   uint32_t wsk;    //nr strony wyswietlanej
    uint8_t  txt_jpg;
    uint8_t get_query[_Len_multiple_GET_query];  // ograniczenie  dlugosc( n_term001shi=v_term001shi   ) <_Len_multiple_GET_query  dla GET > niz 1 pakiet
-   uint8_t name_jpg[20];
 };
 struct HTTP_query HTTP[HTTP_task_LEN];
 

@@ -20,11 +20,10 @@ uint32_t adr_flash_3, adr_flash_3_read, adr_flash_3_end, adr_flash_3_start;
 uint32_t adr_flash_SesjaSMTP, adr_flash_SesjaSMTP_read;
 
 int RapAddr,RapAddr_p;
-unsigned char buf_tmp1[1],buf_tmp2[1],buf_tmp3[1],addr_DS1[8],addr_DS2[8],addr_DS3[8],addr_DS4[8],addr_DS5[8],addr_DS6[8],addr_DS7[8],addr_DS8[8],addr_DS9[8],addr_DS10[8],addr_DS11[8],addr_DS12[8];
+unsigned char buf_tmp1[1],buf_tmp2[1],buf_tmp3[1];
 signed short ttemp;
 unsigned short short_p;
 unsigned long long_p;
-char buf_IPD[10],buf__[10];
 char info_gsm[30],zasieg_gsm[3];
 
 #define _Size_sms_wsk  210+1
@@ -79,7 +78,8 @@ DateTime date;
 
 #define _Size_port       33
 
-int odd,ddo, TabPort[_Size_port];    //  ---  KAZDA ZMIANA TU TRZEBA   'RST'  ---  !!!!!!
+int odd,ddo;
+uint8_t TabPort[_Size_port];    //  ---  KAZDA ZMIANA TU TRZEBA   'RST'  ---  !!!!!!
 
 
 
@@ -156,8 +156,9 @@ enum operOutLogic {
 
 #define Size_probe_pt  9  //musi byc nieparzysta - dla medianyale tu nie m mediany
 #define Size_probe_tt  9  //musi byc nieparzysta - dla mediany
-uint32_t tab_pt[_Size_pt][Size_probe_pt];
-uint32_t tab_tt[_Size_TT][Size_probe_tt];
+// Right-aligned 12-bit samples or 0xffff. Accumulators remain 32-bit.
+uint16_t tab_pt[_Size_pt][Size_probe_pt];
+uint16_t tab_tt[_Size_TT][Size_probe_tt];
 
 #define _Imp_IleVal   5
 

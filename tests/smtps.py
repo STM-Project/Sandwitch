@@ -32,7 +32,7 @@ run(f'gcc -Os -shared -fPIC -I. -Iinc -I{root}/TLS {root}/tests/smtps_host.c *.o
 lib=c.CDLL(str(d/'mock.so'))
 log=(c.c_char*512).in_dll(lib,'smtps_log')
 busy=c.c_int.in_dll(lib,'smtps_busy')
-def session(host=b'smtp.test',deny=False,report=False,rsa=False):
+def session(host=b'smtp.test',deny=False,report=False,rsa=False,event=None):
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     if rsa:ctx.load_cert_chain(d/'rsa',d/'rsa.key')
     else:ctx.load_cert_chain(d/'cert',d/'smtp.test.key')
@@ -40,7 +40,12 @@ def session(host=b'smtp.test',deny=False,report=False,rsa=False):
     ctx.set_ciphers('ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256')
     rx,tx=ssl.MemoryBIO(),ssl.MemoryBIO()
     server=ctx.wrap_bio(rx,tx,server_side=True)
-    assert lib.begin(host,b'Raport' if report else b'Test')
+    if event is not None:
+        # A slot contains at most 999 text bytes and a NUL. The adjacent slot
+        # must never be treated as part of this message.
+        c.c_int.in_dll(lib,'wysylka_mail').value=1
+        (c.c_char*8000).in_dll(lib,'b_mail').raw=event.ljust(1000,b'\0')+b'neighbor'
+    assert lib.begin(host,b'Event' if event is not None else b'Raport' if report else b'Test')
     pkt=c.create_string_buffer(1500)
     seq=100; connected=False; data=b''; incoming=b''; i=0
     steps=[(b'EHLO sandwitch',b'250-test\r\n250 AUTH LOGIN'),(b'AUTH LOGIN',b'334 login'),
@@ -77,7 +82,9 @@ def session(host=b'smtp.test',deny=False,report=False,rsa=False):
             if host==b'smtp.test':raise
         if data.endswith(b'\r\n') and (i!=7 or data.endswith(b'\r\n.\r\n')):
             want,reply=steps[i]
-            if i==7:assert (b'A'*1660 if report else b'E-mail testowy') in data
+            if i==7:
+                body=event if event is not None else b'A'*1660 if report else b'E-mail testowy'
+                assert body in data and b'neighbor' not in data
             assert data.endswith(want+b'\r\n'),data
             server.write(reply[:2]);server.write(reply[2:]+b'\r\n');data=b'';i+=1
         incoming+=tx.read()
@@ -88,19 +95,27 @@ def session(host=b'smtp.test',deny=False,report=False,rsa=False):
             assert seq<=nxt<=seq+len(part)
             incoming=incoming[nxt-seq:];seq=nxt
     print(log.value.split(b'\r\n\r\n')[1].decode().strip())
+    lib.check_released()
+    c.c_int.in_dll(lib,'wysylka_mail').value=0
     assert not busy.value and b'secret' not in log.value and b'c2VjcmV0' not in log.value
     if host!=b'smtp.test':assert b'BearSSL nazwa serwera 56' in log.value and not i
     elif deny:assert b'Haslo 535' in log.value and i==4
+    elif event and len(event)==1000:assert b'Za dlugi fragment' in log.value and i==7
     else:assert b'Przyjeto 250' in log.value and i==9
+lib.check_shared_page()
 session()
 session(deny=True)
 session(b'other.test')
 session(report=True)
+session(event=b'B'*999)
+session(event=b'C'*1000)
 session(rsa=True)
 assert not lib.begin(b'invalid..name',b'Test')
 assert not busy.value
+c.c_uint.in_dll(lib,'now').value=0xfffff000
 assert lib.begin(b'smtp.test',b'Test')
 pkt=c.create_string_buffer(1500)
 for _ in range(3100):lib.poll_wire(pkt)
 assert not busy.value and b'Timeout TCP' in log.value
+lib.check_released()
 print('SMTPS offline OK')

@@ -20,4 +20,8 @@ uint32_t Impl_do_Rej[_Size_imp][_Imp_IleVal];
 char znak_zapisu[_Size_imp][_Imp_IleVal], znkZap;
 
 
+int PrzeliczEtrValue(int channel, int period, uint32_t *whole, uint32_t *fraction);
+void PrzeliczLicznikRej(int channel, uint32_t count, char *buf);
+uint32_t FormatHttpImpUlam(int channel, uint32_t value, char *buf);
+
 #endif /* WEJSCIA_LICZNIKOWE_H_ */

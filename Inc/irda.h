@@ -22,7 +22,7 @@ IWDG_HandleTypeDef hiwdg;
 TIM_HandleTypeDef htim6;
 
 #define _Dlug_buf_ir  800
-unsigned short buf_irda[_Dlug_buf_ir+100];
+extern unsigned short buf_irda[_Dlug_buf_ir+100];
 
 short RotCzasNext;
 unsigned char NrRot, RotDoby;

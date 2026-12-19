@@ -10,142 +10,124 @@
 #include "define.h"
 #include "modem_uart.h"
 #include "port_profile.h"
+#include <stdio.h>
+#include <string.h>
 
+void AT25SF_2_ReadArray(uint32_t, uint8_t *, uint32_t);
+void AT25SF_3_ReadArray(uint32_t, uint8_t *, uint32_t);
+void AT25SF_2_PageProgram(uint32_t, uint8_t *, uint32_t);
+void AT25SF_3_PageProgram(uint32_t, uint8_t *, uint32_t);
+void debugPrintHexTable_(unsigned short, unsigned char *);
+void ZapiszFlash_2_Zewn(uint32_t *, uint8_t *, uint16_t);
+void ZapiszFlash_3_Zewn(uint32_t *, uint8_t *, uint16_t);
 
+enum LogFormat { EVENTS, GSM_LOG, SMTP, GSM_SMTP };
 
-int OdczytZdarzen(int *addr)
+/* Finish the current line if possible. An erased or unterminated tail
+ * must never advance the cursor past the log or leave the output open. */
+static int readLog(int *addr, enum LogFormat format)
 {
-	int i,k; char a;
+    uint8_t *out = (uint8_t *)&buf_rx2[_Size_BufWifi];
+    int gsmLog = format == GSM_LOG;
+    int mail = format == SMTP || format == GSM_SMTP;
+    uint32_t end = gsmLog ? adr_flash_SesjaLogGSM : adr_flash_2;
+    uint32_t capacity = gsmLog ? (_Log_GSM_Size) : _Zda_Flash_2_Size - 4096;
+    uint32_t base = gsmLog ? (_Log_GSM_Start) : 4096;
+    uint32_t count = mail ? 800 : 3000;
+    void (*readArray)(uint32_t, uint8_t *, uint32_t) =
+        gsmLog ? AT25SF_3_ReadArray : AT25SF_2_ReadArray;
 
-    if(*addr==adr_flash_2) return 0;
+    if (count + 201 > _Size_WskFragmentPage) count = _Size_WskFragmentPage - 201;
+    if (end > capacity || *addr < 0 || (uint32_t)*addr >= end) {
+        out[0] = 0;
+        if (!mail) return 0;
+        /* SMTP state machines require a final fragment even after a log reset. */
+        count = 0;
+    } else {
+        uint32_t remaining = end - *addr;
+        if (count > remaining) count = remaining;
+        readArray(base + *addr, out, count);
+        if (count < remaining) {
+            uint32_t extra = remaining - count;
+            if (extra > 200) extra = 200;
+            readArray(base + *addr + count, out + count, extra);
+            while (extra--) {
+                uint8_t c = out[count++];
+                if (c == '\n' || c == 0) break;
+            }
+        }
+        *addr += count;
+    }
 
-
-	if((adr_flash_2-*addr)<3000){
-		  AT25SF_2_ReadArray(4096+*addr, &buf_rx2[_Size_BufWifi], adr_flash_2-*addr);
-	      buf_rx2[_Size_BufWifi+ (adr_flash_2-*addr)]=0;
-	      *addr+=(adr_flash_2-*addr);
-	}
-	else{
-		  AT25SF_2_ReadArray(4096+*addr, &buf_rx2[_Size_BufWifi], 3000);
-		  buf_rx2[_Size_BufWifi+ 3000]=0;
-		  *addr+=3000;
-
-		  AT25SF_2_ReadArray(4096+*addr, buf_p, 200);
-		  for(i=0;i<200;i++)
-		  {
-			  if((buf_p[i]!='\n')&&(buf_p[i]!=0)) buf_rx2[_Size_BufWifi+ 3000+i]=buf_p[i];
-			  else
-			  {
-				  buf_rx2[_Size_BufWifi+ 3000+i]=buf_p[i];
-				  buf_rx2[_Size_BufWifi+ 3000+i+1]=0;
-				  *addr+=(i+1);
-				  break;
-			  }
-		  }
-
-		  //dbg3(&buf_rx2[_Size_BufWifi+2900]);
-
-
-	}
-
-    return 1;
-
-	//dbg3("\r\n");    dbg3(&buf_rx2[_Size_BufWifi]);  dbg3("   ");
-
-
+    int last = !count || (uint32_t)*addr == end;
+    if (mail) {
+        /* AT+CIPSEND counts bytes, so a corrupt NUL cannot truncate the string. */
+        for (uint32_t i = 0; i < count; ++i)
+            if (!out[i]) out[i] = '\n';
+        if (last) {
+            out[count++] = '\r';
+            out[count++] = '\n';
+            if (format == SMTP && (uint32_t)*addr <= capacity) *addr += 2;
+        }
+        if (format == GSM_SMTP) out[count++] = 0x1A;
+    }
+    out[count] = 0;
+    return mail && last ? 2 : 1;
 }
 
-int OdczytZdarzenSmtp(int *addr)
+int OdczytZdarzen(int *addr)        { return readLog(addr, EVENTS); }
+int OdczytZdarzenSmtp(int *addr)    { return readLog(addr, SMTP); }
+int OdczytZdarzenSmtpGSM(int *addr) { return readLog(addr, GSM_SMTP); }
+int OdczytSesjiLogGSM(int *addr)    { return readLog(addr, GSM_LOG); }
+
+/* SMTP records on flash 3 have a two-byte length. Keep separate cursors
+ * for the next byte and the end of the record when a dump spans pages. */
+int OdczytSesjiSMTP(int first)
 {
-	int i,k; char a;  int sizeB;    sizeB=800;
+    uint32_t end = adr_flash_SesjaSMTP;
+    uint8_t *out = (uint8_t *)&buf_rx2[_Size_BufWifi];
+    uint32_t used = 0;
+    int hex = !(Const.s_Lan[0].param & 0x10);
 
-    if(*addr==adr_flash_2) return 0;
-
-
-	if((adr_flash_2-*addr)<sizeB){
-		  AT25SF_2_ReadArray(4096+*addr, &buf_rx2[_Size_BufWifi], adr_flash_2-*addr);
-	      buf_rx2[_Size_BufWifi+ (adr_flash_2-*addr)+0]='\r';
-	      buf_rx2[_Size_BufWifi+ (adr_flash_2-*addr)+1]='\n';
-	      buf_rx2[_Size_BufWifi+ (adr_flash_2-*addr)+2]=0;
-	      *addr+=(adr_flash_2-*addr)+2;
-	      return 2;
-	}
-	else{
-		  AT25SF_2_ReadArray(4096+*addr, &buf_rx2[_Size_BufWifi], sizeB);
-		  buf_rx2[_Size_BufWifi+ sizeB]=0;
-		  *addr+=sizeB;
-
-		  AT25SF_2_ReadArray(4096+*addr, buf_p, 200);
-		  for(i=0;i<200;i++)
-		  {
-			  if((buf_p[i]!='\n')&&(buf_p[i]!=0)) buf_rx2[_Size_BufWifi+ sizeB+i]=buf_p[i];
-			  else
-			  {
-				  buf_rx2[_Size_BufWifi+ sizeB+i+0]='\n';
-				  buf_rx2[_Size_BufWifi+ sizeB+i+1]=0;
-				  *addr+=(i+1);
-				  break;
-			  }
-		  }
-
-		  //dbg3(&buf_rx2[_Size_BufWifi+2900]);
-
-
-	}
-
-    return 1;
-
-	//dbg3("\r\n");    dbg3(&buf_rx2[_Size_BufWifi]);  dbg3("   ");
-
-
+    if (first) adr_flash_3 = adr_flash_3_end = 0;
+    out[0] = 0;
+    if (end > (_Sesja_SMTP_Size) - 2 || adr_flash_3 > adr_flash_3_end ||
+        adr_flash_3_end > end) return 0;
+    while (adr_flash_3 < end) {
+        if (adr_flash_3 == adr_flash_3_end) {
+            if (end - adr_flash_3 < 2) break;
+            AT25SF_3_ReadArray(_Sesja_SMTP_Start + 2 + adr_flash_3, buf_p, 2);
+            uint32_t length = ((uint32_t)buf_p[0] << 8) | buf_p[1];
+            if (!length || length > end - adr_flash_3 - 2) break;
+            adr_flash_3 += 2;
+            adr_flash_3_end = adr_flash_3 + length;
+        }
+        uint32_t n = adr_flash_3_end - adr_flash_3;
+        /* Header + 25 rows of 16 bytes (72 chars each) fit in 2000.
+         * Place input after that area so formatting cannot overwrite it. */
+        uint32_t limit = hex ? 400 : 1000 - used;
+        if (hex && limit > _Size_WskFragmentPage - 2000)
+            limit = _Size_WskFragmentPage - 2000;
+        if (n > limit) n = limit;
+        uint8_t *dest = out + (hex ? 2000 : used);
+        AT25SF_3_ReadArray(_Sesja_SMTP_Start + 2 + adr_flash_3, dest, n);
+        adr_flash_3 += n;
+        if (hex) {
+            debugPrintHexTable_(n, dest);
+            return 1;
+        }
+        used += n;
+        if (used == 1000) break;
+    }
+    out[used] = 0;
+    return used != 0;
 }
 
-int OdczytZdarzenSmtpGSM(int *addr)
+/* A reset or a change to the sensor count can leave an incomplete row. */
+int recorderHasRow(uint32_t end, uint32_t size)
 {
-	int i,k; char a;  int sizeB;    sizeB=800;
-
-    if(*addr==adr_flash_2) return 0;
-
-
-	if((adr_flash_2-*addr)<sizeB){
-		  AT25SF_2_ReadArray(4096+*addr, &buf_rx2[_Size_BufWifi], adr_flash_2-*addr);
-	      buf_rx2[_Size_BufWifi+ (adr_flash_2-*addr)+0]='\r';
-	      buf_rx2[_Size_BufWifi+ (adr_flash_2-*addr)+1]='\n';
-	      buf_rx2[_Size_BufWifi+ (adr_flash_2-*addr)+2]='\x1A';
-	      buf_rx2[_Size_BufWifi+ (adr_flash_2-*addr)+3]=0;
-	      *addr+=(adr_flash_2-*addr);
-	      return 2;
-	}
-	else{
-		  AT25SF_2_ReadArray(4096+*addr, &buf_rx2[_Size_BufWifi], sizeB);
-		  buf_rx2[_Size_BufWifi+ sizeB]=0;
-		  *addr+=sizeB;
-
-		  AT25SF_2_ReadArray(4096+*addr, buf_p, 200);
-		  for(i=0;i<200;i++)
-		  {
-			  if((buf_p[i]!='\n')&&(buf_p[i]!=0)) buf_rx2[_Size_BufWifi+ sizeB+i]=buf_p[i];
-			  else
-			  {
-				  buf_rx2[_Size_BufWifi+ sizeB+i+0]='\r';
-				  buf_rx2[_Size_BufWifi+ sizeB+i+1]='\n';
-				  buf_rx2[_Size_BufWifi+ sizeB+i+2]='\x1A';
-				  buf_rx2[_Size_BufWifi+ sizeB+i+3]=0;
-				  *addr+=(i+1);
-				  break;
-			  }
-		  }
-
-		  //dbg3(&buf_rx2[_Size_BufWifi+2900]);
-
-
-	}
-
-    return 1;
-
-	//dbg3("\r\n");    dbg3(&buf_rx2[_Size_BufWifi]);  dbg3("   ");
-
-
+    return end <= _Temp_Flash_Size - 4096 && adr_flash_read < end &&
+           size <= end - adr_flash_read;
 }
 
 int OdczytRejTempSmtp(int GsmLan)
@@ -251,11 +233,15 @@ int OdczytRejTempSmtp(int GsmLan)
 
 
 	k=IloscCzujnikow();  k+=4;   //4 bo czas zapisywany jest w 4-rech bajtach
-       poesdfdfggqqqa:
+       if (!recorderHasRow(KONIEC_p, k)) {
+           strcpy(&buf_rx2[_Size_BufWifi], GsmLan ? "\r\n\x1A" : "\r\n");
+           return 2;
+       }
+    poesdfdfggqqqa:
        sprintf(&buf_rx2[_Size_BufWifi+j],"\r\n");  j+=strlen(&buf_rx2[_Size_BufWifi+j]);
 		OdczytPomiarowFlashZewn_p(k,&j);
 
-       if(adr_flash_read>KONIEC_p-1){ dbg3("\r\nXXXXXXXXXXXXXXXXXXXXXXX"); goto poesdfdfggqqq_konieca;  }
+       if(!recorderHasRow(KONIEC_p, k)){ dbg3("\r\nXXXXXXXXXXXXXXXXXXXXXXX"); goto poesdfdfggqqq_konieca;  }
 		if(j < ( sizeB-(22+8*(k/2)) )) goto poesdfdfggqqqa;
 		sprintf(buf_p,"\r\nSSS: %d   %d   %d  ",adr_flash_read,  KONIEC_p, j);  dbg3(buf_p);
 		if(GsmLan==1){ sprintf(&buf_rx2[_Size_BufWifi+j],"\x1A");  j+=strlen(&buf_rx2[_Size_BufWifi+j]); }
@@ -277,11 +263,15 @@ int OdczytRejTempSmtpWifi(int *pp)
    j=0;
 
 	k=IloscCzujnikow();  k+=4;   //4 bo czas zapisywany jest w 4-rech bajtach
-       poesdfdfggqqqa:
+       if (!recorderHasRow(KONIEC_p, k)) {
+           *pp = 2; strcpy(&buf_rx2[_Size_BufWifi], "\r\n");
+           return 2;
+       }
+    poesdfdfggqqqa:
 		OdczytPomiarowFlashZewn_p(k,&j);
 		sprintf(&buf_rx2[_Size_BufWifi+j],"\r\n");  j+=strlen(&buf_rx2[_Size_BufWifi+j]);
 
-       if(adr_flash_read>KONIEC_p-1){   goto poesdfdfggqqq_konieca;  }
+       if(!recorderHasRow(KONIEC_p, k)){   goto poesdfdfggqqq_konieca;  }
 		if(j < ( sizeB-(22+8*(k/2)) )) goto poesdfdfggqqqa;
 		sprintf(buf_p,"\r\nSSS: %d   %d   %d  ",adr_flash_read,  KONIEC_p, j);  dbg3(buf_p);
 		*pp=j;
@@ -299,39 +289,6 @@ int OdczytRejTempSmtpWifi(int *pp)
 
 
 
-
-int OdczytSesjiLogGSM(int *addr)
-{
-	int i,k; char a;
-
-    if(*addr==adr_flash_SesjaLogGSM) return 0;
-
-
-	if((adr_flash_SesjaLogGSM-*addr)<3000){
-		  AT25SF_3_ReadArray(_Log_GSM_Start+*addr, &buf_rx2[_Size_BufWifi], adr_flash_SesjaLogGSM-*addr);
-	      buf_rx2[_Size_BufWifi+ (adr_flash_SesjaLogGSM-*addr)]=0;
-	      *addr+=(adr_flash_SesjaLogGSM-*addr);
-	}
-	else{
-		  AT25SF_3_ReadArray(_Log_GSM_Start+*addr, &buf_rx2[_Size_BufWifi], 3000);
-		  buf_rx2[_Size_BufWifi+ 3000]=0;
-		  *addr+=3000;
-
-		  AT25SF_3_ReadArray(_Log_GSM_Start+*addr, buf_p, 200);
-		  for(i=0;i<200;i++)
-		  {
-			  if((buf_p[i]!='\n')&&(buf_p[i]!=0)) buf_rx2[_Size_BufWifi+ 3000+i]=buf_p[i];
-			  else
-			  {
-				  buf_rx2[_Size_BufWifi+ 3000+i]=buf_p[i];
-				  buf_rx2[_Size_BufWifi+ 3000+i+1]=0;
-				  *addr+=(i+1);
-				  break;
-			  }
-		  }
-	}
-    return 1;
-}
 
 void ZapisZdarzenia(char TypZda, int RodzZda, int NrZda)
 {
@@ -534,7 +491,7 @@ void ZapiszFlash_2_Zewn(uint32_t* adres, uint8_t* data, uint16_t len)
 {
 	uint32_t  adr_p,adrr,adr,k1,k2;  uint8_t  buf[256];
 
-	if((*adres+len)>(_Zda_Flash_2_Size-4096))
+	if (*adres > _Zda_Flash_2_Size-4096 || len > _Zda_Flash_2_Size-4096-*adres)
 	{    dbg3("\r\nPRZEWIJAM Flash_2 !!!"); *adres=0;
 	     AT25SF_2_BlockErase(0); HAL_Delay(200); AT25SF_2_BlockErase(4096); dbg3("  ERASE_2 block 4K for iter. ");
 	     adr_flash_2=0; //adr_flash_end=0;  adr_flash_start=0;
@@ -549,7 +506,7 @@ void ZapiszFlash_2_Zewn(uint32_t* adres, uint8_t* data, uint16_t len)
 	k1= (adr+  0)/4096;
 	k2= (adr+len)/4096;
 
-	if(k1<k2){ AT25SF_2_BlockErase(4096+4096*k2); HAL_Delay(500); dbg3("\r\nERASE_2 block 4K "); }
+	if(k1<k2 && adr+len < _Zda_Flash_2_Size-4096){ AT25SF_2_BlockErase(4096+4096*k2); HAL_Delay(500); dbg3("\r\nERASE_2 block 4K "); }
 
 	AT25SF_2_ReadArray(4096+adr_p, buf, 256 );
 
@@ -567,52 +524,53 @@ void ZapiszFlash_2_Zewn(uint32_t* adres, uint8_t* data, uint16_t len)
 
 void ZapisSesjiSMTP(char *data, int len, uint32_t *it)
 {
-	char buf[3];    uint32_t addr;
-
-	buf[0]=len>>8;
-	buf[1]=len;
-	addr = _Sesja_SMTP_Start + 2+*it;    if(addr > (_Sesja_SMTP_Start + _Sesja_SMTP_Size)) return;
-    ZapiszFlash_3_Zewn(&addr, buf, 2);   *it+=2;
-    addr = _Sesja_SMTP_Start + 2+*it;    if(addr > (_Sesja_SMTP_Start + _Sesja_SMTP_Size)) return;
-	ZapiszFlash_3_Zewn(&addr, data, len);   *it+=len;
+    /* Reserve the complete record before committing its length. */
+    if (len <= 0 || *it > (_Sesja_SMTP_Size) - 4 ||
+        (uint32_t)len > (_Sesja_SMTP_Size) - 4 - *it) return;
+    uint8_t header[2] = { len >> 8, len };
+    uint32_t addr = _Sesja_SMTP_Start + 2 + *it;
+    ZapiszFlash_3_Zewn(&addr, header, 2);
+    ZapiszFlash_3_Zewn(&addr, (uint8_t *)data, len);
+    *it += 2 + len;
 }
 
 void ZapisSesjiLogGSM(char *data, int len, uint32_t *it)
 {
-    uint32_t addr;
-  //dbg3("\r\nZAPIS SESJI LOG GSM ");
-    addr = _Log_GSM_Start +*it;    if(addr > (_Log_GSM_Start + _Log_GSM_Size)) return;
-	ZapiszFlash_3_Zewn(&addr, data, len);   *it+=len;
+    if (len <= 0 || *it > (_Log_GSM_Size) ||
+        (uint32_t)len > (_Log_GSM_Size) - *it) return;
+    uint32_t addr = _Log_GSM_Start + *it;
+    ZapiszFlash_3_Zewn(&addr, (uint8_t *)data, len);
+    *it += len;
 }
 
 void ZapiszFlash_3_Zewn(uint32_t* adres, uint8_t* data, uint16_t len)
 {
-	uint32_t  adr_p,adrr,adr,k1,k2;  uint8_t  buf[256];
+    uint8_t buf[256];
+    uint32_t adr = *adres;
+    if (adr > _Zda_Flash_3_Size - 4096 ||
+        len > _Zda_Flash_3_Size - 4096 - adr) {
+        dbg3("\r\nKONIEC Flash_3 !!!");
+        return;
+    }
 
-	if((*adres+len)>(_Zda_Flash_3_Size-4096))
-	{    dbg3("\r\nKONIEC Flash_3 !!!");
-	     return;
-	}
-
-	adr=*adres;    adr_p= 256*(adr/256);    adrr= adr_p+256-adr;
-
-	NRF_Start();
-
-	k1= (adr+  0)/4096;
-	k2= (adr+len)/4096;
-
-	if(k1<k2){ AT25SF_3_BlockErase(0+4096*k2); HAL_Delay(100); dbg3("\r\nERASE_3 block 4K "); }
-
-	AT25SF_3_ReadArray(0+adr_p, buf, 256 );
-
-	if(len<=adrr)
-	{	AT25SF_3_PageProgram(0+adr, data, len );
-	}
-	else
-	{   AT25SF_3_PageProgram(0+adr, data, adrr );
-        AT25SF_3_PageProgram(0+adr_p+256, &data[adrr], len-adrr );
-	}
-	*adres+=len;
-
-	NRF_Stop();
+    NRF_Start();
+    uint32_t end = adr + len;
+    for (uint32_t block = (adr / 4096 + 1) * 4096; block <= end; block += 4096) {
+        /* Filling the final log sector must not erase the next partition. */
+        if (block == end && (block == (_Etr_godz_Start) || block == (_Obraz_Start))) break;
+        AT25SF_3_BlockErase(block);
+        HAL_Delay(100);
+        dbg3("\r\nERASE_3 block 4K ");
+    }
+    AT25SF_3_ReadArray(adr & ~255u, buf, 256);
+    /* AT25SF page program wraps within the selected 256-byte page. */
+    while (adr < end) {
+        uint32_t n = 256 - (adr & 255);
+        if (n > end - adr) n = end - adr;
+        AT25SF_3_PageProgram(adr, data, n);
+        data += n;
+        adr += n;
+    }
+    *adres = end;
+    NRF_Stop();
 }

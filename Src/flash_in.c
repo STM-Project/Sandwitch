@@ -451,118 +451,40 @@ void Flash_Upload(unsigned long adr, uint8_t *buf, int size)
 }
 
 
+/* Settings are stored most significant byte first in each 32-bit word.
+ * Full saves erase all settings pages together, partial saves one at a time. */
+static int writeSettings(uint32_t adr, const uint8_t *buf, uint32_t size)
+{
+    if (HAL_FLASH_Unlock() != HAL_OK) {
+        HAL_FLASH_Lock();
+        return 0;
+    }
+    EraseInitStruct.TypeErase = FLASH_TYPEERASE_PAGES;
+    EraseInitStruct.PageAddress = adr;
+    EraseInitStruct.NbPages = (size + FLASH_PAGE_SIZE - 1) / FLASH_PAGE_SIZE;
+    if (HAL_FLASHEx_Erase(&EraseInitStruct, &PAGEError) != HAL_OK) {
+        HAL_FLASH_Lock();
+        dbg3("\r\nERROR WRITE TO FLASH !!!!!");
+        HAL_Delay(600);
+        return 0;
+    }
+    for (uint32_t i = 0; i < size; i += 4) {
+        uint32_t word = ((uint32_t)buf[i] << 24) | ((uint32_t)buf[i+1] << 16)
+                      | ((uint32_t)buf[i+2] << 8) | buf[i+3];
+        if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, adr + i, word) != HAL_OK) {
+            HAL_FLASH_Lock();
+            dbg3("\r\nERROR WRITE TO FLASH !!!!!");
+            return 0;
+        }
+    }
+    return HAL_FLASH_Lock() == HAL_OK;
+}
+
 void Flash_in_progr_char_na_32(unsigned long adr, uint8_t *buf, int size)
 {
-
-	  /* Unlock the Flash to enable the flash control register access *************/
-	  HAL_FLASH_Unlock();
-
-	  /* Erase the user Flash area
-	    (area defined by FLASH_USER_START_ADDR and FLASH_USER_END_ADDR) ***********/
-
-	  /* Fill EraseInit structure*/
-	  EraseInitStruct.TypeErase   = FLASH_TYPEERASE_PAGES;
-	  EraseInitStruct.PageAddress = adr; // FLASH_USER_START_ADDR;
-	  EraseInitStruct.NbPages     = (((ADDR_FLASH_PAGE_238+_Size_Zmienne_zapisywalne) - ADDR_FLASH_PAGE_238) / FLASH_PAGE_SIZE) + 1;
-                                    //((ADDR_FLASH_PAGE_255+FLASH_PAGE_SIZE) - ADDR_FLASH_PAGE_238) / FLASH_PAGE_SIZE;
-	  /* Note: If an erase operation in Flash memory also concerns data in the data or instruction cache,
-	     you have to make sure that these data are rewritten before they are accessed during code
-	     execution. If this cannot be done safely, it is recommended to flush the caches by setting the
-	     DCRST and ICRST bits in the FLASH_CR register. */
-	  if (HAL_FLASHEx_Erase(&EraseInitStruct, &PAGEError) != HAL_OK)
-	  {
-	    /*
-	      Error occurred while page erase.
-	      User can add here some code to deal with this error.
-	      PAGEError will contain the faulty page and then to know the code error on this page,
-	      user can call function 'HAL_FLASH_GetError()'
-	    */
-	    /* Infinite loop */
-
-	      /* Make LED3 blink (100ms on, 2s off) to indicate error in Erase operation */
-	    	 dbg3("\r\nERROR WRITE TO FLASH !!!!!");
-	    	 HAL_Delay(600);  return;
-
-	  }
-
-	  /* Program the user Flash area word by word
-	    (area defined by FLASH_USER_START_ADDR and FLASH_USER_END_ADDR) ***********/
-
-	  Address = adr;  int i;
-
-	        for(i=0;i<size;i++)
-	        {
-	        	long_p= 0xff000000&(((unsigned long)(*(buf+i+0)))<<24) | 0x00ff0000&(((unsigned long)(*(buf+i+1)))<<16) \
-	        		  | 0x0000ff00&(((unsigned long)(*(buf+i+2)))<<8) | 0x000000ff&(((unsigned long)(*(buf+i+3)))<<0);
-	        	if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, Address, long_p) == HAL_OK);
-	            Address = Address + 4;
-	            i=i+3;
-	        }
-
-
-	  /* Lock the Flash to disable the flash control register access (recommended
-	     to protect the FLASH memory against possible unwanted operation) *********/
-	  HAL_FLASH_Lock();
-
-
+    if (adr == _AdrFlashToRAM && buf && size == sizeof Const)
+        writeSettings(adr, buf, size);
 }
-
-void Flash2_in_progr_char_na_32(unsigned long adr, uint8_t *buf, int size)
-{
-
-	  /* Unlock the Flash to enable the flash control register access *************/
-	  HAL_FLASH_Unlock();
-
-	  /* Erase the user Flash area
-	    (area defined by FLASH_USER_START_ADDR and FLASH_USER_END_ADDR) ***********/
-
-	  /* Fill EraseInit structure*/
-	  EraseInitStruct.TypeErase   = FLASH_TYPEERASE_PAGES;
-	  EraseInitStruct.PageAddress = adr; // FLASH_USER_START_ADDR;
-	  EraseInitStruct.NbPages     = 1;
-                                    //((ADDR_FLASH_PAGE_255+FLASH_PAGE_SIZE) - ADDR_FLASH_PAGE_238) / FLASH_PAGE_SIZE;
-	  /* Note: If an erase operation in Flash memory also concerns data in the data or instruction cache,
-	     you have to make sure that these data are rewritten before they are accessed during code
-	     execution. If this cannot be done safely, it is recommended to flush the caches by setting the
-	     DCRST and ICRST bits in the FLASH_CR register. */
-	  if (HAL_FLASHEx_Erase(&EraseInitStruct, &PAGEError) != HAL_OK)
-	  {
-	    /*
-	      Error occurred while page erase.
-	      User can add here some code to deal with this error.
-	      PAGEError will contain the faulty page and then to know the code error on this page,
-	      user can call function 'HAL_FLASH_GetError()'
-	    */
-	    /* Infinite loop */
-
-	      /* Make LED3 blink (100ms on, 2s off) to indicate error in Erase operation */
-	    	 dbg3("\r\nERROR WRITE TO FLASH !!!!!");
-	    	 HAL_Delay(600);  return;
-
-	  }
-
-	  /* Program the user Flash area word by word
-	    (area defined by FLASH_USER_START_ADDR and FLASH_USER_END_ADDR) ***********/
-
-	  Address = adr;  int i;
-
-	        for(i=0;i<size;i++)
-	        {
-	        	long_p= 0xff000000&(((unsigned long)(*(buf+i+0)))<<24) | 0x00ff0000&(((unsigned long)(*(buf+i+1)))<<16) \
-	        		  | 0x0000ff00&(((unsigned long)(*(buf+i+2)))<<8) | 0x000000ff&(((unsigned long)(*(buf+i+3)))<<0);
-	        	if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, Address, long_p) == HAL_OK);
-	            Address = Address + 4;
-	            i=i+3;
-	        }
-
-
-	  /* Lock the Flash to disable the flash control register access (recommended
-	     to protect the FLASH memory against possible unwanted operation) *********/
-	  HAL_FLASH_Lock();
-
-
-}
-
 
 void Flash_mapa_read(uint32_t adr, uint8_t *ptt, int size)
 {
@@ -731,36 +653,20 @@ int Flash_read_to_BufIrda_2(void)
 
 void FlashWsadPrg(int cel, int len)
 {
-    int i,j,p,p1,p2;  int addr;
-    i=cel;
-    j= &Const.s_Lan[0].eth[0];
+    uintptr_t offset = (uintptr_t)cel - (uintptr_t)&Const;
+    if (offset >= sizeof Const || len <= 0 || (unsigned)len > sizeof Const - offset)
+        return;
 
-    p1=(i-j)/2048;
-    p2=(i+len-j)/2048;
-
-    if(p1==p2)
-    {
-       p=(i-j)/2048;
-       addr= _AdrFlashToRAM + p*2048;
-       dbg3("\r\nZapis part...");
-       Flash2_in_progr_char_na_32(addr, Const.s_Lan[0].eth + 2048*p ,2048);
-       dbg3("ok ");
+    uint32_t first = offset / FLASH_PAGE_SIZE;
+    uint32_t last = (offset + len - 1) / FLASH_PAGE_SIZE;
+    dbg3(first == last ? "\r\nZapis part..." : "\r\nZapis part 2x...");
+    for (uint32_t page = first; page <= last; page++) {
+        uint32_t base = page * FLASH_PAGE_SIZE;
+        uint32_t size = sizeof Const - base;
+        if (size > FLASH_PAGE_SIZE) size = FLASH_PAGE_SIZE;
+        if (page != first) HAL_Delay(200);
+        if (!writeSettings(_AdrFlashToRAM + base, (const uint8_t *)&Const + base, size))
+            return;
     }
-    else
-    {
-    	dbg3("\r\nZapis part 2x...");
-    	addr= _AdrFlashToRAM + p1*2048;
-        Flash2_in_progr_char_na_32(addr, Const.s_Lan[0].eth + 2048*p1 ,2048);
-        HAL_Delay(200);
-        addr= _AdrFlashToRAM + p2*2048;
-        Flash2_in_progr_char_na_32(addr, Const.s_Lan[0].eth + 2048*p2 ,2048);
-        dbg3("ok ");
-    }
+    dbg3("ok ");
 }
-
-
-
-
-
-
-

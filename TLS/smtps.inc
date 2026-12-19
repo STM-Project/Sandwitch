@@ -48,11 +48,13 @@ void queue_email_test(void)
 
 static struct {
     uint32_t peer, tx, next, sent, progress;
-    unsigned pending, window, connected, accepted;
-    unsigned stage, digits, code, multi;
-    unsigned pos, length, body, last, newline, stuffed;
+    // TCP window <= 65535, pending <= 512, SMTP codes <= 999.
+    uint16_t pending, window, code, pos, length;
+    uint8_t connected, accepted, stage, digits, multi;
+    uint8_t body, last, newline, stuffed;
     char user[41], pass[41], recipient[41], title[40];
 } mail;
+_Static_assert(sizeof workspace.tls.output <= UINT16_MAX, "Check SMTP output counters");
 static const char *const stages[]={
     "Powitanie", "EHLO", "AUTH LOGIN", "Login", "Haslo", "MAIL FROM",
     "RCPT TO", "DATA", "Tresc", "QUIT"
@@ -168,10 +170,15 @@ static int address_ok(const char *s)
 {
     return strchr(s,'@') && !strpbrk(s,"<> \r\n");
 }
-int smtps_start(void)
+static const unsigned char *smtpRecipient(unsigned who)
 {
     const struct s_skrzynki *box=&Const.s_Email[0];
     const unsigned char *to[]={box->odb1,box->odb2,box->odb3,box->odb4,box->odb5,box->odb6,box->odb7,box->odb8};
+    return to[who>=1 && who<=8?who-1:0];
+}
+int smtps_start(void)
+{
+    const struct s_skrzynki *box=&Const.s_Email[0];
     if(smtps_busy) return 0;
     smtps_busy=email_enc=1;
     scope_suspend();
@@ -181,7 +188,7 @@ int smtps_start(void)
     memcpy(mail.pass,box->has,40);
     memcpy(mail.title,email_tytul,39);
     unsigned who=!strcmp(mail.title,"Test")?1:wysylka_mail;
-    memcpy(mail.recipient,to[who>=1 && who<=8?who-1:0],40);
+    memcpy(mail.recipient,smtpRecipient(who),40);
     if(!smtp_hostname((char *)Const.smtp_host) || !*box->ip || !memchr(box->ip,0,sizeof box->ip) || !address_ok(mail.user) ||
        !address_ok(mail.recipient) || !*mail.pass){
         finish_mail("Sprawdz ustawienia LAN",0); return 0;
@@ -252,26 +259,41 @@ static void smtp_input(unsigned len,tcpip_hdr *p)
 }
 static void body_part(void)
 {
-    char *source=&buf_rx2[_Size_BufWifi];
-    *source=0;
-    mail.last=1;
-    if(!strcmp(mail.title,"Test")) source="E-mail testowy";
-    else if(!strncmp(mail.title,"Rapo",4)) mail.last=RaportStanu(&RapAddr,1)==1;
-    else if(!strncmp(mail.title,"RejZ",4)){
-        if((unsigned)RapAddr<adr_flash_2) mail.last=OdczytZdarzenSmtp(&RapAddr)!=1;
-        if((unsigned)RapAddr>=adr_flash_2) mail.last=1;
+    const char *source;
+    unsigned limit=sizeof workspace.tls.output;
+    // Reports use the page generator's scratch space. Yield to an active
+    // page and retry at the next poll. Test and event mail need no scratch.
+    int report=!strncmp(mail.title,"Rapo",4);
+    int events=!strncmp(mail.title,"RejZ",4);
+    int readings=!strncmp(mail.title,"Pomi",4);
+    if(report || events || readings){
+        if(http_wstrz) return;
+        source=(char *)&buf_rx2[_Size_BufWifi];
+        buf_rx2[_Size_BufWifi]=0;
+        if(report) mail.last=RaportStanu(&RapAddr,1)==1;
+        else if(readings) mail.last=OdczytRejTempSmtp(0)==2;
+        else {
+            mail.last=(unsigned)RapAddr>=adr_flash_2 || OdczytZdarzenSmtp(&RapAddr)!=1;
+            if((unsigned)RapAddr>=adr_flash_2) mail.last=1;
+        }
     }
-    else if(!strncmp(mail.title,"Pomi",4)) mail.last=OdczytRejTempSmtp(0)==2;
-    else if(wysylka_mail>=1 && wysylka_mail<=8)
-        source=(char *)&b_mail[_Dlg_buf_Mail*(wysylka_mail-1)];
-    unsigned n=strnlen(source,sizeof workspace.tls.output);
-    if(n>=sizeof workspace.tls.output){finish_mail("Za dlugi fragment",n);return;}
+    else {
+        mail.last=1;
+        source="";
+        if(!strcmp(mail.title,"Test")) source="E-mail testowy";
+        else if(wysylka_mail>=1 && wysylka_mail<=8){
+            source=(char *)&b_mail[_Dlg_buf_Mail*(wysylka_mail-1)];
+            if(limit>_Dlg_buf_Mail) limit=_Dlg_buf_Mail;
+        }
+    }
+    unsigned n=strnlen(source,limit);
+    if(n>=limit){finish_mail("Za dlugi fragment",n);return;}
     memcpy(workspace.tls.output,source,n);
     mail.pos=0;mail.length=n;
 }
 static void response(unsigned code)
 {
-    static const unsigned expected[]={220,250,334,334,235,250,250,354,250,221};
+    static const uint16_t expected[]={220,250,334,334,235,250,250,354,250,221};
     unsigned stage=mail.stage;
     if(expected[stage]!=code && !(stage==6 && code==251)){
         finish_mail(stages[stage],code);return;

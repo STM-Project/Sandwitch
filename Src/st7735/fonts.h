@@ -306,7 +306,6 @@ typedef struct {
     uint16_t *data;
 } FontDef;
 
-FontDef font;
 
 #define Font_7x10    1
 #define Font_11x18   2

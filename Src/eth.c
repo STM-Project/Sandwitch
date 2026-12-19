@@ -21,6 +21,15 @@
 #include "agh.h"
 #include "irda.h"
 
+char ASCII_to_hex(char value);
+void hash_MD5(unsigned char *in, unsigned int len, unsigned char *out);
+void AT25SF_3_ReadArray(uint32_t, uint8_t *, uint32_t);
+void AT25SF_3_PageProgram(uint32_t, uint8_t *, uint32_t);
+void AT25SF_3_BlockErase(uint32_t);
+void ZapiszFlash_3_Zewn(uint32_t *, uint8_t *, uint16_t);
+void ZapiszFlash(void);
+int f_read(unsigned char *data, int size, int *it);
+
 IWDG_HandleTypeDef hiwdg;
 
 int http_itx;  char tt,ww,a;  int licz_do_usun;        int test_mapa;
@@ -549,10 +558,11 @@ void ipSend_mail(uint32_t srcIp, uint32_t dstIp, uint8_t protocol, uint16_t len,
 }
 
 
+static void saveSmtpRetry(const unsigned char *data, unsigned len);
+
 void ipSend(uint32_t srcIp, uint32_t dstIp, uint8_t protocol, uint16_t len, uint8_t* data, uint16_t id)
 {
-    int ii;
-	struct netEthIpHeader* ethIpHeader;
+    struct netEthIpHeader* ethIpHeader;
 
 	data -= ETH_HEADER_LEN+IP_HEADER_LEN;
 	ethIpHeader = (struct netEthIpHeader*)data;
@@ -608,12 +618,9 @@ void ipSend(uint32_t srcIp, uint32_t dstIp, uint8_t protocol, uint16_t len, uint
 	    debugPrintHexTable(len, data);
     }
 
-    if(retremail==1)
-    {
-    	retremail=0;
-    	 buf_retrans[0]=len>>8;
-    	 buf_retrans[1]=len;
-    	 for(ii=0;ii<len;ii++) buf_retrans[2+ii] = data[ii]; // sprintf(buf_p," s: %d  ",len); dbg3(buf_p);
+    if (retremail == 1) {
+        retremail = 0;
+        saveSmtpRetry(data, len);
     }
 
         if(debug_smtp==1)
@@ -629,7 +636,7 @@ void ipSend_http(uint32_t srcIp, uint32_t dstIp, uint8_t protocol, uint16_t len,
 {
 
 	int ii;
-	struct netEthIpHeader* ethIpHeader;   unsigned short size_p;  unsigned char pom[3];
+	struct netEthIpHeader* ethIpHeader;
 
 	data -= ETH_HEADER_LEN+IP_HEADER_LEN;
 	ethIpHeader = (struct netEthIpHeader*)data;
@@ -672,7 +679,7 @@ void ipSend_http(uint32_t srcIp, uint32_t dstIp, uint8_t protocol, uint16_t len,
     }
 
 
-	 size_p = (NETSTACK_BUFFERSIZE/2)-10;
+    if (len > sizeof(buf_retrans)-2) return;
 
 
 	 if(ktr==0)
@@ -718,7 +725,11 @@ void tcpSend_http(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dst
     if((*(data+0)==0x01)&&(*(data+1)==0x01)&&(*(data+2)==0x08)&&(*(data+3)==0x0A)){ mobile=12;  }  // urzadzenia mobilne
     if((*(data+0)==0x01)&&(*(data+1)==0x01)&&(*(data+2)==0x05)&&(*(data+3)==0x0A)){ mobile=12;  } //przy retransmisji
 
-	len_p1 = mobile + ((len-mobile)/2);      len_p2 = (len-mobile)/2;       len_p3 = len_p2;
+	if (len < mobile) return;
+    len_p1 = mobile + ((len-mobile)/2);      len_p2 = (len-mobile)/2;       len_p3 = len_p2;
+    // Both halves include the options. Only the second may get an odd byte.
+    if (len_p1 + (len & 1) + TCP_HEADER_LEN + IP_HEADER_LEN + ETH_HEADER_LEN + 2 >
+        sizeof(buf_retrans2)) return;
 
 
 
@@ -1256,65 +1267,33 @@ unsigned long wybierz_cyfry_7(unsigned char *tx)
 
 unsigned short wybierz_cyfry(unsigned char *tx)
 {
-    int aa; unsigned char k,k1,k2,k3,k4,k5;
-	k=0;  k1=0; k2=0; k3=0; k4=0; k5=0;
-
-	wybierz_cyfry_DALEJ:
-	if(((*tx)>0x2F)&&((*tx)<0x3A))
-	{
-
-	        if(k==0) k1=(*tx)&0x0f;
-	   else if(k==1) k2=(*tx)&0x0f;
-	   else if(k==2) k3=(*tx)&0x0f;
-	   else if(k==3) k4=(*tx)&0x0f;
-	   else if(k==4) k5=(*tx)&0x0f;   tx++;  k++;
-
-	   goto wybierz_cyfry_DALEJ;
-
-	}
-    else
-    {
-        tx++;
-		if(k>0) goto wybierz_cyfry_KONIEC;
-		else    goto wybierz_cyfry_DALEJ;
-
-    }
-
-   wybierz_cyfry_KONIEC:
-
-        if(k==1) return k1;
-   else if(k==2) return 10*k1+k2;
-   else if(k==3) return 100*k1+10*k2+k3;
-   else if(k==4) return 1000*k1+100*k2+10*k3+k4;
-   else if(k==5) return 10000*k1+1000*k2+100*k3+10*k4+k5;
-
+    unsigned value = 0;
+    while (*tx && (*tx < '0' || *tx > '9')) ++tx;
+    while (*tx >= '0' && *tx <= '9') value = value * 10 + (*tx++ - '0');
+    return (unsigned short)value;
 }
-unsigned char copy_cgiii(unsigned char *text, unsigned char *data)
+
+// A field ending at the packet boundary (2) may continue in the next segment.
+// An oversized field (3) must never be applied as a truncated setting.
+#define LAN_CGI_CAPACITY 300
+static unsigned char copy_cgiii(unsigned char *text, unsigned char *data)
 {
-	unsigned char var_cgi, *data2;   var_cgi=0;  int ccc,eee;
-	ccc=0;  data2=data;
-	while ( *text != 0x20)
+    unsigned n = 0;
+    while (*text && *text != ' ' && *text != '&' && *text != '\r' && *text != '\n')
     {
-       if(*text=='&'){ var_cgi=1;  break; }
-	   if(*text==0)  { return 2; }
-	   if(*text=='+') *text=' ';
-	   if((*text==0x0D)||(*text==0x0A)) break;  else *data = *text;
-       text++;
-       data++;
-	   ccc++;
+        if (n == LAN_CGI_CAPACITY - 1) return 3;
+        data[n++] = *text == '+' ? ' ' : *text;
+        ++text;
     }
-	*data = 0;      data=data2;
-
-    while(korekcja_formatu_GET(data,ccc));
-
-    return var_cgi;
-
-
+    if (!*text) return 2;
+    data[n] = 0;
+    while (korekcja_formatu_GET(data, n)) n = strlen((char *)data);
+    return *text == '&';
 }
 
 void CGI_callback(unsigned char *_pk_, unsigned short *wsk_html)   //cgi
 {
-  unsigned char *_pk2_,*_pk3_,*_pk4_,_zm_cgi_,_tab_cgi_[300],*pp;  unsigned short sf; unsigned char _zapisz_,pom1,pi;
+  unsigned char *_pk2_,*_pk3_,*_pk4_,_zm_cgi_,_tab_cgi_[LAN_CGI_CAPACITY],*pp;  unsigned short sf; unsigned char _zapisz_,pom1,pi;
 
   if(pp=strstr(_pk_,"?scroll="))
   {
@@ -1341,6 +1320,7 @@ void CGI_callback(unsigned char *_pk_, unsigned short *wsk_html)   //cgi
  iterix_CGI_callback:
  _pk3_=strchr(_pk2_,'='); if(_pk3_==0){ while(*_pk2_ && (*_pk2_!='&')&&(*_pk2_!=' ')) _pk2_++; if(!*_pk2_) return; snprintf(HTTP[ux].get_query,_Len_multiple_GET_query,"%s",_pk2_+1); return;} else _pk2_=_pk3_+1;  _zm_cgi_=copy_cgiii(_pk2_, _tab_cgi_);  *(_pk2_-1)=0;
 
+         if(_zm_cgi_==3) return;
          if(_zm_cgi_==2){ while(*_pk_ && (*_pk_!='&')&&(*_pk_!=' ')) _pk_++; if(!*_pk_) return; snprintf(HTTP[ux].get_query,_Len_multiple_GET_query,"%s=%s",_pk_+1,_pk2_); return;}   _pk4_=_pk_;
 
  unsigned char *ptr,*ptr1;   unsigned short cgi_i;   wykonuj_get_zalegle:  _zapisz_=1;
@@ -1359,7 +1339,9 @@ if(ptr1=strstr(_pk4_,"n_pwm"))   //slider PWM
 		{
 		  if(ptr=strstr(ptr1,"n_pwm"))
 		  {
-			 j=wybierz_cyfry(ptr+5);  j--;
+			 j=wybierz_cyfry(ptr+5);
+             if(j < 1 || j > _Size__s_pwm || !_tab_cgi_[0]) return;
+             j--;
 			 Const.s_PWM[j].duty = wybierz_cyfry(_tab_cgi_);   //sprintf(buf_p,"\r\nJJ%d:   %d",j,Const.s_PWM[j].duty); dbg3(buf_p);
 			 GPIO_PWM(j);
 
@@ -1382,7 +1364,7 @@ if(strstr(_pk4_,"n_s_"))
 else
 {
 
-	CGI_Wpis2(_pk4_,&pi);
+	CGI_Wpis2((char *)_pk4_,&pi,(char *)_tab_cgi_);
 
 }
 
@@ -1398,14 +1380,16 @@ else
 //########################### --- END CGI --- ######################################################
 //########################### --- END CGI --- ######################################################
 
-  if(HTTP[ux].get_query[0]!=0){ HTTP[ux].get_query[0]=0; goto iterix_CGI_callback2;}
+  if(HTTP[ux].get_query[0]!=0) {
+      HTTP[ux].get_query[0]=0;
+      // A space terminates the whole URL. Do not retain the HTTP version
+      // or parse any header as a continuation of the last form field.
+      if(*_pk_!='&') return;
+      goto iterix_CGI_callback2;
+  }
 
   if(_zm_cgi_==1){ _pk_=_pk2_;  goto iterix_CGI_callback; }
 
-    //Propozycja !!!
-	//     if(HTTP[ux].wsk==...) _zapisz_=...
-	//else if(HTTP[ux].wsk==...) _zapisz_=...
-	//else if(HTTP[ux].wsk==...) _zapisz_=...
 
   if(_zapisz_==1)
   {
@@ -1999,11 +1983,16 @@ if(WhichPage==81)  //plik.txt
         }
 
         k=IloscCzujnikow();  k+=4;   //4 bo czas zapisywany jest w 4-rech bajtach
+        if (adr_flash_end > adr_flash || !recorderHasRow(adr_flash_end, k)) {
+            WhichPage = WhichPage_p;
+            WhichFragmentPage = 20;
+            goto koniecWP81;
+        }
         poesdfdfggqqq:
         sprintf(&buf_rx2[_Size_BufWifi+j],"\r\n");  j+=strlen(&buf_rx2[_Size_BufWifi+j]);
 		OdczytPomiarowFlashZewn_p(k,&j);
 
-        if(adr_flash_read==adr_flash_end){ goto poesdfdfggqqq_koniec;  }
+        if(!recorderHasRow(adr_flash_end, k)){ goto poesdfdfggqqq_koniec;  }
 		if(j < ( _Size_WskFragmentPage-(22+8*(k/2)) )) goto poesdfdfggqqq;
 
 		poesdfdfggqqq_koniec:
@@ -2038,10 +2027,15 @@ if(WhichPage==83)  //plik.csv
         }
 
         k=IloscCzujnikow();  k+=4;   //4 bo czas zapisywany jest w 4-rech bajtach
+        if (adr_flash_end > adr_flash || !recorderHasRow(adr_flash_end, k)) {
+            WhichPage = WhichPage_p;
+            WhichFragmentPage = 20;
+            goto koniecWP83;
+        }
         poesdfdfggqqq3:
         OdczytPomiarowFlashZewn_p_CSV(k,&j);
         sprintf(&buf_rx2[_Size_BufWifi+j],"\r\n");  j+=strlen(&buf_rx2[_Size_BufWifi+j]);
-        if(adr_flash_read==adr_flash_end){ goto poesdfdfggqqq3_koniec;  }
+        if(!recorderHasRow(adr_flash_end, k)){ goto poesdfdfggqqq3_koniec;  }
         if(j < ( _Size_WskFragmentPage-(22+8*(k/2)) )) goto poesdfdfggqqq3;
 
 		poesdfdfggqqq3_koniec:
@@ -2082,36 +2076,13 @@ if(WhichPage==992)  //sesjaSMTP.txt
 {
 	if((WhichFragmentPage>0)&&(WhichFragmentPage<81))
 	{
-		if(WhichFragmentPage==1){ adr_flash_3=0;  dbg3("\r\nStart sesja SMTP ");  }
-		else
-		{
-			if(adr_flash_3>=adr_flash_SesjaSMTP){ dbg3("\r\nSTOP sesja SMTP "); WhichPage=WhichPage_p;   WhichFragmentPage=20;  goto koniec992;  }
-		}
+		if (!OdczytSesjiSMTP(WhichFragmentPage == 1)) {
+            WhichPage = WhichPage_p;
+            WhichFragmentPage = 20;
+            goto koniec992;
+        }
 
-		if((Const.s_Lan[0].param&0x10)==0)     //ENC email
-		{
-			 AT25SF_3_ReadArray(_Sesja_SMTP_Start+2+adr_flash_3, buf_p, 2 );   adr_flash_3+=2;
-		     k =  0xff00&(((uint16_t)buf_p[0])<<8) | 0x00ff&(((uint16_t)buf_p[1])<<0);
-		     AT25SF_3_ReadArray(_Sesja_SMTP_Start+2+adr_flash_3, &buf_rx2[2000+_Size_BufWifi], k );    adr_flash_3+=k;
-		       debugPrintHexTable_(k, &buf_rx2[2000+_Size_BufWifi]);
-
-		}
-		else       //ESP email
-		{
-			j=0;
-			aedfrvfrfgvtd:
-			   AT25SF_3_ReadArray(_Sesja_SMTP_Start+2+adr_flash_3, buf_p, 2 );   adr_flash_3+=2;
-		       k =  0xff00&(((uint16_t)buf_p[0])<<8) | 0x00ff&(((uint16_t)buf_p[1])<<0);
-		       AT25SF_3_ReadArray(_Sesja_SMTP_Start+2+adr_flash_3, &buf_rx2[2000+_Size_BufWifi], k );    adr_flash_3+=k;
-	           for(i=0;i<k;i++) buf_rx2[_Size_BufWifi+j+i]=buf_rx2[2000+_Size_BufWifi+i];    buf_rx2[_Size_BufWifi+j+i]=0;  j+=k;
-		     if(j<1000)
-		     {
-		    	if(adr_flash_3>=adr_flash_SesjaSMTP);
-		    	else goto aedfrvfrfgvtd;
-		     }
-		}
-
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
+        HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
 		if(WhichFragmentPage>1) WhichFragmentPage--;
 
 	}
@@ -2214,20 +2185,26 @@ if(WhichPage==990)
 		AT25SF_3_ReadArray(_Obraz_Start, buf_p, 3 );
 		size_mapa= 0x00ff0000&(((uint32_t)buf_p[0])<<16) | 0x0000ff00&(((uint32_t)buf_p[1])<<8) | 0x000000ff&((uint32_t)buf_p[2]);
 		sprintf(&buf_p[100],"\r\n:Size img:  %d    ",size_mapa);  dbg3(&buf_p[100]);
-		if(size_mapa>_Obraz_Size){  dbg3("\r\nZA DUZY ROZMIAR OBRAZU "); return; }
+		if(size_mapa<36 || size_mapa>_Obraz_Size) goto invalidMap;
 		adr_flash_Obraz_read=x+3;
 
 		AT25SF_3_ReadArray(x+3, &buf_rx2[_Size_BufWifi], 36 );
 		base64_decode(&buf_rx2[_Size_BufWifi], buf_p, 36,&i);
 		if((buf_p[0]==0x89)&&(buf_p[1]=='P')&&(buf_p[2]=='N')&&(buf_p[3]=='G')&&(buf_p[4]=='\r')&&(buf_p[5]=='\n')&&(buf_p[6]==0x1A)&&(buf_p[7]=='\n'));
-		else {  dbg3("\r\nNIE WLASCIWY FORMAT OBRAZU "); return; }
+		else {
+invalidMap:
+            WskPage[ux]="<p>Brak poprawnego obrazu PNG</p>";
+            HttpPagesBuffer[++WhichFragmentPage]=0;
+            WskPagesFrag[ux]=0;
+            return;
+        }
 
 		Const.s_Map[0].resX= 256*buf_p[18]+buf_p[19];
 		Const.s_Map[0].resY= 256*buf_p[22]+buf_p[23];
 		sprintf(&buf_p[100],"\r\nResol img:  %d  %d   ",Const.s_Map[0].resX, Const.s_Map[0].resY);  dbg3(&buf_p[100]);
 
 	}
-	else if((WhichFragmentPage>1)&&(WhichFragmentPage<(2+(size_mapa/3990))))
+	else if((WhichFragmentPage>1)&&(WhichFragmentPage<(2+((size_mapa-1)/3990))))
 	{
 		//for(i=0;i<3990;i++) buf_rx2[_Size_BufWifi+i]= HttpImg[itx_mapa+i];    buf_rx2[_Size_BufWifi+i]=0;
 		AT25SF_3_ReadArray(adr_flash_Obraz_read, &buf_rx2[_Size_BufWifi], 3990 );  buf_rx2[_Size_BufWifi+3990]=0;
@@ -2236,13 +2213,13 @@ if(WhichPage==990)
 		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
 		HAL_IWDG_Refresh(&hiwdg);
 	}
-	else if(WhichFragmentPage==(2+(size_mapa/3990)))
+	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)))
 	{
 		//for(i=0;i<(size_mapa-itx_mapa);i++) buf_rx2[_Size_BufWifi+i]= HttpImg[itx_mapa+i];    buf_rx2[_Size_BufWifi+i]=0;
 		AT25SF_3_ReadArray(adr_flash_Obraz_read, &buf_rx2[_Size_BufWifi], size_mapa-itx_mapa );  buf_rx2[_Size_BufWifi+(size_mapa-itx_mapa)]=0;
 		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
 	}
-	else if(WhichFragmentPage==(2+(size_mapa/3990)+1))
+	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)+1))
 	{
 		sprintf(&buf_rx2[_Size_BufWifi],"%s",HttpMapaLora_2);   j=strlen(&buf_rx2[_Size_BufWifi]);
 		for(i=0;i<_IleLor;i++)
@@ -2254,11 +2231,11 @@ if(WhichPage==990)
 		}
 		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
 	}
-	else if(WhichFragmentPage==(2+(size_mapa/3990)+2))
+	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)+2))
 	{
 		 HttpPagesBuffer[WhichFragmentPage]= HttpMapaLora_3;
 	}
-	else if(WhichFragmentPage==(2+(size_mapa/3990)+3))
+	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)+3))
 	{
 		 HttpPagesBuffer[WhichFragmentPage]= HttpMapaLora_4;
 		 HttpPagesBuffer[WhichFragmentPage+1]=0;
@@ -2271,7 +2248,7 @@ if(WhichPage==990)
 
 
 
-	WskPage[ux]=(WhichPage==82 || WhichPage==7 || WhichPage==991) ? &buf_rx2[_Size_BufWifi] : HttpParser( HttpPagesBuffer[WhichFragmentPage], HttpCount + HttpCountOffset[HttpCount-1]);
+	WskPage[ux]=(WhichPage==82 || WhichPage==7 || WhichPage==991) ? &buf_rx2[_Size_BufWifi] : HttpParser( HttpPagesBuffer[WhichFragmentPage], httpFragmentNumber());
     WhichFragmentPage++;
     WskPagesFrag[ux]=0;
 
@@ -2314,174 +2291,92 @@ void f_close(unsigned char *p1)
 
 }
 
+static uint32_t smtp_ip(const unsigned char *p);
+
 unsigned long zamiana_txt_na_iplong_v2(unsigned char *ptr)
 {
-     unsigned short a1,a2,a3,a4;
-
-		a1 = wybierz_cyfry(ptr);   while(*ptr!='.') ptr++;     ptr++;
-	    a2 = wybierz_cyfry(ptr);   while(*ptr!='.') ptr++;     ptr++;
-	    a3 = wybierz_cyfry(ptr);   while(*ptr!='.') ptr++;     ptr++;
-	    a4 = wybierz_cyfry(ptr);   while(*ptr!='.') ptr++;     ptr++;
-
-     return IPDOT(a1,a2,a3,a4);
+    // The fourth IPv4 octet is terminated by NUL, not another dot.
+    return smtp_ip(ptr);
 }
 
-int IterationCycleUploadFlash(int nr_packet)
+// The LAN uploader sends base64 in 680-byte chunks. Only commit the
+// length and reset the marker positions after the final verified chunk.
+static int saveMapChunk(const char *request)
 {
-	int i,j;
-	for(i=1;i<1000;i+=4)
-	{
-		if(i==nr_packet) return 1;
-	}
-	for(i=2;i<1000;i+=4)
-	{
-		if(i==nr_packet) return 2;
-	}
-	for(i=3;i<1000;i+=4)
-	{
-		if(i==nr_packet) return 3;
-	}
-	for(i=4;i<1000;i+=4)
-	{
-		if(i==nr_packet) return 4;
-	}
-}
+    const char *path = request + sizeof("POST /uploader.php_") - 1;
+    int first = !strncmp(path,"Start_",6);
+    int last = !strncmp(path,"End_",4);
+    if(first) path += 6;
+    if(last) path += 4;
+    unsigned nr=0, len=0;
+    while(*path>='0' && *path<='9' && nr<1000) nr=nr*10+(*path++-'0');
+    if(!nr || nr>1+(_Obraz_Size)/680 || strncmp(path,"_*",2)) return 0;
+    path+=2;
+    while(*path>='0' && *path<='9' && len<=680) len=len*10+(*path++-'0');
+    if(*path++!='_' || !len || len>680 || (!last && len!=680) ||
+       (nr-1)*680+len>(_Obraz_Size)) return 0;
+    if(strspn(path,"0123456789abcdefABCDEF")!=32 || path[32]!=' ') return 0;
+    const char *data = strstr(path+32,"name=\"file\"\r\n\r\n");
+    if(!data) return 0;
+    data+=sizeof("name=\"file\"\r\n\r\n")-1;
+    if(strcspn(data,"\r\n")!=len) return 0;
+    uint8_t digest[16];
+    hash_MD5((uint8_t *)data,len,digest);
+    for(unsigned i=0;i<16;++i)
+        if(digest[i]!=((ASCII_to_hex(path[2*i])<<4)|ASCII_to_hex(path[2*i+1]))) return 0;
 
-/*void WriteUploadToFlash(unsigned char *pkh)
-{
-   int PacketSize, NrPacket, PacketSize_dec64;   int i,j,n;   unsigned char *pkh2;
+    const uint32_t base = _Obraz_Start;
+    if(nr==1) {
+        if(!(first || last) || len<36) return 0;
+        AT25SF_3_BlockErase(base);
+        HAL_Delay(200);
+        AT25SF_3_PageProgram(base,(uint8_t *)"\0\0\0",3);
+        adr_flash_Obraz=base+3;
+    } else if(first || adr_flash_Obraz!=base+3+(nr-1)*680) return 0;
+    uint32_t end=adr_flash_Obraz+len;
+    while(len) {
+        unsigned n=len<256 ? len : 256;
+        ZapiszFlash_3_Zewn(&adr_flash_Obraz,(uint8_t *)data,n);
+        data+=n;
+        len-=n;
+    }
+    if(adr_flash_Obraz!=end) return 0;
+    if(!last) return 1;
 
-   NrPacket =wybierz_cyfry(pkh);
-   i=0; while(*(pkh+i)!='*') i++;   PacketSize=wybierz_cyfry(pkh+i);  sprintf(buf_p,"\r\nC: %d  %d  ",NrPacket, PacketSize); dbg3(buf_p);
-   i=0; while(*(pkh+i)!='*') i++;   j=i; while(*(pkh+j)!='_') j++;    i=0; while(*(pkh+j+1+i)!=' '){ buf_p[i]=*(pkh+j+1+i); i++; } buf_p[i]=0; //dbg3(buf_p);
-
-   j=0;
-	for(i=0;i<32;i++)
-	{
-		buf_p[j] =(ASCII_to_hex(buf_p[i+0])<<4) | ASCII_to_hex(buf_p[i+1]);
-		i++; j++;
-	}  // w   buf_p   md5   od przegladarki
-
-
-	if(pkh=strstr(pkh,"name=\"file\"\r\n\r\n"))
-	{
-      for(i=0;i<PacketSize;i++) buf_rx2[_Size_BufWifi+i]= *(pkh+15+i);   buf_rx2[_Size_BufWifi+i]=0;
-	}
-	hash_MD5(&buf_rx2[_Size_BufWifi], PacketSize, &buf_p[100]);  // w   &buf_p[100]   md5   od sterownika
-
-
-   j=0;
-	for(i=0;i<16;i++){    if(buf_p[i]==buf_p[100+i]) j++;   }
-   if(j==16)
-   {
-   	 pkh2=&buf_rx2[_Size_BufWifi+3400];
-   	 base64_decode(&buf_rx2[_Size_BufWifi], pkh2, PacketSize,&PacketSize_dec64);
-
-   	 sprintf(buf_p,"%d  ",PacketSize_dec64); dbg3(buf_p);
-   	 sprintf(&buf_p[100],"  %02x%02x%02x%02x%02x",pkh2[0],pkh2[1],pkh2[2],pkh2[3],pkh2[4]); dbg3(&buf_p[100]);
-
-
-   	if(PacketSize_dec64<511){
-   	   //WriteToFlash(NrPacket, PacketSize_dec64, pkh2);
-
-   		if(PacketSize_dec64<=256)  ZapiszFlash_3_Zewn(&adr_flash_Obraz, pkh2, PacketSize_dec64);
-   		else
-   		{
-   			ZapiszFlash_3_Zewn(&adr_flash_Obraz, pkh2, 256);
-   			ZapiszFlash_3_Zewn(&adr_flash_Obraz, &pkh2[256], PacketSize_dec64-256);
-   		}
-
-   	}
-
-   }
-
-
-}*/
-
-void WriteUploadToFlash(unsigned char *pkh)
-{
-   int PacketSize, NrPacket, PacketSize_dec64;   int i,j,n;   unsigned char *pkh2;
-
-   NrPacket =wybierz_cyfry(pkh);
-   i=0; while(*(pkh+i)!='*') i++;   PacketSize=wybierz_cyfry(pkh+i);  sprintf(buf_p,"\r\nC: %d  %d  ",NrPacket, PacketSize); dbg3(buf_p);
-   i=0; while(*(pkh+i)!='*') i++;   j=i; while(*(pkh+j)!='_') j++;    i=0; while(*(pkh+j+1+i)!=' '){ buf_p[i]=*(pkh+j+1+i); i++; } buf_p[i]=0; //dbg3(buf_p);
-
-   j=0;
-	for(i=0;i<32;i++)
-	{
-		buf_p[j] =(ASCII_to_hex(buf_p[i+0])<<4) | ASCII_to_hex(buf_p[i+1]);
-		i++; j++;
-	}  // w   buf_p   md5   od przegladarki
-
-
-	if(pkh=strstr(pkh,"name=\"file\"\r\n\r\n"))
-	{
-      for(i=0;i<PacketSize;i++) buf_rx2[_Size_BufWifi+i]= *(pkh+15+i);   buf_rx2[_Size_BufWifi+i]=0;
-	}
-	hash_MD5(&buf_rx2[_Size_BufWifi], PacketSize, &buf_p[100]);  // w   &buf_p[100]   md5   od sterownika
-
-
-   j=0;
-   for(i=0;i<16;i++){    if(buf_p[i]==buf_p[100+i]) j++;   }
-   if(j==16)
-   {
-	   if(PacketSize<=680)
-	   {
-   	       pkh2=&buf_rx2[_Size_BufWifi];
-
-   	   	   if(PacketSize<=256)  ZapiszFlash_3_Zewn(&adr_flash_Obraz, pkh2, PacketSize);
-   	   	   else if((PacketSize>256)&&(PacketSize<=(256*2)))
-   	   	   {
-   	   	   	    ZapiszFlash_3_Zewn(&adr_flash_Obraz, pkh2, 256);
-   	   	        ZapiszFlash_3_Zewn(&adr_flash_Obraz, &pkh2[256], PacketSize-256);
-   	   	   }
-   	   	   else if(PacketSize>(256*2))
-   	   	   {
-   	   	   	    ZapiszFlash_3_Zewn(&adr_flash_Obraz, pkh2, 256);
-   	   	        ZapiszFlash_3_Zewn(&adr_flash_Obraz, &pkh2[256], 256);
-   	   	        ZapiszFlash_3_Zewn(&adr_flash_Obraz, &pkh2[256*2], PacketSize-256*2);
-   	   	   }
-
-   	   	   if(PacketSize<680)
-   	   	   {
-   	   		   AT25SF_3_ReadArray(_Obraz_Start, &buf_rx2[_Size_BufWifi], 4000 );
-   	   		   AT25SF_3_ReadArray(_Obraz_Start+4000, buf_p, 96 );
-   	   	       AT25SF_3_BlockErase(_Obraz_Start); HAL_Delay(500);
-
-   	   	       n=_Obraz_Start;
-   	   	       i= adr_flash_Obraz-n-3;
-   	   	       buf_rx2[_Size_BufWifi+0]=i>>16;
-   	   	       buf_rx2[_Size_BufWifi+1]=i>>8;
-   	   	       buf_rx2[_Size_BufWifi+2]=i>>0;
-
-   	   	       adr_flash_Obraz=_Obraz_Start;
-   	   	       for(i=0;i<15;i++)  ZapiszFlash_3_Zewn(&adr_flash_Obraz, &buf_rx2[_Size_BufWifi+i*256], 256);
-
-   	   	       for(i=0;i<(256-96);i++)  buf_rx2[_Size_BufWifi+i]= buf_rx2[_Size_BufWifi+15*256+i];
-   	   	       for(i=0;i<96;i++)        buf_rx2[_Size_BufWifi+(256-96)+i]= buf_p[i];
-   	   	       AT25SF_3_PageProgram(adr_flash_Obraz, &buf_rx2[_Size_BufWifi], 256 );
-
-
-   	   	       for(i=0;i<_IleLor;i++)
-   	   	       {
-   	   	          Const.s_Map[0].x[i]=0;
-   	   	          Const.s_Map[0].y[i]=0;
-   	   	       }
-   	   	       Const.s_Map[0].resX=0;
-   	   	       Const.s_Map[0].resY=0;
-
-   	   	       ZapiszFlash();
-
-   	   	   }
-	   }
-   }
-
+    // Reuse the renderer scratch and the small general buffer for one sector.
+    _Static_assert(_Size_WskFragmentPage>=4000, "Map sector scratch");
+    uint8_t *sector=(uint8_t *)&buf_rx2[_Size_BufWifi];
+    AT25SF_3_ReadArray(base,sector,4000);
+    AT25SF_3_ReadArray(base+4000,buf_p,96);
+    AT25SF_3_BlockErase(base);
+    HAL_Delay(500);
+    unsigned total=end-base-3;
+    sector[0]=total>>16;
+    sector[1]=total>>8;
+    sector[2]=total;
+    // Program the header page last. An interrupted rewrite leaves a blank size.
+    for(unsigned offset=256; offset<3840; offset+=256)
+        AT25SF_3_PageProgram(base+offset,sector+offset,256);
+    memcpy(sector+256,sector+3840,160);
+    memcpy(sector+416,buf_p,96);
+    AT25SF_3_PageProgram(base+3840,sector+256,256);
+    AT25SF_3_PageProgram(base,sector,256);
+    adr_flash_Obraz=0;
+    for(unsigned i=0;i<_IleLor;i++){
+        Const.s_Map[0].x[i]=0;
+        Const.s_Map[0].y[i]=0;
+    }
+    Const.s_Map[0].resX=Const.s_Map[0].resY=0;
+    ZapiszFlash();
+    return 1;
 }
 
 // One shared renderer. Keep one waiting page request without acknowledging
 // its bytes until it can be processed. Never enqueue a CGI or relay command.
 static unsigned char waitingFrame[MAX_FRAMELEN];
-static unsigned int waitingLength, waitingSlot;
+// Unacknowledged HTTP data grows from the front. A plain SMTP retry is
+// kept at the end so neither can overwrite the active HTTP reply buffers.
+static uint16_t waitingLength, waitingSlot, smtpRetryLength;
 static uint32_t httpPeer[HTTP_task_LEN];
 static unsigned int windowRetries;
 
@@ -2497,7 +2392,8 @@ static void cancelWaiting(unsigned int slot)
 {
     if(waitingLength && waitingSlot == slot)
     {
-        memset(waitingFrame, 0, sizeof(waitingFrame));
+        if (waitingLength <= sizeof waitingFrame)
+            memset(waitingFrame, 0, waitingLength);
         waitingLength = 0;
     }
 }
@@ -2550,7 +2446,7 @@ static int deferHttpData(tcpip_hdr *packet, unsigned int len,
         return 1;
     }
     if(!http_wstrz || port_ux == (int)slot) return 0;
-    if(!waitingLength && len <= sizeof(waitingFrame) &&
+    if(!waitingLength && len + smtpRetryLength <= sizeof(waitingFrame) &&
        HTTP[slot].seq == packet->tcp.seqno && HTTP[slot].ack == packet->tcp.ackno &&
        (isPageRequest(payload, size) ||
         (size >= 12 && !memcmp(payload, "GET /lpc.cgi", 12)) ||
@@ -2573,6 +2469,37 @@ static void finishHttpResponse(unsigned int slot)
         http_wstrz = 0;
         delay_funkc[22] = 0;
     }
+}
+
+static void clearSmtpRetry(void)
+{
+    if (smtpRetryLength && smtpRetryLength <= sizeof waitingFrame)
+        memset(waitingFrame + sizeof waitingFrame - smtpRetryLength, 0, smtpRetryLength);
+    smtpRetryLength = 0;
+}
+
+static void saveSmtpRetry(const unsigned char *data, unsigned len)
+{
+    clearSmtpRetry();
+    if (len < ETH_HEADER_LEN + IP_HEADER_LEN + TCP_HEADER_LEN || len > sizeof waitingFrame) {
+        delay_funkc[28] = 0;
+        return;
+    }
+    // A queued request has not been executed or ACKed. If both frames do
+    // not fit, TCP will resend it and the handler will recheck its sequence.
+    if (waitingLength + len > sizeof waitingFrame) cancelWaiting(waitingSlot);
+    memcpy(waitingFrame + sizeof waitingFrame - len, data, len);
+    smtpRetryLength = len;
+}
+
+void smtpLanRetry(void)
+{
+    delay_funkc[28] = 0;
+    if (!email_enc || smtps_busy || smtpRetryLength < ETH_HEADER_LEN + IP_HEADER_LEN + TCP_HEADER_LEN ||
+        waitingLength + smtpRetryLength > sizeof waitingFrame) return;
+    nicSend(smtpRetryLength, waitingFrame + sizeof waitingFrame - smtpRetryLength);
+    HAL_Delay(200);
+    delay_funkc[28] = 1;
 }
 
 // SysTick counts milliseconds up to 191. Space retries instead of
@@ -2602,10 +2529,47 @@ static void serviceHttpRetry(void)
 
 #include "../TLS/smtps.inc"
 
+// Reuse the handler's scratch array. Two 30-byte fields need 62 bytes
+// including ':' and NUL, then 85 bytes for the separate Base64 result.
+static int httpBasicAuthorized(const unsigned char *request, unsigned char scratch[150])
+{
+    static const char prefix[] = "\nAuthorization: Basic ";
+    const char *header = strstr((const char *)request, prefix);
+    if (!header) return 0;
+    const char *stop = strstr((const char *)request, "\r\n\r\n");
+    if (stop && header >= stop) return 0;
+    header += sizeof prefix - 1;
+    char *plain = (char *)scratch, *token = plain + 64;
+    int n = snprintf(plain, 64, "%.30s:%.30s", Const.s_Log[0].login, Const.s_Log[0].haslo);
+    if (n < 0 || n >= 64) return 0;
+    base64_encode(plain, token, n);
+    unsigned size = strlen(token);
+    return !strncmp(header, token, size) && (header[size] == '\r' || header[size] == '\n');
+}
+
+static unsigned smtpReply(const unsigned char *src, unsigned len)
+{
+    // ACK all TCP payload bytes, even if the status excerpt fills the buffer.
+    unsigned n = len < _SIZE__Net_pam_podr ? len : _SIZE__Net_pam_podr - 1;
+    memcpy(&Operation_DATA_SRAM[_Net_pam_podr], src, n);
+    Operation_DATA_SRAM[_Net_pam_podr + n] = 0;
+    return len;
+}
+
+static int lanOutputIndex(const unsigned char *p)
+{
+    unsigned value = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        if (p[i] < '0' || p[i] > '9') return -1;
+        value = value * 10 + p[i] - '0';
+    }
+    return value && value <= _Size_wy ? (int)value - 1 : -1;
+}
+
 void netstackTCPIPProcess(unsigned int len, tcpip_hdr* packet)   //tcpip
 {
     uint32_t chk_p;   unsigned char *pkh,*pkh1,*pkh2,buf_p[150];  int port_e,is;  unsigned long IP_ser_nad;
-	unsigned short asx=0,ksx=0,iterix;  char send_E;
+	unsigned short asx=0,ksx=0,iterix;  char send_E=0;
 
  port_e = smtp_port();     pkh= &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN];
 //################################3 --SMTP-- #############################################
@@ -2619,16 +2583,8 @@ if(!smtps_busy && port_e && port_e!=465 && packet->tcp.srcport ==   (  ((port_e>
 
 	IP_ser_nad = zamiana_txt_na_iplong_v2(Const.s_Email[0].ip);
 
-    asx = len - (ETH_HEADER_LEN+IP_HEADER_LEN+((packet->tcp.headlen>>4)*4));
-	ksx=0;
-    while(Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+((packet->tcp.headlen>>4)*4) + ksx])
-    {
-        if(asx==0) break;
-	    asx--;
-		Operation_DATA_SRAM[_Net_pam_podr+ksx]=Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN + ((packet->tcp.headlen>>4)*4) + ksx];
-        ksx++;	if(ksx>(_SIZE__Net_pam_podr-1)){ dbg3("\r\nksx>_SIZE__Net_pam_podr !!!!"); break;}
-    }
-	Operation_DATA_SRAM[_Net_pam_podr+ksx]=0;
+    unsigned headers = ETH_HEADER_LEN + IP_HEADER_LEN + ((packet->tcp.headlen >> 4) * 4);
+    ksx = smtpReply(&Operation_DATA_SRAM[_Net_stack_start + headers], len - headers);
 
     if(Operation_DATA_SRAM[_Net_pam_podr]>0x0D)
 	{
@@ -2685,17 +2641,7 @@ if(!smtps_busy && port_e && port_e!=465 && packet->tcp.srcport ==   (  ((port_e>
 	  {
          if(email_enc==1)
          {
-  		          if(wysylka_mail==1) sprintf(buf_p,Const.s_Email[0].odb1);
-  		     else if(wysylka_mail==2) sprintf(buf_p,Const.s_Email[0].odb2);
-  		     else if(wysylka_mail==3) sprintf(buf_p,Const.s_Email[0].odb3);
-  		     else if(wysylka_mail==4) sprintf(buf_p,Const.s_Email[0].odb4);
-  		     else if(wysylka_mail==5) sprintf(buf_p,Const.s_Email[0].odb5);
-  		     else if(wysylka_mail==6) sprintf(buf_p,Const.s_Email[0].odb6);
-  		     else if(wysylka_mail==7) sprintf(buf_p,Const.s_Email[0].odb7);
-  		     else if(wysylka_mail==8) sprintf(buf_p,Const.s_Email[0].odb8);
-  		     else                     sprintf(buf_p,Const.s_Email[0].odb1);
-
-        	sprintf(pkh,"RCPT To:<%s>\r\n",buf_p);
+            sprintf(pkh,"RCPT To:<%.40s>\r\n",smtpRecipient(wysylka_mail));
         	send_E=1;
             email_enc=2;
 
@@ -2791,19 +2737,19 @@ if(!smtps_busy && port_e && port_e!=465 && packet->tcp.srcport ==   (  ((port_e>
         	{
         		email_enc--;
         		if(RaportStanu(&RapAddr,1)==1) email_enc++;
-        		sprintf(pkh, &buf_rx2[_Size_BufWifi]);
+                sprintf(pkh, "%s", &buf_rx2[_Size_BufWifi]);
         	}
         	else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z'))
         	{
         		email_enc--;
         		if(OdczytZdarzenSmtp(&RapAddr)==2) email_enc++;   delay_funkc[13]=1;   delay_funkc[28]=0; //koniec retr dla email
-        		sprintf(pkh, &buf_rx2[_Size_BufWifi]);
+                sprintf(pkh, "%s", &buf_rx2[_Size_BufWifi]);
         	}
         	else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i'))
         	{
         		email_enc--;
         		if(OdczytRejTempSmtp(0)==2) email_enc++;      delay_funkc[13]=1;       delay_funkc[28]=0; //koniec retr dla email
-        		sprintf(pkh, &buf_rx2[_Size_BufWifi]);
+                sprintf(pkh, "%s", &buf_rx2[_Size_BufWifi]);
         	}
         	else sprintf(pkh,"%s\r\n",&b_mail[_Dlg_buf_Mail*(wysylka_mail-1)]);
         	//dbg3_roz(pkh);
@@ -2858,7 +2804,6 @@ if(packet->tcp.flags==0x02)
 	 HTTP[ux].ack = HTONL(HTONL(packet->tcp.ackno) + 1);
 	 HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
      HTTP[ux].kup=0;
-	 HTTP[ux].wsk=0;
      HTTP[ux].get_query[0]=0;
      modbus=0;
 
@@ -3113,9 +3058,6 @@ else if( (packet->tcp.flags==0x18) )
 
      unsigned int ipLen = htons(packet->ip.len);
      unsigned int headers = IP_HEADER_LEN + (packet->tcp.headlen >> 4) * 4;
-     if(headers < IP_HEADER_LEN + TCP_HEADER_LEN || ipLen < headers ||
-        ipLen + ETH_HEADER_LEN > len || packet->ip.vhl != 0x45) return;
-     len = ipLen + ETH_HEADER_LEN; // exclude Ethernet padding on short ACKs
      unsigned char *payload = (unsigned char *)packet + headers;
      unsigned int payloadLen = ipLen - headers;
      if(deferHttpData(packet, len, payload, payloadLen)) return;
@@ -3141,7 +3083,6 @@ else if( (packet->tcp.flags==0x18) )
 			 HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
              replay_packet[ux]=200;
              HTTP[ux].kup=0;
-			 HTTP[ux].wsk=0;
              HTTP[ux].get_query[0]=0;
              ss3=0;
 
@@ -3390,36 +3331,13 @@ else if( (packet->tcp.flags==0x18) )
 
 
 					}
-					else if(pkh=strstr(pkh1,"POST /uploader.php"))
-					{
-
-
-						if(pkh=strstr(pkh1,"POST /uploader.php_Start"))
-						{
-							adr_flash_Obraz=_Obraz_Start;
-							AT25SF_3_BlockErase(adr_flash_Obraz);   HAL_Delay(200);
-							AT25SF_3_PageProgram(adr_flash_Obraz, "000", 3 );   adr_flash_Obraz+=3;
-							//dbg3("\r\nPOST /uploader.php_Start");
-							WriteUploadToFlash(pkh);
-
-						}
-						else if(pkh=strstr(pkh1,"POST /uploader.php_End"))
-						{
-							WriteUploadToFlash(pkh); // dbg3("\r\nPOST /uploader.php_End");
-
-						}
-						else if(pkh=strstr(pkh1,"POST /uploader.php_"))
-						{
-							WriteUploadToFlash(pkh);  //dbg3("\r\nPOST /uploader.php_");
-
-						}
-
-						iterix=0;
-					    Send_Header_HTTP(&iterix,packet->tcp.headlen);
-				        sprintf(&Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN + ((packet->tcp.headlen>>4)*4) + iterix], "Dziekuje");
-						iterix += strlen(&Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN + ((packet->tcp.headlen>>4)*4) + iterix]);
-
-						packet->tcp.flags=0x19;
+					else if(!strncmp((char *)pkh1,"POST /uploader.php_",sizeof("POST /uploader.php_")-1))
+                    {
+                        int ok=saveMapChunk((char *)pkh1);
+                        iterix=sprintf((char *)pkh1,"HTTP/1.0 %s\r\nCache-Control: no-store\r\n"
+                                       "Connection: close\r\n\r\n%s",
+                                       ok ? "200 OK" : "400 Bad Request", ok ? "Dziekuje" : "NO");
+                        packet->tcp.flags=0x19;
 						HTTP[ux].kup=0;
 
 						HTTP[ux].seq = HTONL(HTONL(packet->tcp.seqno) + ksx);
@@ -3539,8 +3457,8 @@ for(i=0;i<_Ile_Czujek;i++)
 					}
 					else if(pkh=strstr(pkh1,"GET /mobile/pk"))
 					{
-						ni =  100*(0x0f&(*(pkh+14)))+10*(0x0f&(*(pkh+15)))+(0x0f&(*(pkh+16)));
-						ni--;
+						ni = lanOutputIndex(pkh + 14);
+                        if(ni < 0) return;
 					   iterix=0;
 					    Send_Header_HTTP(&iterix,packet->tcp.headlen);
 					     if((Const.s_WY[ni/16].val&(1<<(ni-16*(ni/16))))>0)
@@ -3767,14 +3685,7 @@ else if(pkh=strstr(pkh1,"GET"))    //get
 {
   int i,j,ni;   j=0;  char *ptr,*ptr1;
 
-  sprintf(buf_p,"%s:%s",Const.s_Log[0].login, Const.s_Log[0].haslo);
-  base64_encode(buf_p, &buf_p[50], strlen(buf_p));   // rrprintf("\r\n%s\r\n",buf_p);
-  sprintf(&buf_p[100],"Authorization: Basic %s", &buf_p[50]);
-  if(strstr(pkh1,&buf_p[100]))
-  {
-	  j=1;
-  }
-
+  j=httpBasicAuthorized(pkh1,buf_p);
   if(j==1)  //tu sprawdzamy haslo nastrone  "Authorization: Basic YWE6YmI="
   {
 	  if(http_wstrz==0){  http_wstrz=1; delay_funkc[22]=1; port_ux=ux; dbg3(".");  } else return;
@@ -4028,8 +3939,32 @@ void netstackUDPIPProcess(unsigned int len, udpip_hdr* packet)
 
 }*/
 
+// All consumers use a fixed IPv4 header and the stack does not reassemble
+// fragments. Validate once before computing payload sizes or updating ARP.
+static unsigned lanIpSize(unsigned len, const struct netEthIpHeader *packet)
+{
+    if (len < ETH_HEADER_LEN + IP_HEADER_LEN || packet->ip.vhl != 0x45) return 0;
+    unsigned ip = htons(packet->ip.len);
+    if (ip < IP_HEADER_LEN || ip + ETH_HEADER_LEN > len ||
+        (htons(packet->ip.ipoffset) & 0x3fff)) return 0;
+
+    unsigned payload = ip - IP_HEADER_LEN;
+    if (packet->ip.proto == IP_PROTO_TCP) {
+        if (payload < TCP_HEADER_LEN) return 0;
+        const tcpip_hdr *tcp = (const tcpip_hdr *)&packet->ip;
+        unsigned header = (tcp->tcp.headlen >> 4) * 4;
+        if (header < TCP_HEADER_LEN || header > payload) return 0;
+    }
+    if (packet->ip.proto == IP_PROTO_ICMP && payload < ICMP_HEADER_LEN) return 0;
+    if (packet->ip.proto == IP_PROTO_UDP && payload < UDP_HEADER_LEN) return 0;
+    return ip + ETH_HEADER_LEN; // Exclude Ethernet padding, e.g. on ACKs.
+}
+
 void netstackIPProcess(unsigned int len, struct netEthIpHeader* packet)
 {
+    len = lanIpSize(len, packet);
+    if (!len) return;
+
 
 	if( (htonl(packet->ip.destipaddr) != ipGetConfig()->ip) && (htonl(packet->ip.destipaddr) != 0xFFFFFFFF) ) return;
 
@@ -4175,10 +4110,11 @@ void netstackService(void)
 
    // for(i=0;i<NETSTACK_BUFFERSIZE;i++) Operation_DATA_SRAM[_Net_stack_start+i]=0;
 
+     if (smtpRetryLength && (!email_enc || smtps_busy || !delay_funkc[28])) clearSmtpRetry();
      // Drop invalid queue state before using a length as a copy count.
      if(waitingLength && (waitingSlot >= HTTP_task_LEN ||
                           waitingLength < ETH_HEADER_LEN + IP_HEADER_LEN + TCP_HEADER_LEN ||
-                          waitingLength > sizeof(waitingFrame)))
+                          waitingLength + smtpRetryLength > sizeof(waitingFrame)))
          cancelWaiting(waitingSlot);
      if(waitingLength && !http_wstrz)
      {
@@ -4190,7 +4126,7 @@ void netstackService(void)
      else
          len = enc28j60PacketReceive(MAX_FRAMELEN, &Operation_DATA_SRAM[_Net_stack_start]);
 
-	  if(len>0)
+	  if(len>=ETH_HEADER_LEN)
 	  {
 	        ethPacket = (struct netEthHeader*)&Operation_DATA_SRAM[_Net_stack_start];
 
@@ -4216,7 +4152,7 @@ void netstackService(void)
 				netstackIPProcess( len, ((struct netEthIpHeader*)&Operation_DATA_SRAM[_Net_stack_start]) );
 
 			}
-			else if(a == c)
+			else if(a == c && len >= sizeof(struct netEthArpHeader))
 			{
 				netstackARPProcess(len, ((struct netEthArpHeader*)&Operation_DATA_SRAM[_Net_stack_start]) );
 			}

@@ -351,69 +351,48 @@ void Zeruj_Liczniki_Etr(int i)
 }
 
 
-void PrzeliczEtrValue(int nr_licz, int nr_val, uint32_t *dzies, uint32_t *ulam)
+// One scale for the live display, history and thresholds. The original
+// display uses one to five decimal places, depending on pulses per unit.
+static int impulsePrecision(uint32_t divisor, uint32_t *scale)
 {
-    int i,j,k;
-	uint32_t poprzecinku, pom;
-
-	i=nr_licz;
-	j=nr_val;
-
-      if(Const.s_Imp[i].licz<=10)     poprzecinku=10;
- else if(Const.s_Imp[i].licz<=100)    poprzecinku=100;
- else if(Const.s_Imp[i].licz<=1000)   poprzecinku=1000;
- else if(Const.s_Imp[i].licz<=10000)  poprzecinku=10000;
- else if(Const.s_Imp[i].licz<=100000) poprzecinku=100000;
-
-  *dzies=   (Const.s_Imp[i].value[j]*Const.s_Imp[i].wart)/Const.s_Imp[i].licz;
-  pom=  ((Const.s_Imp[i].value[j]*Const.s_Imp[i].wart*Const.s_Imp[i].licz)/Const.s_Imp[i].licz)  -  ((*dzies)*Const.s_Imp[i].licz);
-  *ulam= (pom*poprzecinku)/Const.s_Imp[i].licz;
-
+    *scale=10;
+    int digits=1;
+    while(*scale<divisor && digits<5) {
+        *scale*=10;
+        ++digits;
+    }
+    return digits;
 }
 
-uint32_t FormatHttpImpUlam(int nr_licz, uint32_t val, char *buf)
+static int scaledImpulse(int channel, uint32_t count, uint32_t *whole, uint32_t *fraction)
 {
-  int i,k,x;   uint32_t pom;
+    const struct s_Impuls *cfg=&Const.s_Imp[channel];
+    uint32_t divisor=cfg->licz, scale;
+    *whole=*fraction=0;
+    if(!divisor || divisor>100000u) return 0;
+    int digits=impulsePrecision(divisor,&scale);
 
-  i=nr_licz;
+    // Keep the product and fractional remainder wide until after division.
+    uint64_t value=(uint64_t)count*cfg->wart;
+    uint64_t quotient=value/divisor;
+    if(quotient>UINT32_MAX) return 0;
+    *whole=(uint32_t)quotient;
+    *fraction=((value%divisor)*scale)/divisor;
+    return digits;
+}
 
-        if(val<10)     k=1;
-   else if(val<100)    k=2;
-   else if(val<1000)   k=3;
-   else if(val<10000)  k=4;
-   else if(val<100000) k=5;
+int PrzeliczEtrValue(int channel, int period, uint32_t *whole, uint32_t *fraction)
+{
+    return scaledImpulse(channel,Const.s_Imp[channel].value[period],whole,fraction);
+}
 
-	  if(Const.s_Imp[i].licz<=10)     x=1;
- else if(Const.s_Imp[i].licz<=100)    x=2;
- else if(Const.s_Imp[i].licz<=1000)   x=3;
- else if(Const.s_Imp[i].licz<=10000)  x=4;
- else if(Const.s_Imp[i].licz<=100000) x=5;
-
-	  if(k<x)
-	  {
-              if((x-k)==1) sprintf(buf,"0%d",val);
-         else if((x-k)==2) sprintf(buf,"00%d",val);
-         else if((x-k)==3) sprintf(buf,"000%d",val);
-         else if((x-k)==4) sprintf(buf,"0000%d",val);
-
-	  }
-	  else if(k==x)
-	  {
-		  sprintf(buf,"%d",val);
-	  }
-	  else if(k>x)
-	  {
-		       if((k-x)==1) sprintf(buf,"%d",val/10);
-		  else if((k-x)==2) sprintf(buf,"%d",val/100);
-		  else if((k-x)==3) sprintf(buf,"%d",val/1000);
-		  else if((k-x)==4) sprintf(buf,"%d",val/10000);
-	  }
-
-	 if(x==1) return (                                                                                      (buf[0]&0x0f)    );
-	 if(x==2) return (                                                                   10*(buf[0]&0x0f) + (buf[1]&0x0f)    );
-	 if(x==3) return (                                               100*(buf[0]&0x0f) + 10*(buf[1]&0x0f) + (buf[2]&0x0f)    );
-	 if(x==4) return (                          1000*(buf[0]&0x0f) + 100*(buf[1]&0x0f) + 10*(buf[2]&0x0f) + (buf[3]&0x0f)    );
-	 if(x==5) return (    10000*(buf[0]&0x0f) + 1000*(buf[1]&0x0f) + 100*(buf[2]&0x0f) + 10*(buf[3]&0x0f) + (buf[4]&0x0f)    );
+uint32_t FormatHttpImpUlam(int channel, uint32_t value, char *buf)
+{
+    uint32_t scale;
+    int digits=impulsePrecision(Const.s_Imp[channel].licz,&scale);
+    while(value>=scale) value/=10;
+    sprintf(buf,"%0*u",digits,(unsigned)value);
+    return value;
 }
 
 void sprawdz_prog_Etr(void)
@@ -425,10 +404,10 @@ void sprawdz_prog_Etr(void)
     if(Const.s_GPIO[t_imp[i]-1].val==7){
 
 
-		PrzeliczEtrValue(i, j, &dzies, &ulam);
+		if(!PrzeliczEtrValue(i, j, &dzies, &ulam)) continue;
 
 
-		ulam2= FormatHttpImpUlam(0, Const.s_Imp[i].prog1_ulam[j], buf_p);
+		ulam2= FormatHttpImpUlam(i, Const.s_Imp[i].prog1_ulam[j], buf_p);
 		if(dzies==Const.s_Imp[i].prog1_dzies[j]){
 			if(ulam > ulam2)
 			{
@@ -449,7 +428,7 @@ void sprawdz_prog_Etr(void)
 
 
 
-		ulam2= FormatHttpImpUlam(0, Const.s_Imp[i].prog2_ulam[j], buf_p);
+		ulam2= FormatHttpImpUlam(i, Const.s_Imp[i].prog2_ulam[j], buf_p);
 		if(dzies==Const.s_Imp[i].prog2_dzies[j]){
 			if(ulam > ulam2)
 			{
@@ -600,37 +579,18 @@ void ZapisFlashLicznikow_DOWYMAZANIA()
     dbg3("\r\nZapis Liczniki");
 }
 
-void PrzeliczLicznikRej(int nr_licz, int val, char *buf)
+void PrzeliczLicznikRej(int channel, uint32_t count, char *buf)
 {
-    int i,j,k;
-	uint32_t poprzecinku, dzies, ulam, pom;
-
-	i=nr_licz;
-
-      if(Const.s_Imp[i].licz<=10)     poprzecinku=10;
- else if(Const.s_Imp[i].licz<=100)    poprzecinku=100;
- else if(Const.s_Imp[i].licz<=1000)   poprzecinku=1000;
- else if(Const.s_Imp[i].licz<=10000)  poprzecinku=10000;
- else if(Const.s_Imp[i].licz<=100000) poprzecinku=100000;
-
-
-    dzies=   (val*Const.s_Imp[i].wart)/Const.s_Imp[i].licz;
-
-
-    pom=  ((val*Const.s_Imp[i].wart*Const.s_Imp[i].licz)/Const.s_Imp[i].licz)  -  (dzies*Const.s_Imp[i].licz);
-
-  ulam= (pom*poprzecinku)/Const.s_Imp[i].licz;
-
- if((Const.s_Imp[i].licz==1)&&(Const.s_Imp[i].wart==1)) sprintf(buf,"%10d      ",dzies);
- else
- {
-        if(Const.s_Imp[i].licz<=10)     sprintf(buf,"%10d.%01d    ",dzies,ulam);
-   else if(Const.s_Imp[i].licz<=100)    sprintf(buf,"%10d.%02d   ",dzies,ulam);
-   else if(Const.s_Imp[i].licz<=1000)   sprintf(buf,"%10d.%03d  ",dzies,ulam);
-   else if(Const.s_Imp[i].licz<=10000)  sprintf(buf,"%10d.%04d ",dzies,ulam);
-   else if(Const.s_Imp[i].licz<=100000) sprintf(buf,"%10d.%05d",dzies,ulam);
- }
-
+    uint32_t whole, fraction;
+    int digits=scaledImpulse(channel,count,&whole,&fraction);
+    int n;
+    if(!digits) n=sprintf(buf,"%10s","--");
+    else if(Const.s_Imp[channel].licz==1 && Const.s_Imp[channel].wart==1)
+        n=sprintf(buf,"%10u",(unsigned)whole);
+    else n=sprintf(buf,"%10u.%0*u",(unsigned)whole,digits,(unsigned)fraction);
+    // Existing HTTP clients use this exact width for each counter field.
+    while(n<16) buf[n++]=' ';
+    buf[n]=0;
 }
 
 void OdczytFlashLicznikowStart(int nr_val)

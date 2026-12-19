@@ -12,6 +12,7 @@ struct netEthHeader {unsigned char dummy[14];};
 #define _Net_stack_start 0
 #define IP_PROTO_TCP 6
 Workspace workspace;
+int http_wstrz;
 void scope_suspend(void){}
 struct s_skrzynki { unsigned char ip[17],nad[41],has[41],odb1[41],odb2[41],odb3[41],odb4[41],odb5[41],odb6[41],odb7[41],odb8[41],port[6]; };
 struct {
@@ -42,6 +43,27 @@ void ipSend(uint32_t src,uint32_t dst,unsigned proto,unsigned n,void *tcp,int id
     wire_len=n;memcpy(wire,tcp,n);
 }
 #include "smtps.inc"
+void check_shared_page(void){
+    http_wstrz=1;
+    strcpy(buf_rx2,"active page");
+    strcpy(mail.title,"Raport");
+    body_part();
+    assert(!mail.last && !mail.length && !strcmp(buf_rx2,"active page"));
+    strcpy(mail.title,"Test");
+    body_part();
+    assert(mail.last && mail.length && !strcmp(buf_rx2,"active page"));
+    memset(&workspace,0,sizeof workspace);
+    memset(&mail,0,sizeof mail);
+    http_wstrz=0;
+    assert(smtpRecipient(1)==Const.s_Email[0].odb1);
+    assert(smtpRecipient(8)==Const.s_Email[0].odb8);
+    assert(smtp_ip(Const.s_Email[0].ip)==0xc0000201);
+}
+void check_released(void){
+    static const Workspace clean;
+    assert(!smtps_busy && !email_enc && !memcmp(&workspace,&clean,sizeof clean));
+    assert(!mail.connected && !mail.stage && !mail.pending && !*mail.pass);
+}
 int begin(const char *host,const char *title){
     strcpy((char*)Const.smtp_host,host);
     strcpy((char*)Const.s_Email[0].port,"465");

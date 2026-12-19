@@ -13,6 +13,10 @@
 #include "gpio.h"
 #include "zdarzenia.h"
 
+// The legacy TIM6 path alone needs this buffer. Keep it out of COMMON
+// so --gc-sections can drop it when only the scope driver is linked.
+unsigned short buf_irda[_Dlug_buf_ir+100] = {0};
+
 
 void MX_TIM6_Init_IRDA(void)
 {

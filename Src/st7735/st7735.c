@@ -226,224 +226,65 @@ void ST7735_DrawPixel(uint16_t x, uint16_t y, uint16_t color) {
     ST7735_Unselect();
 }
 
-static void ST7735_WriteChar(uint16_t x, uint16_t y, char ch, int nr_font, uint16_t color, uint16_t bgcolor) {
-    uint32_t i, b, j;
+#include "font_rows.inc"
 
-   //ST7735_SetAddressWindow(x, y, x+font.width-1, y+font.height-1);
+typedef struct {
+    uint16_t first;
+    uint8_t width, height, count;
+} GlyphRange;
 
-    if(nr_font==1)
-    {
-       font.data=Font7x10;
-       font.width=7;
-       font.height=10;
-    }
-    else   if(nr_font==2)
-    {
-       font.data=Font11x18;
-       font.width=11;
-       font.height=18;
-    }
-    else   if(nr_font==3)
-    {
-       font.data=Font16x26;
-       font.width=16;
-       font.height=26;
-    }
-    else   if(nr_font==4)
-    {
-       font.data=Font32x64;
-       font.width=32;
-       font.height=64;
-    }
-   /* else   if(nr_font==6)
-    {
-       font.data=Font24x48;
-       font.width=24;
-       font.height=48;
-    }*/
-    /*else   if(nr_font==7)
-    {
-       font.data=Font8x16;
-       font.width=8;
-       font.height=16;
-    }*/
+static const GlyphRange ranges[] = {
+    {0, 7, 10, 95}, {95, 11, 18, 95}, {190, 16, 26, 95}, {285, 32, 64, 32}
+};
 
-
-    if((nr_font==4)||(nr_font==5))
-    {
-    	uint8_t data1[10];  uint32_t znk;
-
-        for(i = 0; i < font.height; i++) {
-
-
-         if(nr_font==4){
-        	data1[0] = Font32x64[(ch - 32) * (font.height*4) + (i*4) + 0];
-        	data1[1] = Font32x64[(ch - 32) * (font.height*4) + (i*4) + 1];
-        	data1[2] = Font32x64[(ch - 32) * (font.height*4) + (i*4) + 2];
-        	data1[3] = Font32x64[(ch - 32) * (font.height*4) + (i*4) + 3];
-         }
-
-        	znk= (data1[0]<<24)&0xFF000000 | (data1[1]<<16)&0x00FF0000 | (data1[2]<<8)&0x0000FF00 | (data1[3]<<0)&0x000000FF;
-
-          ST7735_SetAddressWindow(x, y+i, x+font.width-1, y+font.height-1);
-          for(j = 0; j < font.width; j++) {
-              if((znk << j) & 0x80000000)  {
-                  uint8_t data[] = { color >> 8, color & 0xFF };
-                  ST7735_WriteData(data, sizeof(data));
-              } else {
-                  uint8_t data[] = { bgcolor >> 8, bgcolor & 0xFF };
-                  ST7735_WriteData(data, sizeof(data));
-              }
-          }
+static void ST7735_WriteChar(uint16_t x, uint16_t y, unsigned char ch,
+                             const GlyphRange *face, uint16_t color, uint16_t bgcolor)
+{
+    unsigned glyph = ch - 32u;
+    if(glyph >= face->count) glyph = 0;
+    const uint16_t *run = glyphRun + glyphStart[face->first + glyph];
+    unsigned repeat = 0;
+    uint32_t bits = 0;
+    for(unsigned i=0; i<face->height; ++i) {
+        // Each run stores a row index in the low 9 bits and its repeat
+        // count in the high 7 bits. Only the current row lives in RAM.
+        if(!repeat) {
+            unsigned code = *run++;
+            unsigned row = code & 511u;
+            repeat = code >> 9;
+            bits = face->width == 32 ? largeRow[row] : (uint32_t)smallRow[row] << 16;
         }
-    }
-   /* else     if(nr_font==6)
-    {
-    	uint8_t data1[10];  uint32_t znk;
-
-        for(i = 0; i < font.height; i++) {
-
-         	data1[0] = Font24x48[(ch - 32) * (font.height*3) + (i*3) + 0];
-         	data1[1] = Font24x48[(ch - 32) * (font.height*3) + (i*3) + 1];
-         	data1[2] = Font24x48[(ch - 32) * (font.height*3) + (i*3) + 2];
-
-
-        	znk= (data1[0]<<24)&0xFF000000 | (data1[1]<<16)&0x00FF0000 | (data1[2]<<8)&0x0000FF00 | (data1[3]<<0)&0x000000FF;
-
-          ST7735_SetAddressWindow(x, y+i, x+font.width-1, y+font.height-1);
-          for(j = 0; j < font.width; j++) {
-              if((znk << j) & 0x80000000)  {
-                  uint8_t data[] = { color >> 8, color & 0xFF };
-                  ST7735_WriteData(data, sizeof(data));
-              } else {
-                  uint8_t data[] = { bgcolor >> 8, bgcolor & 0xFF };
-                  ST7735_WriteData(data, sizeof(data));
-              }
-          }
-        }
-    }*/
-    /*else     if(nr_font==7)
-    {
-    	uint8_t data1[10];  uint32_t znk;
-
-        for(i = 0; i < font.height; i++) {
-
-         	data1[0] = Font8x16[(ch - 32) * (font.height*1) + (i*1) + 0];
-
-        	znk= data1[0];
-
-          ST7735_SetAddressWindow(x, y+i, x+font.width-1, y+font.height-1);
-          for(j = 0; j < font.width; j++) {
-              if((znk << j) & 0x80)  {
-                  uint8_t data[] = { color >> 8, color & 0xFF };
-                  ST7735_WriteData(data, sizeof(data));
-              } else {
-                  uint8_t data[] = { bgcolor >> 8, bgcolor & 0xFF };
-                  ST7735_WriteData(data, sizeof(data));
-              }
-          }
-        }
-    }*/
-    else
-    {
-      for(i = 0; i < font.height; i++) {
-        b = font.data[(ch - 32) * font.height + i];
-
-        ST7735_SetAddressWindow(x, y+i, x+font.width-1, y+font.height-1);
-        for(j = 0; j < font.width; j++) {
-            if((b << j) & 0x8000)  {
-                uint8_t data[] = { color >> 8, color & 0xFF };
-                ST7735_WriteData(data, sizeof(data));
-            } else {
-                uint8_t data[] = { bgcolor >> 8, bgcolor & 0xFF };
-                ST7735_WriteData(data, sizeof(data));
-            }
-        }
-      }
-    }
-}
-
-/*
-Simpler (and probably slower) implementation:
-
-static void ST7735_WriteChar(uint16_t x, uint16_t y, char ch, FontDef font, uint16_t color) {
-    uint32_t i, b, j;
-
-    for(i = 0; i < font.height; i++) {
-        b = font.data[(ch - 32) * font.height + i];
-        for(j = 0; j < font.width; j++) {
-            if((b << j) & 0x8000)  {
-                ST7735_DrawPixel(x + j, y + i, color);
-            } 
+        --repeat;
+        ST7735_SetAddressWindow(x, y+i, x+face->width-1, y+face->height-1);
+        for(unsigned j=0; j<face->width; ++j) {
+            uint16_t pixel = ((bits << j) & 0x80000000u) ? color : bgcolor;
+            uint8_t data[] = {pixel >> 8, pixel & 0xff};
+            ST7735_WriteData(data, sizeof data);
         }
     }
 }
-*/
 
-void ST7735_WriteString(uint16_t x, uint16_t y, const char* str, int nr_font, uint16_t color, uint16_t bgcolor) {
+void ST7735_WriteString(uint16_t x, uint16_t y, const char* str, int nr_font, uint16_t color, uint16_t bgcolor)
+{
+    if(nr_font < Font_7x10 || nr_font > Font_32x64) return;
+    const GlyphRange *face = &ranges[nr_font-1];
     ST7735_Select();
-
-  if(nr_font==1)
-  {
-     font.data=Font7x10;
-     font.width=7;
-     font.height=10;
-  }
-  else   if(nr_font==2)
-  {
-     font.data=Font11x18;
-     font.width=11;
-     font.height=18;
-  }
-  else   if(nr_font==3)
-  {
-     font.data=Font16x26;
-     font.width=16;
-     font.height=26;
-  }
-  else   if(nr_font==4)
-  {
-     font.data=Font32x64;
-     font.width=32;
-     font.height=64;
-  }
- /* else   if(nr_font==6)
-  {
-     font.data=Font24x48;
-     font.width=24;
-     font.height=48;
-  }*/
- /* else   if(nr_font==7)
-  {
-     font.data=Font8x16;
-     font.width=8;
-     font.height=16;
-  }*/
-
-
     while(*str) {
-        if(x + font.width >= ST7735_WIDTH) {
+        if(x + face->width >= ST7735_WIDTH) {
             x = 0;
-            y += font.height;
-            if(y + font.height >= ST7735_HEIGHT) {  dbg3(".");
+            y += face->height;
+            if(y + face->height >= ST7735_HEIGHT) {
+                dbg3(".");
                 break;
             }
-
             if(*str == ' ') {
-                // skip spaces in the beginning of the new line
-                str++;
+                ++str;
                 continue;
             }
         }
-
-        ST7735_WriteChar(x, y, *str, nr_font, color, bgcolor);
-        x += font.width;
-       // if(*str=='.') x=x-2;
-        str++;
-           //  if(*str=='.') x=x-2;
-       // else if(*str=='%') x=x+4;
+        ST7735_WriteChar(x, y, *str++, face, color, bgcolor);
+        x += face->width;
     }
-
     ST7735_Unselect();
 }
 

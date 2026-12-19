@@ -1,0 +1,180 @@
+"""Simulate ESP forms, Wi-Fi ACK timeouts, table bounds and a reset on the host."""
+from pathlib import Path
+import tempfile
+import subprocess
+
+root = Path(__file__).resolve().parents[1]
+src, header, irq = [(root/f).read_text('latin1') for f in
+                   ('Src/http.c','Inc/modem_uart.h','Src/stm32f1xx_it.c')]
+
+
+def part(start, end, source=src):
+    i=source.index(start)
+    return source[i:source.index(end,i)]
+
+
+code = r'''
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <assert.h>
+#define _Size_port 33
+#define _Size_wy 13
+#define _Size_we 18
+#define _Size_imp 4
+#define _Size__s_Czujki_info 36
+#define _Size__s_Lan 2
+#define HTTP_TT_ERROR 1703
+''' + part('#define MAX_SIGOUT','enum GateType',header) + part('enum operInLogic','enum operOutLogic',header) + \
+part('enum operOutLogic','#define Size_probe_pt',header) + \
+part('struct __attribute__ ((packed))  s_LogicOutputName','struct __attribute__ ((packed))  s_Logic\n',header) + \
+part('struct __attribute__ ((packed))  s_Logic\n','};',header) + r'''
+};
+static struct {
+    struct s_LogicOutputName OutNameLogic[1];
+    struct s_Logic Logic[MAX_SIGOUT];
+    struct {uint8_t addr_DS[9];} s_Czujki[36];
+} Const;
+static char HttpPort='1',w,last[41];
+static int saves,fields;
+''' + part('static int indexedPage(', 'char *microRequest(') + part('static void readSetting(', 'void dopelnij_nazwy(') + \
+part('unsigned char korekcja_formatu_GET(', 'unsigned char wzor_wpisu_temp(') + \
+part('void Wprowaz_Temp_i_Wilg(', 'int GPIO_PK(int p)') + part('int Cgi_liczba(', 'void TransPrgPtDS(') + \
+part('static void logicField(', 'char *CGI_Wpis2(') + part('static void copySetting(', '#define SAVE_SETTING') + r'''
+static void CGI_Wpis(char *key,char *value) {
+    assert(validSetting(key));
+    if(!fields) assert(!strcmp(key,"s_PK_nazwa_013") && !strcmp(value,"Pokoj 50%"));
+    else assert(!strcmp(key,"s_Wifi_haslo_002") && !strcmp(value,"a%+@!"));
+    copySetting((unsigned char *)last,sizeof last,value);
+    fields++;
+}
+static char *CGI_Wpis2(char *action,char *more,const char *lan){
+    assert(!strcmp(action,"n_109_zapisz=") && !lan);
+    saves++; *more=0; return action;
+}
+''' + part('static char *wifiForm(', 'void SendHttpData(') + r'''
+static char buf_rx2[10000],HttpReload[300],buf_p[255];
+static int hiwdg,i,it2,wybor_bitowy=0x400,elapsed,feeds,timers,mode,commands,licz_htt;
+static int FragmentPagePacketCounter,li_WifiCipsend[2];
+#define HTTP_Len_Reload 6
+#define dbg3(x)
+static void ObslugaTimer(void){++timers;}
+static void HAL_Delay(int t){elapsed+=t;}
+static void HAL_IWDG_Refresh(int *h){assert(h==&hiwdg); ++feeds;}
+static void ResumptionReceiveDataFromWifi(void){buf_rx2[0]=0;it2=0;}
+static void SendDataToModemWifi(char *s){
+    assert(!strcmp(s,"AT+CIPSEND=1,3\r\n"));
+    if(mode==1) return;
+    strcpy(buf_rx2,mode==2?"\r\nERROR\r\n":"\r\n>");
+}
+static void HttpDataSendService(void){
+    assert(FragmentPagePacketCounter++==999);
+    if(mode!=3) strcpy(buf_rx2,mode==4?"\r\nSEND FAIL":"\r\nSEND OK\r\n+IPD,2,22:GET /lan HTTP/1.1\r\n");
+}
+static int HttpCommandSendService(void){
+    commands++; strcpy(buf_rx2,mode==5?"3,CLOSED":"1,CLOSED");return 1;
+}
+''' + part('static void queueWifiReads(', 'void HttpPageStartSend(') + part('int HttpRefreshSend(', 'void NrPageToString(') + r'''
+#define RCC_CSR_PORRSTF (1u<<27)
+static struct {uint32_t CSR;} r;
+static struct {uint32_t CFSR,HFSR;} s;
+#define RCC (&r)
+#define SCB (&s)
+#define __HAL_RCC_CLEAR_RESET_FLAGS() (r.CSR=0)
+#define __DSB()
+''' + part('#define FAULT_MARK','/* USER CODE END 0 */',irq) + part('void HardFault_Handler(void)','/* USER CODE END HardFault_IRQn 0 */',irq) + r'''
+}
+int main(void){
+    const char *q="GET /lpc.cgi?n_s_PK_nazwa_013=Pokoj+50%25&n_s_Wifi_haslo_002=a%25%2B%40%21&n_109_zapisz= HTTP/1.1";
+    char msg[512];
+    for(int n=13;n<strlen(q);++n) {
+        sprintf(msg,"\r\n+IPD,1,%d:%.*s\r\n+IPD,1,%zu:%s\r\nn_s_ignore=\r\n",n,n,q,strlen(q)-n,q+n);
+        saves=fields=0;
+        Http_cgi(msg);
+        assert(saves==1 && fields==2 && !strcmp(last,"a%+@!"));
+    }
+    for(int n=0;n<strlen(q);++n){
+        sprintf(msg,"\r\n+IPD,1,123:%.*s",n,q);
+        saves=fields=0;
+        Http_cgi(msg); assert(!saves && !fields);
+    }
+    strcpy(msg,"+IPD,1,40:GET /lpc.cgi?n_s_abc=\r\n+IPD,3,44:123&n_109_zapisz= HTTP/1.1\r\n");
+    Http_cgi(msg); assert(!fields && !saves);
+    strcpy(msg,"+IPD,1,56:GET /lpc.cgi?n_s_01234567890123456789012345678901234567890123456789_001=X&n_109_zapisz= HTTP/1.1\r\n");
+    Http_cgi(msg); assert(!fields && !saves);
+    for(int n=0;n<1000;n++){
+        sprintf(msg,"%03d HTTP/1.1",n);
+        assert(indexedPage(msg,500,13)==((n && n<=13)?500+n:HTTP_TT_ERROR));
+        sprintf(msg,"n_s_Tim_godzON1_%03d",n);
+        assert(validSetting(msg)==(n>=1 && n<=13));
+    }
+    uint8_t index,port_mode;
+    for(int n=0;n<35;n++) for(int m=0;m<16;m++) {
+        sprintf(msg,"n_GPIO_val_%03d=%02d&n_109_zapisz=",n,m);
+        int valid=portMode(msg,NULL,&index,&port_mode);
+        assert(valid==(n && n<=33 && m<=13));
+        if(valid) assert(index==n-1 && port_mode==m);
+    }
+    assert(!portMode("n_GPIO_val_001=x",NULL,&index,&port_mode));
+    assert(!portMode("n_GPIO_val_001=08a",NULL,&index,&port_mode));
+    assert(!portMode("n_GPIO_val_001","08a",&index,&port_mode));
+    assert(!portMode("n_GPIO_val_","08",&index,&port_mode));
+    assert(indexedPage("01",500,13)==HTTP_TT_ERROR);
+    assert(indexedPage("0012",500,13)==HTTP_TT_ERROR);
+    assert(!validSetting("s_Lan_ip_000") && validSetting("s_Lan_ip_002"));
+    assert(!validSetting("s_Czujki_nazwa_001"));
+    for(int n=0;n<35;n++) Const.s_Czujki[n].addr_DS[8]=1;
+    Wprowaz_Temp_i_Wilg(5);
+    assert(!Const.s_Czujki[35].addr_DS[8]);
+    Const.s_Czujki[0].addr_DS[8]=0;
+    Wprowaz_Temp_i_Wilg(5);
+    assert(Const.s_Czujki[35].addr_DS[8]==5 && Const.s_Czujki[0].addr_DS[8]==5);
+    char out[51]; unsigned char field[6]="50%";
+    copySetting(field,6,"very long"); readSetting(out,field,6);
+    assert(!strcmp(out,"50%"));
+    copySetting(field,6,"100%s"); readSetting(out,field,6);
+    assert(!strcmp(out,"100%s"));
+    strcpy(msg,"%26%23261%3B%26%23379%3B%2B%3D%26%2");
+    while(korekcja_formatu_GET((unsigned char *)msg,strlen(msg))) {}
+    assert(!strcmp(msg,"aZ+=&%2"));
+    Const.OutNameLogic[0].name=255;
+    logicField("s_SW8a","12");
+    logicField("s_SigWy","12");
+    assert(Const.OutNameLogic[0].name==12);
+    strcpy(msg,"+IPD,1,35:GET /lpc.cgi?n_s_SW8d=65&n_s_OL\r\n+IPD,1,80:0d=5&n_s_SP4f=4&n_s_SP2g=2&n_s_OL1g=1&n_s_SigWy=0 HTTP/1.1\r\n");
+    assert(HttpLogicParser(msg));
+    struct s_Logic *g=&Const.Logic[12];
+    assert(g->InitGate[3].NameInputSignal[7]==65 && g->InitGate[3].logicalOperation==5);
+    assert(g->AddGate[1].NameInputSignal[3]==4 && g->FinGate[0].NameInputSignal[1]==2);
+    assert(g->FinGate[0].inputBuffer[0]==1 && !Const.OutNameLogic[0].name);
+    struct s_Logic empty={0};
+    logicField("s_SP3g","1");logicField("s_SW0a","9");logicField("s_OL8f","1");logicField("s_SP1e","5");
+    assert(!memcmp(Const.Logic,&empty,sizeof empty));
+    queueWifiReads("+IPD,2,23:GET /mobile/pk001 HTTP/1.1\r\n+IPD,3,10:GET /lpc.cgi HTTP/1.1\r\n");
+    assert(!HttpReload[0]);
+    for(mode=0;mode<=5;mode++) {
+        elapsed=commands=feeds=timers=0;
+        ResumptionReceiveDataFromWifi();
+        int error=HttpRefreshSend(3);
+        assert(error==(mode>0 && mode<5));
+        assert(commands==!error && feeds==!error);
+        if(mode==1) assert(elapsed==500);
+        else if(mode==3) assert(elapsed==5000 && timers==19);
+        else if(mode==5) assert(elapsed==1000);
+        else assert(elapsed==0);
+        if(!error) assert(strstr(buf_rx2,"GET /lan ") && it2==strlen(buf_rx2));
+    }
+    s.CFSR=0x82;s.HFSR=1u<<30;
+    HardFault_Handler(); r.CSR=1u<<29; CaptureResetStatus();
+    assert(!r.CSR && bootFlags==1u<<29 && bootCfsr==0x82 && bootHfsr==1u<<30);
+    bootCfsr=bootHfsr=0; CaptureResetStatus(); assert(!bootCfsr && !bootHfsr);
+    HardFault_Handler();r.CSR=RCC_CSR_PORRSTF;CaptureResetStatus();assert(!bootCfsr && !bootHfsr);
+}
+'''
+with tempfile.TemporaryDirectory() as work:
+    exe=Path(work)/'forms'
+    subprocess.run(['gcc','-std=c11','-fsanitize=address,undefined','-no-pie','-fno-sanitize-recover=all',
+                    '-x','c','-','-o',str(exe)],input=code,text=True,check=True)
+    subprocess.run([exe],check=True,timeout=10)
+print('OK ESP form splits, redirects, timer service, GET limits, logic, sensor allocation, simulated reset flags')
