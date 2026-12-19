@@ -370,12 +370,6 @@ void start_modem_uart()
 	port_smtp_p=100;
 
 
-	for(i=0;i<_Size_pt;i++){
-		for(j=0;j<Size_probe_pt;j++){
-			tab_pt[i][j]=0xffff;
-		}
-	}
-
 	for(i=0;i<_Size_TT;i++){
 		for(j=0;j<Size_probe_tt;j++){
 			tab_tt[i][j]=0;

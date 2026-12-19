@@ -124,7 +124,6 @@ static void test_adc(void){
     assert(Wpis_Pt1000(185)==-200 && Wpis_Pt1000(3904)==849);
     for(unsigned r=186;r<3905;r++) assert(Wpis_Pt1000(r)>=Wpis_Pt1000(r-1));
     for(unsigned i=0;i<_Size_pt;i++){
-        memset(tab_pt[i],0xff,sizeof tab_pt[i]);
         t_pt[i]=Const.s_Czujki[i].addr_DS[8]=i+1;
         Const.s_Czujki[i].korekcja=2;
         starts=polls=samples=0;
@@ -135,12 +134,17 @@ static void test_adc(void){
         adc_step=0;
         poll_error=1;
         assert(ADC_avr_pt(i)==0x7fff && Var.value[i]==0x7fff);
-        assert(samples==Size_probe_pt && tab_pt[i][Size_probe_pt-1]==1942);
+        assert(samples==Size_probe_pt);
         poll_error=0;
         adc=4095; assert(ADC_avr_pt(i)==0x7fff && Var.value[i]==0x7fff);
-        assert(tab_pt[i][Size_probe_pt-1]==1942);
+        // A disconnect during the batch invalidates the entire average.
+        samples=0;
+        adc=2120;
+        adc_step=200;
+        assert(ADC_avr_pt(i)==0x7fff && Var.value[i]==0x7fff);
+        adc_step=0;
         adc=2335;
-        for(unsigned j=0;j<Size_probe_pt;j++) ADC_avr_pt(i);
+        assert(ADC_avr_pt(i)==102);
         assert(Var.value[i]==102 && Const.s_ADC_pt[i].val==102);
     }
     // Both 0-10 V channels, calibration steps, saturation and a single spike.

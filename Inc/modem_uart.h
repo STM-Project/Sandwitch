@@ -154,10 +154,9 @@ enum operOutLogic {
 };
 
 
-#define Size_probe_pt  9  //musi byc nieparzysta - dla medianyale tu nie m mediany
+#define Size_probe_pt  9
 #define Size_probe_tt  9  //musi byc nieparzysta - dla mediany
 // Right-aligned 12-bit samples or 0xffff. Accumulators remain 32-bit.
-uint16_t tab_pt[_Size_pt][Size_probe_pt];
 uint16_t tab_tt[_Size_TT][Size_probe_tt];
 
 #define _Imp_IleVal   5

@@ -1287,47 +1287,6 @@ void RstGpioKonfig()
     }
 }
 
-uint32_t Mediana_pt(int nr)
-{
-	uint32_t buf[Size_probe_pt+1], out[Size_probe_pt+1], ile_pozost, k, n, i, j;
-    ile_pozost = Size_probe_pt;
-
-    for(j=0;j<ile_pozost;j++) buf[j]=tab_pt[nr][j];
-
-
-				  n=0;
-
-				  ghghyun:
-				  for(j=0;j<ile_pozost;j++)
-				  {
-				     k=0;
-				     for(i=0;i<ile_pozost;i++)
-				     {
-				       if(i!=j){
-				           if(buf[j]<=buf[i]){ k++; }
-				       }
-				     }
-
-				     if(k==ile_pozost-1)
-				     {
-				    	out[n++]=buf[j];
-				        for(i=j;i<ile_pozost-1;i++)
-				        {
-				        	buf[i]=buf[i+1];
-				        }
-				        ile_pozost--;
-				        if(ile_pozost==0){  break;  }
-				        else{  goto ghghyun; }
-				     }
-				  }
-
-//sprintf(buf_p,"--%d%d%d%d%d--",out[0],out[1],out[2],out[3],out[4]); dbg3(buf_p);
-
-
-     return out[Size_probe_pt/2];
-
-}
-
 uint32_t Mediana_tt(int nr)
 {
 	uint32_t buf[Size_probe_tt+1], out[Size_probe_tt+1], ile_pozost, k, n, i, j;
@@ -1476,7 +1435,8 @@ int ADC_avr_TT(int nr)   //ZROB KOREKTE O +0.2V  dodac powyzej napiec jakis !!!!
 
 int ADC_avr_pt(int nr)
 {
-    uint32_t a=0,c,i,j,t1,r=0;
+    uint32_t sum=0, r=0;
+    int i;
 
     for(i=0;i<Size_probe_pt;i++)
     {
@@ -1484,36 +1444,17 @@ int ADC_avr_pt(int nr)
         if(HAL_ADC_Start(&hadc1)!=HAL_OK ||
            HAL_ADC_PollForConversion(&hadc1,2u)!=HAL_OK)
             goto publish_result;
-        a+=HAL_ADC_GetValue(&hadc1);
+
+        uint32_t sample=HAL_ADC_GetValue(&hadc1);
+        // Discard the batch if the sensor disconnects during sampling.
+        if(sample>3500)
+            goto publish_result;
+        sum+=sample;
     }
-    a/=Size_probe_pt;
 
-
-    	  t1=(34000*a)/4096;         //t1+=560;        // r = (t1*1Kohm)/(3,3V-t1)      t1-napiecie       a - wartosc z ADC
-    	  r=(t1*1000)/(34000-t1);  r+=60;
-    	  if(a>3500) r=0;
-
-    	if(Wpis_Pt1000(r)!=0x7FFF)  //jezeli pomiar nie bedzie w przedziale dozwolonych napiec dla Pt1000  to nie przesuwaj pomiarów w medianie
-    	{
-    		for(i=0;i<Size_probe_pt-1;i++)  tab_pt[nr][i] = tab_pt[nr][i+1];
-    	 	tab_pt[nr][Size_probe_pt-1]=a;
-
-    	  //  a= Mediana_pt(nr);
-
-
-    	 	c=0;  j=0;
-    	 	for(i=0;i<Size_probe_pt;i++)
-    	 	{
-    	 		if(tab_pt[nr][i]<0xffff){   c+=tab_pt[nr][i];  j++; }
-    	 	}
-    	 	a=c/j;
-
-
-        	  t1=(34000*a)/4096;         //t1+=560;        // r = (t1*1Kohm)/(3,3V-t1)      t1-napiecie       a - wartosc z ADC
-        	  r=(t1*1000)/(34000-t1);  r+=60;
-        	  if(a>3500) r=0;
-    	}
-
+    uint32_t average=sum/Size_probe_pt;
+    uint32_t t1=(34000*average)/4096;
+    r=(t1*1000)/(34000-t1)+60;
 
 publish_result:
     	  Const.s_ADC_pt[nr].val = Wpis_Pt1000(r);
@@ -2151,12 +2092,6 @@ void ResetFlash()  //rst
    Const.s_Map[0].resY=0;
 
 
-
-	for(i=0;i<_Size_pt;i++){
-		for(j=0;j<5;j++){
-			tab_pt[i][j]=0;
-		}
-	}
 
 	for(i=0;i<_Size_TT;i++){
 		for(j=0;j<5;j++){
