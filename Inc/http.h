@@ -1186,7 +1186,7 @@ document.head.appendChild(s)}loadUI()})</script>\r\n"
 #define HTTP_HEAD HTTP_HEAD_FOR(HTTP_JS_PATH) \
 "<style>" \
 "body.panel-page{padding-bottom:26px}" \
-".panel-header{display:flex;align-items:center;gap:8px;white-space:nowrap}" \
+".panel-header{display:flex;align-items:center;gap:8px;white-space:nowrap;padding:12px 0 12px 10px}" \
 ".panel-header .menu>ul{display:flow-root;margin:0;padding:0}" \
 ".panel-header .menu li>ul{margin:0;padding:0}" \
 ".panel-header .n{box-sizing:border-box;height:43px;margin:0}" \
