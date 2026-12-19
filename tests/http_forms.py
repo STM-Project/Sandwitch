@@ -31,7 +31,14 @@ part('enum operOutLogic','#define Size_probe_pt',header) + \
 part('struct __attribute__ ((packed))  s_LogicOutputName','struct __attribute__ ((packed))  s_Logic\n',header) + \
 part('struct __attribute__ ((packed))  s_Logic\n','};',header) + r'''
 };
+#define _Ilosc_Tel 8
+''' + part('struct __attribute__ ((packed))  s_telefon','struct __attribute__ ((packed))  s_siec_lan',header) + r'''
+static int microMode(void){return 0;}
 static struct {
+    struct s_telefon s_Tel[1];
+    struct {uint8_t ma[8];} s_Dzw[1];
+    struct {uint8_t sms[8];} s_Rap[1];
+    struct {uint16_t sms[2];} s_Ma[8];
     struct s_LogicOutputName OutNameLogic[1];
     struct s_Logic Logic[MAX_SIGOUT];
     struct {uint8_t addr_DS[9];} s_Czujki[36];
@@ -57,11 +64,17 @@ part('unsigned char korekcja_formatu_GET(', 'unsigned char wzor_wpisu_temp(') + 
 part('void Wprowaz_Temp_i_Wilg(', 'int GPIO_PK(int p)') + part('int Cgi_liczba(', 'void TransPrgPtDS(') + \
 part('static int portMode(', 'char *CGI_Wpis2(') + part('static void copySetting(', '#define SAVE_SETTING') + r'''
 static void CGI_Wpis(char *key,char *value) {
+    char *ptr,*var=key,*buf_p=value;
+    int k,i;
+    if(0){}
+''' + part('  else if(ptr=strstr(var,"s_nrtel"))','// ----------- Usatw Rotacje') + r'''
+    else {
     assert(validSetting(key));
     if(!fields) assert(!strcmp(key,"s_PK_nazwa_013") && !strcmp(value,"Pokoj 50%"));
     else assert(!strcmp(key,"s_Wifi_haslo_002") && !strcmp(value,"a%+@!"));
     copySetting((unsigned char *)last,sizeof last,value);
     fields++;
+    }
 }
 static char *CGI_Wpis2(char *action,char *more,const char *lan){
     assert(!strcmp(action,"n_109_zapisz=") && !lan);
@@ -166,6 +179,14 @@ int main(void){
     strcpy(msg,"%26%23261%3B%26%23379%3B%2B%3D%26%2");
     while(korekcja_formatu_GET((unsigned char *)msg,strlen(msg))) {}
     assert(!strcmp(msg,"aZ+=&%2"));
+    CGI_Wpis("GET /lpc.cgi/A117?n_s_nrtel1_000","+48123456789");
+    assert(!strcmp((char *)Const.s_Tel[0].tel1,"+48123456789"));
+    strcpy(msg,"+IPD,1,80:GET /lpc.cgi/A117?n_s_nrtel1_001=%2B48987654321&n_s_nrtel8_001=%2B48111111111&n_109_zapisz= HTTP/1.1\r\n");
+    saves=0;Http_cgi(msg);
+    assert(saves==1 && !strcmp((char *)Const.s_Tel[0].tel1,"+48987654321"));
+    assert(!strcmp((char *)Const.s_Tel[0].tel8,"+48111111111"));
+    CGI_Wpis("s_nrtel8_001","invalid");
+    assert(!strcmp((char *)Const.s_Tel[0].tel8,"+48111111111"));
     Const.s_GPIO[0].val=4;
     struct s_Logic rule={0};
 #define LINK(g) rule.g[0].NameInputSignal[0]=1; rule.g[0].inputBuffer[0]=BUFFER; rule.g[0].logicalOperation=OR

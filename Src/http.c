@@ -4778,42 +4778,25 @@ else if(ptr=strstr(var,"s_pEtr")){  nr=Cgi_liczba(ptr);   //n_s_pEtrgd1_004
 //------------ Telefony ------------------------------------------------------------------------------------------------------
   else if(ptr=strstr(var,"s_nrtel"))
   {
-	  k=(*(ptr+7))&0x0f;   nr=Cgi_liczba(ptr);
-      if(k>8 || nr!=1) return;
-      if(k==1){   for(i=0;i<_Ilosc_Tel;i++){  Const.s_Dzw[0].ma[i]=0;  Const.s_Rap[0].sms[i]=0;  }     }
-	  if(buf_p[0]=='+')
-	  {
-         j=0;
-		 for(i=0;i<(strlen(buf_p)-1);i++)
-         {
-        	 if((buf_p[i+1]>0x29)&&(buf_p[i+1]<0x3A)) j++;
-         }
-		 if(i==j) copySetting(Const.s_Tel[nr-1].tel0+17*k, 17, buf_p);
-		 else     sprintf(Const.s_Tel[nr-1].tel0+17*k,"+48000000000");
-	  }
-	  else
-	  {
-		 sprintf(Const.s_Tel[nr-1].tel0+17*k,"+48000000000");
-	  }
-
-    if(k>0){
-	 /* Const.s_Ma[0].sms[0]&=~0x7F;
-	  Const.s_Ma[1].sms[0]&=~0x7F;
-	  Const.s_Ma[2].sms[0]&=~0x7F;
-	  Const.s_Ma[3].sms[0]&=~0x7F;
-	  Const.s_Ma[4].sms[0]&=~0x7F;
-	  Const.s_Ma[5].sms[0]&=~0x7F;
-	  Const.s_Ma[6].sms[0]&=~0x7F;
-	  Const.s_Ma[7].sms[0]&=~0x7F;*/
-
-    	   for(i=0;i<_Ilosc_Tel;i++)
-    	   {  for(j=0;j<(1+(_Size_te-1)/16);j++){
-                 Const.s_Ma[i].sms[j]&=microMode()?(j?0xffff:0xfc0f):0;
-    		   }
-    	   }
-    }
+      // Both the original form and cached clients submit account _000.
+      k=ptr[7]-'0';
+      if(k<0 || k>_Ilosc_Tel || (strcmp(ptr+8,"_000") && strcmp(ptr+8,"_001"))) return;
+      struct s_telefon *book=&Const.s_Tel[0];
+      unsigned char *phone[]={book->tel0, book->tel1, book->tel2, book->tel3,
+                             book->tel4, book->tel5, book->tel6, book->tel7, book->tel8};
+      if(*buf_p && (*buf_p!='+' || !buf_p[1] || strlen(buf_p)>=sizeof book->tel1 ||
+                    buf_p[1+strspn(buf_p+1,"0123456789")])) return;
+      copySetting(phone[k], sizeof book->tel1, *buf_p ? buf_p : "+48000000000");
+      // The first recipient precedes all checkboxes. Keep hidden Micro ports.
+      if(k==1){
+          for(i=0;i<_Ilosc_Tel;i++){
+              Const.s_Dzw[0].ma[i]=0;
+              Const.s_Rap[0].sms[i]=0;
+              if(microMode()) Const.s_Ma[i].sms[0]&=0xfc0f;
+              else memset(Const.s_Ma[i].sms,0,sizeof Const.s_Ma[i].sms);
+          }
+      }
   }
-
 
 // ----------- Usatw Rotacje  ----------------------------------
 else if(strstr(var,"s_Rplan_001"))

@@ -141,6 +141,24 @@ assert.equal(assets.size,4)
    assert.equal(await p.locator('[name=n_109_zapisz]').count(),1)
    console.log('Rotation switch OK')
    await p.goto(url)
+   const sms=await b.newPage({viewport:{width:1903,height:930}})
+   const users=Array.from({length:8},(_,i)=>'0,0,0,'+Buffer.from('+4800000000'+i).toString('hex'))
+   const ports=Array.from({length:18},(_,i)=>(i<14?i+1:i+3)+':'+i+':4')
+   await sms.setContent(`<link rel=icon><form><style id=loading-form></style><script type=text/plain id=notifications>S,01:01,${ports.join(',')}\n${users.join('\n')}</script><button name=n_109_zapisz>Zapisz</button></form>`)
+   await sms.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
+   const offsets=await sms.evaluate(()=>{
+     const [a,b]=document.querySelectorAll('.smsRows table')
+     const y=e=>{const r=e.getBoundingClientRect();return r.top+r.height/2}
+     return Array.from({length:8},(_,i)=>{
+       const phone=a.rows[i+2].querySelector('input')
+       phone.value='+4812345678'+i
+       const data=new FormData(phone.form)
+       if(data.get('n_s_nrtel'+(i+1)+'_001')!==phone.value || !phone.checkValidity())throw Error('phone')
+       return y(phone)-y(b.rows[i+2].querySelector('label'))
+     })
+   })
+   assert(offsets.every(d=>Math.abs(d)<=1),JSON.stringify(offsets))
+   await sms.close()
    const sender=['192.0.2.1','sender@example.org','','465','SMTPS Haslo 535','smtp.poczta.onet.pl']
    const fields=sender.map(v=>Buffer.from(v).toString('hex')).join(',')
    await p.setContent(`<link rel=icon><form><style id=loading-form></style>
