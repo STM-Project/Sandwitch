@@ -94,33 +94,49 @@ static const uint8_t
 
 
 
-uint8_t SPI_Transmit(uint8_t data)
+// PB4 data, PB6 clock. Only touch these two pins, even across IRQs.
+// At 72 MHz allow at least three core cycles per half-period plus GPIO writes.
+static inline __attribute__((always_inline)) void lcdBit(unsigned one)
 {
-	unsigned char ttt,i,j;
-    ttt=0;
-
-	        for(i=0;i<8;i++)
-			{
-		       if((data&0x80)==0x80)  TM_GPIO_SetPinHigh(GPIOB, GPIO_PIN_4);    //SDI
-		       else TM_GPIO_SetPinLow(GPIOB, GPIO_PIN_4);    //SDI
-
-			   data = data << 1;
-
-			   TM_GPIO_SetPinHigh(GPIOB, GPIO_PIN_6);    //SCK
-
-			  // ttt = ttt << 1;
-
-
-			   TM_GPIO_SetPinLow(GPIOB, GPIO_PIN_6);    //SCK
-
-
-			}
-
-	        return ttt;
+    GPIOB->BSRR = ((uint32_t)GPIO_PIN_6 << 16) |
+                  (one ? GPIO_PIN_4 : ((uint32_t)GPIO_PIN_4 << 16));
+    __NOP(); __NOP(); __NOP();
+    GPIOB->BSRR = GPIO_PIN_6;
+    __NOP(); __NOP(); __NOP();
 }
 
+static inline __attribute__((always_inline)) void lcdByte(uint8_t data)
+{
+    lcdBit(data & 128); lcdBit(data & 64);
+    lcdBit(data & 32);  lcdBit(data & 16);
+    lcdBit(data & 8);   lcdBit(data & 4);
+    lcdBit(data & 2);   lcdBit(data & 1);
+}
 
+__attribute__((optimize("O2")))
+uint8_t SPI_Transmit(uint8_t data)
+{
+    lcdByte(data);
+    GPIOB->BSRR = (uint32_t)GPIO_PIN_6 << 16;
+    return 0;
+}
 
+// Constant colours let GCC remove the bit tests inside the fill loops.
+__attribute__((optimize("O2"), noinline))
+static void lcdSolid(uint16_t color, uint32_t count)
+{
+    if (color == ST7735_BLACK) {
+        while (count--) { lcdByte(0); lcdByte(0); }
+    } else if (color == ST7735_COLOR565(0x20,0x20,0x20)) {
+        while (count--) { lcdByte(0x21); lcdByte(0x04); }
+    } else {
+        while (count--) {
+            SPI_Transmit(color >> 8);
+            SPI_Transmit(color);
+        }
+    }
+    GPIOB->BSRR = (uint32_t)GPIO_PIN_6 << 16;
+}
 
 static void ST7735_Select() {
     HAL_GPIO_WritePin(ST7735_CS_GPIO_Port, ST7735_CS_Pin, GPIO_PIN_RESET);
@@ -309,15 +325,8 @@ void ST7735_FillRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16
     ST7735_Select();
     ST7735_SetAddressWindow(x, y, x+w-1, y+h-1);
 
-    uint8_t data[] = { color >> 8, color & 0xFF };
     HAL_GPIO_WritePin(ST7735_DC_GPIO_Port, ST7735_DC_Pin, GPIO_PIN_SET);
-    for(y = h; y > 0; y--) {
-        for(x = w; x > 0; x--) {
-            SPI_Transmit(data[0]);
-            SPI_Transmit(data[1]);
-        }
-    }
-
+    lcdSolid(color, (uint32_t)w * h);
     ST7735_Unselect();
 }
 

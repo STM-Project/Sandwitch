@@ -55,12 +55,34 @@ int IloscWY()
 	return k;
 }
 
+// Tiles already paint their entire rectangles. Clear only the uncovered
+// strips and unused cells, including the last odd row and empty screens.
+static void clearGridGaps(int cells, int height)
+{
+    int gap = height == 90 ? 30 : height == 50 ? 10 : 5;
+    int y = height == 30 ? 0 : gap / 2;
+    if (y) ST7735_FillRectangle(0, 0, ST7735_WIDTH, y, ST7735_BLACK);
+    while (cells > 0 && y < ST7735_HEIGHT) {
+        if (height != 90) {
+            ST7735_FillRectangle(155, y, cells == 1 ? 165 : 10, height, ST7735_BLACK);
+            --cells;
+        }
+        --cells;
+        y += height;
+        if (y < ST7735_HEIGHT)
+            ST7735_FillRectangle(0, y, ST7735_WIDTH, gap, ST7735_BLACK);
+        y += gap;
+    }
+    if (y < ST7735_HEIGHT)
+        ST7735_FillRectangle(0, y, ST7735_WIDTH, ST7735_HEIGHT-y, ST7735_BLACK);
+}
+
 void EkranLcdZegarStart()
 {
     int i,j,k,f;
 	Xtft=0; Ytft=5;
 
-   ST7735_FillScreen(ST7735_BLACK);
+
    f=0;
 
 	 for(i=0;i<_Size_we;i++)
@@ -87,7 +109,7 @@ void EkranLcdZegarStart()
  			   f++;
  		   }
  	 }
-
+    clearGridGaps(f, 50);
 }
 void EkranLcdZegar()
 {
@@ -132,7 +154,7 @@ void EkranLcdZegarStartSmall(int ile)
     int i,j,k,f;
 	Xtft=0; Ytft=0;
 
-   ST7735_FillScreen(ST7735_BLACK);
+
    f=0;
 
 
@@ -146,7 +168,7 @@ void EkranLcdZegarStartSmall(int ile)
 
 		   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=35; }
 		   f++;
-           if(f>ile-1) return;
+           if(f>ile-1) goto finish;
 
 	    }
 	 }
@@ -160,10 +182,11 @@ void EkranLcdZegarStartSmall(int ile)
 
  			   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=35; }
  			   f++;
- 	           if(f>ile-1) return;
+	           if(f>ile-1) goto finish;
  		   }
  	 }
-
+finish:
+    clearGridGaps(f, 30);
 }
 void EkranLcdZegarSmall(int ile)
 {
@@ -210,7 +233,7 @@ void EkranLcdTempBigStart()
     int i,j,k;
 	Xtft=0; Ytft=15;
 
-   ST7735_FillScreen(ST7735_BLACK);
+
    k=0;
 	  for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
 	  {
@@ -253,13 +276,14 @@ void EkranLcdTempBigStart()
 			}
 		}
 	  }
+    clearGridGaps(k, 90);
 }
 void EkranLcdTempStart()
 {
     int i,j,k;
 	Xtft=0; Ytft=5;
 
-   ST7735_FillScreen(ST7735_BLACK);
+
    k=0;
 	  for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
 	  {
@@ -303,6 +327,7 @@ void EkranLcdTempStart()
 			}
 		}
 	  }
+    clearGridGaps(k, 50);
 }
 
 
@@ -527,7 +552,7 @@ void EkranLcdTempSmallStart(int ile)
     int i,j,k;
 	Xtft=0; Ytft=0;
 
-   ST7735_FillScreen(ST7735_BLACK);
+
    k=0;
 	  for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
 	  {
@@ -537,14 +562,14 @@ void EkranLcdTempSmallStart(int ile)
 		    if(Const.s_GPIO[i].val==9)
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-		    	XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) return;
+			XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
 		    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
 
 		    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
 		    	if(j!=-1)
 		    	{
 		    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]=0;
-			    	XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) return;
+				XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
 			    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
 		    	}
 			}
@@ -558,19 +583,21 @@ void EkranLcdTempSmallStart(int ile)
 		    if(Const.s_GPIO[i].val==2)
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-		    	XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) return;
+			XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
 		    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
 			}
 		    else if(Const.s_GPIO[i].val==3)
 			{
 		    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-		    	XYpom[k]=DrawWindowTempSmallPt(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) return;
+			XYpom[k]=DrawWindowTempSmallPt(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
 		    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
 
 
 			}
 		}
 	  }
+finish:
+    clearGridGaps(k, 30);
 }
 void EkranLcdTempBig()
 {
