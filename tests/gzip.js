@@ -62,6 +62,28 @@ assert.equal(assets.size,4)
            getComputedStyle(el).color===((on^i)?'rgb(255, 255, 255)':'rgb(0, 0, 0)'))
        },state&1)
      }
+     // No polling after a click. Check the actual command reply separately.
+     await panel.unroute('**/TME.txt')
+     await panel.route('**/TME.txt',r=>r.abort())
+     const cdp=await panel.context().newCDPSession(panel)
+     await cdp.send('Emulation.setAutoDarkModeOverride',{enabled:true})
+     await panel.emulateMedia({colorScheme:'dark'})
+     await panel.addStyleTag({content:'button.c{color:red!important;-webkit-text-fill-color:red!important}'})
+     for(const [index,path,on] of [[0,'001',false],[1,'011',true]]){
+       await panel.route('**/mobile/pk'+path,r=>r.fulfill({body:on?'<font color="#fff">ON</font>':'<font color="#000">OFF</font>'}))
+       const button=panel.locator('button.c').nth(index)
+       await button.click()
+       await panel.waitForFunction(([i,pressed])=>document.querySelectorAll('button.c')[i].getAttribute('aria-pressed')===String(pressed),[index,on])
+       const color=on?'rgb(255, 255, 255)':'rgb(0, 0, 0)'
+       assert.deepEqual(await button.evaluate(el=>[getComputedStyle(el).color,getComputedStyle(el).webkitTextFillColor]),[color,color])
+       const {PNG}=require('pngjs')
+       const {data}=PNG.sync.read(await button.screenshot())
+       const level=on?255:0
+       let pixels=0
+       for(let i=0;i<data.length;i+=4)
+         if(data[i]===level && data[i+1]===level && data[i+2]===level)pixels++
+       assert(pixels>5,'Missing '+color+' pixels on page '+page+' count '+pixels)
+     }
      await panel.close()
    }
    console.log('Relay/IR button colors OK')

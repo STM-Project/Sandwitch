@@ -3555,7 +3555,7 @@ for(i=0;i<_Ile_Czujek;i++)
 				         else
 				         {	 Const.s_WY[ni/16].val|=(1<<(ni-16*(ni/16)));
 			                 GPIO_PK(ni);
-				             sprintf(&Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN + ((packet->tcp.headlen>>4)*4) + iterix], "<font color=\"#eee\">%s</font>",Const.s_PK[ni].nazwa_on);
+				             sprintf(&Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN + ((packet->tcp.headlen>>4)*4) + iterix], "<font color=\"#fff\">%s</font>",Const.s_PK[ni].nazwa_on);
 				             ZapisZdarzenia(_ZdaPKwww,_PKon,ni);
                             #ifdef _LoRa
 				             if(lifeLora[t_wy[ni]-1]>0){ Lora_Send_Przek(t_wy[ni],1);  Lora_wstrz_synch=t_wy[ni];  Lora_wstrz_synch2=1; }

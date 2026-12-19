@@ -2052,7 +2052,7 @@ int HttpMobilePK(char ni)  //mobile/pk
      }
      else
      {	 Const.s_WY[ni/16].val|=(1<<(ni-16*(ni/16)));
-         sprintf(buf_PK, "<font color=\"#eee\">%s</font>",Const.s_PK[ni].nazwa_on);
+         sprintf(buf_PK, "<font color=\"#fff\">%s</font>",Const.s_PK[ni].nazwa_on);
          ZapisZdarzenia(_ZdaPKwww,_PKon,ni);
 #ifdef _LoRa
   if(lifeLora[t_wy[ni]-1]>0) Lora_Send_Przek(t_wy[ni],1);
@@ -2066,7 +2066,7 @@ int HttpMobilePK(char ni)  //mobile/pk
 	}
 	else
 	{	 Const.s_WY[0].val|=(1<<ni);
-		sprintf(buf_PK, "<font color=\"#eee\">%s</font>",Const.s_PK[ni].nazwa_on);
+		sprintf(buf_PK, "<font color=\"#fff\">%s</font>",Const.s_PK[ni].nazwa_on);
 		Lora_send_cycle=10001;
 	}*/
     GPIO_PK(ni);
