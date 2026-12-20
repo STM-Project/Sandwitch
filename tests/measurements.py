@@ -147,8 +147,8 @@ static void test_adc(void){
         assert(ADC_avr_pt(i)==102);
         assert(Var.value[i]==102 && Const.s_ADC_pt[i].val==102);
     }
-    // Both voltage channels, the 3.2 divider ratio, full-scale ADC and a single spike.
-    unsigned cases[][2]={{0,0},{5,1},{10,3},{21,5},{512,132},{2048,528},{3879,1000},{4095,1056}};
+    // Both 0-10 V channels, calibration steps, saturation and a single spike.
+    unsigned cases[][2]={{0,0},{5,10},{10,20},{21,22},{512,154},{2048,546},{4095,1066}};
     for(unsigned i=0;i<_Size_TT;i++){
         for(unsigned k=0;k<sizeof cases/sizeof cases[0];k++){
             adc=cases[k][0];
