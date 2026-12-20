@@ -1403,7 +1403,7 @@ void IntToChar(unsigned short b, unsigned char *buf)
     else      sprintf(buf,"%d%d.%d",x1,x2,x3);
 }
 
-int ADC_avr_TT(int nr)   //ZROB KOREKTE O +0.2V  dodac powyzej napiec jakis !!!!!!!!!!!!!!!!!!!!!!!!!
+int ADC_avr_TT(int nr)
 {
 	uint32_t a,i,t1;
 
@@ -1414,18 +1414,9 @@ int ADC_avr_TT(int nr)   //ZROB KOREKTE O +0.2V  dodac powyzej napiec jakis !!!!
 	a= Mediana_tt(nr);
 
 
-    	t1=(34000*a)/4096;    t1+=560;     t1=3*t1;  t1=t1/100;
-
-    	if(a==0) t1=0;  //korekta dla najmniejszych napiec
-    	else if(a<10) t1=10;
-    	else if((a>9)&&(a<21)) t1=20;
-
-
-    	     if((t1>=100)&&(t1<300)) t1+=10;  //korekta doswiadczalna
-    	else if((t1>=300)&&(t1<600)) t1+=20;
-    	else if(t1>=600)             t1+=30;
-
-    	Const.s_ADC_TT[nr].val=t1;
+	// 3.3 V ADC reference, (2.2 kOhm + 1 kOhm) / 1 kOhm. Result in centivolts.
+	t1 = (1056u*a + 2048u)/4096u;
+	Const.s_ADC_TT[nr].val=t1;
 
     	//sprintf(buf_p,"\r\nB%d: %d   ",nr,a); dbg3(buf_p);
 

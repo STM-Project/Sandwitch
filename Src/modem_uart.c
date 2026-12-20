@@ -7399,13 +7399,10 @@ if(email==0){
                   if(ptr[5]<'1' || ptr[5]>'0'+_Size__s_pwm || ptr[6]!='=' ||
                      ptr[7]<'0' || ptr[7]>'9') goto omin_htp_cgi;
                   j=ptr[5]-'1';
-                  Const.s_PWM[j].duty = odczyt_liczby_cgi(ptr+7);   sprintf(buf_p,"\r\nJJ: %d",Const.s_PWM[j].duty); dbg3(buf_p); //HAL_Delay(3000);
-  				 /*     if(j==0) PWM_1(Const.s_PWM[j].freq, Const.s_PWM[j].duty);
-  			     else if(j==1) PWM_2(Const.s_PWM[j].freq, Const.s_PWM[j].duty);
-  			     else if(j==2) PWM_3(Const.s_PWM[j].freq, Const.s_PWM[j].duty);
-  			     else if(j==3) PWM_4(Const.s_PWM[j].freq, Const.s_PWM[j].duty);
-  			     else if(j==4) PWM_5(Const.s_PWM[j].freq, Const.s_PWM[j].duty);
-  			     else if(j==5) PWM_7(Const.s_PWM[j].freq, Const.s_PWM[j].duty);*/
+                  int duty = odczyt_liczby_cgi(ptr+7);
+                  if(duty < 0 || duty > 100) goto omin_htp_cgi;
+                  Const.s_PWM[j].duty = duty;
+                  GPIO_PWM(j);
   			  }
   			  else break;
   			  ptr1=ptr+2;

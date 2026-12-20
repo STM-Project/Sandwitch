@@ -1342,7 +1342,9 @@ if(ptr1=strstr(_pk4_,"n_pwm"))   //slider PWM
 			 j=wybierz_cyfry(ptr+5);
              if(j < 1 || j > _Size__s_pwm || !_tab_cgi_[0]) return;
              j--;
-			 Const.s_PWM[j].duty = wybierz_cyfry(_tab_cgi_);   //sprintf(buf_p,"\r\nJJ%d:   %d",j,Const.s_PWM[j].duty); dbg3(buf_p);
+			 unsigned duty = wybierz_cyfry(_tab_cgi_);
+             if(duty > 100) return;
+             Const.s_PWM[j].duty = duty;
 			 GPIO_PWM(j);
 
 		  }

@@ -86,6 +86,8 @@ static int WhichPageForGET(const char *p){
 #define HttpDynTME() ((void)0)
 #define InitUartWifiHttp() ((void)0)
 #define FlashWsadPrg(a,b) ((void)0)
+static int pwmApplied;
+static void GPIO_PWM(int channel){ assert(channel==2); ++pwmApplied; }
 #define Flash_in_progr_char_na_32(a,b,c) ((void)0)
 #define FunctionLogicOperation() ((void)0)
 #define HttpLogicParser(p) 2
@@ -221,9 +223,10 @@ int main(void){
     elapsed=0; get("lpc.cgi?obsolete"); assert(saves==1 && elapsed<100);
     WhichPage=1669; get("lpc.cgi/n_GPIO_val_021=08&n_109_zapisz="); assert(saves==2);
     WhichPage=15;
-    get("lpc.cgi/n_pwm3=87&n_115_zapisz="); assert(Const.s_PWM[2].duty==87);
+    get("lpc.cgi/n_pwm3=87&n_115_zapisz="); assert(Const.s_PWM[2].duty==87 && pwmApplied==1);
     get("lpc.cgi/n_pwm0=55&n_115_zapisz="); get("lpc.cgi/n_pwm9=55&n_115_zapisz=");
-    get("lpc.cgi/n_115_zapisz="); assert(Const.s_PWM[2].duty==87);
+    get("lpc.cgi/n_pwm3=101&n_115_zapisz=");
+    get("lpc.cgi/n_115_zapisz="); assert(Const.s_PWM[2].duty==87 && pwmApplied==1);
     assert(odczyt_liczby_cgi("1234.99")==1234 && !odczyt_liczby_cgi("12345&"));
     get("SensLora.txt?7_3_"); assert(!mapwrites && !Const.s_Map[0].x[0]);
     get("SensLora.txt?7_3_2_4_3_9_4_4_5_5_6_6_7_7_8_8_9_9_10_10_");
