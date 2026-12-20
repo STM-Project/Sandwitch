@@ -45,7 +45,8 @@ uint32_t PAGEError, long_p;
 ) + config('#define _IleLor ', '\n') + '\n' + config('#define _Size_Zmienne_zapisywalne ', '\n') + '\n' + config(
     'struct __attribute__ ((packed))  _IniGate', '//############################# - Dynamiczna'
 ) + r'''
-_Static_assert(sizeof Const == 12016, "Layout changed");
+_Static_assert(__builtin_offsetof(struct Zmienne_zapisywalne, mbFlags) == 12016, "Legacy settings moved");
+_Static_assert(sizeof Const == 12024, "Layout changed");
 _Static_assert(ADDR_FLASH_PAGE_20 == 0x0800A000 && _AdrFlashToIR == 0x08070000, "App extent");
 _Static_assert(_AdrFlashToIR + 2*_Size_ir*FLASH_PAGE_SIZE == _AdrFlashToRAM, "IR pages");
 _Static_assert(_AdrFlashToRAM == 0x08077000 && _AdrFlashToRAM + 6*FLASH_PAGE_SIZE == ADDR_FLASH_PAGE_244, "Settings");
@@ -116,7 +117,7 @@ static int RotCzasNext, NrRot, RotDoby, rtc_writes;
 ) + part('Src/flash_in.c', 'static int writeSettings(', 'void Flash_mapa_read') + part(
     'Src/flash_in.c', 'void Flash_xxx_read(', 'void Flash_upload_read'
 ) + part('Src/flash_in.c', 'void FlashWsadPrg(') + part(
-    'Src/main.c', 'void RstGpioKonfig()', 'uint32_t Mediana_pt('
+    'Src/main.c', 'void RstGpioKonfig()', 'uint32_t Mediana_tt('
 ) + part('Src/gpio.c', 'void GPIO_PK_start(int p)') + save_translation + r'''
 static void prepare(unsigned error) {
     assert(!unlocked);
@@ -212,6 +213,12 @@ int main(void) {
     memset(CFG, 0, sizeof Const);
     Flash_xxx_read((uintptr_t)(IMAGE+OFFSET), CFG, sizeof Const);
     assert(!memcmp(CFG, expected, sizeof Const));
+    /* Earlier firmware left the new settings erased on page six. */
+    memset(IMAGE+OFFSET+12016,0xff,8);
+    memset(CFG,0,sizeof Const);
+    Flash_xxx_read((uintptr_t)(IMAGE+OFFSET), CFG, sizeof Const);
+    assert(!memcmp(CFG,expected,12016) && Const.mbFlags==UINT32_MAX);
+    memcpy(CFG,expected,sizeof Const);
     /* Unlock, erase, then first and final word programming failures. */
     const unsigned errors[] = {1, 2, 3, 2 + sizeof Const/4};
     for (unsigned k=0; k<sizeof errors/sizeof *errors; k++) {
@@ -266,7 +273,7 @@ int main(void) {
             assert(restored[t_wy[p]] == ((val==0 || val==10 || val==11) ? state : -1));
         }
     }
-    puts("Power: 12016 B settings round-trip, 6 pages, failures, partial saves, factory reset and 13 output states OK");
+    puts("Power: 12024 B settings round-trip, 6 pages, failures, partial saves, factory reset and 13 output states OK");
 }
 '''
 with tempfile.TemporaryDirectory() as out:

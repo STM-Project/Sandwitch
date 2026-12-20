@@ -52,6 +52,7 @@ static void NrPortuNaPortZewn(int port, GPIO_TypeDef **gpio, uint16_t *pin){
 }
 static void base64_encode(char *plain,char *dst,int len){ strcpy(dst,"abc"); }
 static char *microRequest(const char *r,char *o,int h){ return ""; }
+static char *mbHttp(const char *r,int h){return h?"mb":"no-header";}
 #define HttpClimate ""
 #define HttpScope ""
 ''' + src[src.index('#define N 151'):] + r'''
@@ -64,6 +65,8 @@ static void edges(unsigned n) {
     }
 }
 int main(void){
+    assert(strstr(ir_request("GET /modbus HTTP/1.1\r\n\r\n"),"401"));
+    assert(!strcmp(ir_request("GET /modbus/data HTTP/1.1\r\nAuthorization: Basic abc\r\nX-IR: 1\r\n\r\n"),"mb"));
     Const.s_GPIO[20].val=8;
     const uint16_t raw[]={9000,4500,560};
     assert(ir_store(0,raw,3,38000) && erased==1);

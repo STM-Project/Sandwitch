@@ -20,6 +20,8 @@
 #include "zdarzenia.h"
 #include "agh.h"
 #include "irda.h"
+extern void GPIO_PWM(int);
+extern void FlashWsadPrg(int,int);
 
 char ASCII_to_hex(char value);
 void hash_MD5(unsigned char *in, unsigned int len, unsigned char *out);
@@ -2403,7 +2405,7 @@ static void cancelWaiting(unsigned int slot)
 static int isPageRequest(const unsigned char *data, unsigned int size)
 {
     static const char *const pages[] = {
-        "/ ", "/main ", "/3main ", "/lan ", "/wifi ", "/czas ", "/gsm ",
+        "/ ", "/main ", "/3main ", "/lan ", "/modbus ", "/modbus/data ", "/wifi ", "/czas ", "/gsm ",
         "/maskisms ", "/maskimail ", "/logic ", "/rej ", "/Rot ", "/pomiar ", "/wykres1 ", "/plot/", "/ir ", "/ir/klima ", "/ir/r", "/ir/start ", "/ir/ports ", PLOT_JS_PATH " ", HTTP_JS_PATH " "
     };
     static const char *const detail[] = {
@@ -2530,6 +2532,7 @@ static void serviceHttpRetry(void)
 }
 
 #include "../TLS/smtps.inc"
+#include "mb_server.inc"
 
 // Reuse the handler's scratch array. Two 30-byte fields need 62 bytes
 // including ':' and NUL, then 85 bytes for the separate Base64 result.
@@ -3994,6 +3997,7 @@ void netstackIPProcess(unsigned int len, struct netEthIpHeader* packet)
         dbg3("*");
 		//dbg3("NET Rx: TCP/IP packet\r\n");
 		tcpip_hdr *tcp=(tcpip_hdr*)&packet->ip;
+        if(mbPort() && tcp->tcp.destport==htons(mbPort())){ mbReceive(tcp); return; }
         if(len>=54 && tcp->tcp.srcport==htons(465) && tcp->tcp.destport==htons(PORT_MAIL_S)){
             if(smtps_busy) smtp_input(len,tcp);
             return;
@@ -4162,6 +4166,7 @@ void netstackService(void)
 
 	  }
 
+    mbService();
     serviceHttpRetry();
     clockLanService();
 

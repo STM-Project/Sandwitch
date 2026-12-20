@@ -1845,6 +1845,7 @@ void ResetFlash()  //rst
  	    Const.s_Email[0].nad[0]=0;
  	    Const.s_Email[0].has[0]=0;
         Const.logicEnabled=0; Const.portProfile=0; Const.smtp_host[0]=0; Const.s_Email[0].ip[0]=0;
+        Const.mbFlags=0; Const.mbPort=502; Const.mbMask=0;
  	  //  Const.s_Email[0].nad2[0]=0;
  	   // Const.s_Email[0].has2[0]=0;
  	   // Const.s_Email[0].ip2[0]=0;

@@ -570,6 +570,8 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
     unsigned char smtp_host[65];
     uint32_t portProfile; // appended, erased/legacy value selects Full
     uint32_t logicEnabled; // output mode per saved rule, see logic_output.h
+    uint32_t mbFlags;
+    uint16_t mbPort, mbMask;
 
 
 
