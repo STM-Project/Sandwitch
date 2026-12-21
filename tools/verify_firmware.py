@@ -67,7 +67,7 @@ def verify(directory):
     check(end <= RAM_END and sum(layout['._user_heap_stack']) == end, 'Bad stack/heap layout')
     symbols = subprocess.check_output(['arm-none-eabi-nm', '-S', elf], text=True)
     config = [line.split() for line in symbols.splitlines() if line.endswith(' Const')]
-    check(len(config) == 1 and int(config[0][1],16) == 12024, 'Configuration size changed')
+    check(len(config) == 1 and int(config[0][1],16) == 12248, 'Configuration size changed')
     print(f'ELF, HEX, BIN OK. Application [{BASE:#010x}, {BASE+len(image):#010x})')
     print(f'FLASH {len(image)} B used, {IR_START-BASE-len(image)} B free')
     print(f'RAM {end-RAM} B incl. heap/stack reservation, {RAM_END-end} B free (link time)')

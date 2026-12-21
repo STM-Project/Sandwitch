@@ -350,7 +350,6 @@ void start_modem_uart()
 	wpis_pin_licz=0;
 
 	for(i=0;i<_Ilosc_Tel;i++) i_sms[i]=0;
-	for(i=0;i<_Ilosc_Mail;i++) i_mail[i]=0;
 
 	wybor_bitowy&=~0x1000;  //zerujemy powtorke email ENC
 	wybor_bitowy&=~0x2000;  //zerujemy powtorke email ESP
@@ -3551,7 +3550,14 @@ void TasksRealize(void)   //op
   }*/
   if(delay_funkc[12]==20)  //email ESP STOP     powtorz email dopiero za czas  delay_funkc[12]
   {
-  	        if((wybor_bitowy&0x2000)==0)
+        if(email_tytul[0]=='Z' && mailBatchAccepted())
+        {
+            email=0;
+            delay_funkc[12]=0;
+            wybor_bitowy&=~0x2000;
+            delay_funkc[17]=1;
+        }
+        else if((wybor_bitowy&0x2000)==0)
   			{
   				dbg3("\r\nEmail ESP powtorka ");
   				wybor_bitowy|=0x2000;
@@ -3589,7 +3595,8 @@ void TasksRealize(void)   //op
   				else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z'));
   				else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i'));
   				else{
-  				   for(j=0;j<_Ilosc_Mail;j++){ i_mail[j]=0; for(i=0;i<_Dlg_buf_Mail;i++) b_mail[i+_Dlg_buf_Mail*j]=0; }
+            wybor_bitowy&=~0x2000;
+            mailEventFailed();
   				}
   			 	   RstWifi();
   				 dbg3("\r\nEmail ESP stop");
@@ -3787,7 +3794,7 @@ void TasksRealize(void)   //op
   }
   if(!smtps_busy && (wybor_bitowy&0x0800)>0)   //SMS`y wyslane i start obsluga email
   {
-	  if(wysylka_sms==0)
+	  if(!wysylka_sms && !wysylka_mail && !email && !email_enc)
 	  {
 		  if((Const.s_Lan[0].param&0x10)>0)
 		  {
@@ -4912,56 +4919,40 @@ void ZamianaCzasuZFlash(uint32_t time)
 	rok= (time>>26)&0x0000003F;
 }
 
+#include "mail_events.inc"
+
 int Wysylka_Mail_na_skrzynki(int k)
 {
-       if(k==0) goto wsmsnr0a;
-  else if(k==1) goto wsmsnr1a;
-  else if(k==2) goto wsmsnr2a;
-  else if(k==3) goto wsmsnr3a;
-  else if(k==4) goto wsmsnr4a;
-  else if(k==5) goto wsmsnr5a;
-  else if(k==6) goto wsmsnr6a;
-  else if(k==7) goto wsmsnr7a;
-  else if(k==8) return 0;
-
-  wsmsnr0a: if((Const.s_Email[0].odb1[0]!=0)&&(i_mail[0]!=0)){ wysylka_mail=1; wyslij_email(); return 1; }
-  wsmsnr1a: if((Const.s_Email[0].odb2[0]!=0)&&(i_mail[1]!=0)){ wysylka_mail=2; wyslij_email(); return 2; }
-  wsmsnr2a: if((Const.s_Email[0].odb3[0]!=0)&&(i_mail[2]!=0)){ wysylka_mail=3; wyslij_email(); return 3; }
-  wsmsnr3a: if((Const.s_Email[0].odb4[0]!=0)&&(i_mail[3]!=0)){ wysylka_mail=4; wyslij_email(); return 4; }
-  wsmsnr4a: if((Const.s_Email[0].odb5[0]!=0)&&(i_mail[4]!=0)){ wysylka_mail=5; wyslij_email(); return 5; }
-  wsmsnr5a: if((Const.s_Email[0].odb6[0]!=0)&&(i_mail[5]!=0)){ wysylka_mail=6; wyslij_email(); return 6; }
-  wsmsnr6a: if((Const.s_Email[0].odb7[0]!=0)&&(i_mail[6]!=0)){ wysylka_mail=7; wyslij_email(); return 7; }
-  wsmsnr7a: if((Const.s_Email[0].odb8[0]!=0)&&(i_mail[7]!=0)){ wysylka_mail=8; wyslij_email(); return 8; }
-
-  return 0;
+    if(mailOwner || !mailConfigured()) return 0;
+    for(int recipient=k;recipient<_Ilosc_Mail;recipient++){
+        if(!recipientReady(recipient)) continue;
+        unsigned used=0;
+        for(mailThrough=0;mailThrough<mailCount;mailThrough++){
+            MailEvent *event=&mailEvents[mailThrough];
+            if(!(event->pending & (1u<<recipient))) continue;
+            char line[128];
+            unsigned length=mailLine(event,line);
+            if(used+length>=sizeof b_mail) break;
+            memcpy(b_mail+used,line,length);
+            used+=length;
+        }
+        if(!used) continue;
+        b_mail[used]=0;
+        mailOwner=wysylka_mail=recipient+1;
+        wyslij_email();
+        return wysylka_mail;
+    }
+    return 0;
 }
 
 void wyslij_zdarzenia()   //zda
 {
-	int i,j,ix,h,g,nr_czujki,port,p,full,full2,m,s,zgoda;   ix=0;  j=0;  char *pp;    full=0;  full2=0;    m=0; s=0;
-
-  //if((wysylka_sms==0)&&(start==1))
+	int i,j=0,h,g,nr_czujki,port,p,full=0,s=0;
+    char *pp;
   if((wysylka_sms==0)&&(wysylka_mail==0)&&(dzwon==0)&&(idx_email_GPRS==0))
   { if((li_sms==0)&&(gsm_flag==0))
     {
-	    zgoda=0;
-	    if(((Const.s_Email[0].ip[0])!=0)&&((Const.s_Email[0].nad[0])!=0)&&((Const.s_Email[0].port[0])!=0))
-	  	{ if(((Const.s_Email[0].odb1[0])!=0)||((Const.s_Email[0].odb2[0])!=0)||((Const.s_Email[0].odb3[0])!=0)||((Const.s_Email[0].odb4[0])!=0)||((Const.s_Email[0].odb5[0])!=0)||((Const.s_Email[0].odb6[0])!=0)||((Const.s_Email[0].odb7[0])!=0)||((Const.s_Email[0].odb8[0])!=0))
-	  	  {
-	  		  if((Const.s_Lan[0].param&0x10)==0) zgoda=1;   //ENC mail
-	  		  else    //ESP mail
-	  		  {
-	  			  if((Const.s_Lan[0].param&0x04)>0)    //if STA on
-	  			  {
-	  				    zgoda=1;
-	  			  }
-	  		  }
-	  	  }
-	  	}
-
-
-	  //for(i=0;i<(_Size_sms_wsk-1)/3;i++)
-	  for(i=0;i<sms_wsk[_Size_sms_wsk-1]/3 && i<sizeof sms_wsk/3;i++)
+	    for(i=0;i<sms_wsk[_Size_sms_wsk-1]/3 && i<sizeof sms_wsk/3;i++)
 	  {
         // A sensor may have been removed since this event was queued.
         if(sms_wsk[3*i]=='T' || sms_wsk[3*i]=='D') {
@@ -5016,38 +5007,7 @@ void wyslij_zdarzenia()   //zda
 				     }
 				   }
 				}}
-
-
-	    	 if(zgoda>0){
-                     pp= Const.s_Email[0].odb1;
-                     nr_czujki = sms_wsk[3*i+1]-1;
-                     port= Const.s_Czujki[nr_czujki].addr_DS[8];
-	                 if((Const.s_GPIO[port-1].val==2)||(Const.s_GPIO[port-1].val==9)||(Const.s_GPIO[port-1].val==3))
-	                 {
-	 				   for(p=0;p<_Ilosc_Mail;p++)
-	 				   { if(*(pp+p*41+0)!=0)
-	 				     {
-	 					     h=WyszukujPortElement(t_te,_Size_te,port);
-	 					     if(h!=-1)
-	 					  	 {
-	 					        if(((Const.s_Ma[p].mail[h/16]>>(h-16*(h/16)))&0x01)>0)
-	 				            {
-	 				               if(i_mail[p]+strlen(buf_p)<_Dlg_buf_Mail)
-				    	           {
-                            strcpy((char *)&b_mail[_Dlg_buf_Mail*p+i_mail[p]],(const char *)buf_p);
-	 					              i_mail[p]= i_mail[p]+strlen(buf_p);
-	 					              m=1;
-	 					           }
-	 				    	       else{ dbg3("\r\ni_mail !!!"); full2=1; goto koniec_zda_full; }
-	 				            }
-	 					  	 }
-
-	 				     }
-	 				   }
-	 				}
-	    	 }
-
-	         j+=3;
+             j+=3;
 
 	     }
 		 else if(sms_wsk[3*i+0]=='D')    //-------Zdarzenie temp 2
@@ -5092,38 +5052,7 @@ void wyslij_zdarzenia()   //zda
 				     }
 				   }
 				}}
-
-
-		        if(zgoda>0){
-                     pp= Const.s_Email[0].odb1;
-                     nr_czujki = sms_wsk[3*i+1]-1;
-                     port= Const.s_Czujki[nr_czujki].addr_DS[8];
-	                 if((Const.s_GPIO[port-1].val==2)||(Const.s_GPIO[port-1].val==9)||(Const.s_GPIO[port-1].val==3))
-	                 {
-	 				   for(p=0;p<_Ilosc_Mail;p++)
-	 				   { if(*(pp+p*41+0)!=0)
-	 				     {
-						     h=WyszukujPortElement(t_te,_Size_te,port);
-						     if(h!=-1)
-						  	 {
-	 					         if(((Const.s_Ma[p].mail[h/16]>>(h-16*(h/16)))&0x01)>0)
-	 				             {
-	 				                if(i_mail[p]+strlen(buf_p)<_Dlg_buf_Mail)
-				    	            {
-                            strcpy((char *)&b_mail[_Dlg_buf_Mail*p+i_mail[p]],(const char *)buf_p);
-	 					               i_mail[p]= i_mail[p]+strlen(buf_p);
-						               m=1;
-	 					            }
-	 				    	        else{ dbg3("\r\ni_mail !!!"); full2=1; goto koniec_zda_full; }
-	 				             }
-						  	 }
-
-	 				     }
-	 				   }
-	 				}
-		     }
-
-	    	j+=3;
+             j+=3;
 
 	     }
 		 else if(sms_wsk[3*i+0]=='W')    //------Wejscia
@@ -5165,155 +5094,21 @@ void wyslij_zdarzenia()   //zda
 	 				     }
 	 				   }
 	 				}}
-
-
-	    	        if(zgoda>0){
-	                     pp= Const.s_Email[0].odb1;
-		                 port= sms_wsk[3*i+1];
-		                 if((Const.s_GPIO[port-1].val==4)||(Const.s_GPIO[port-1].val==13))
-		                 {
-		 				   for(p=0;p<_Ilosc_Mail;p++)
-		 				   { if(*(pp+p*41+0)!=0)
-		 				     {
-							     h=WyszukujPortElement(t_te,_Size_te,port);
-							     if(h!=-1)
-							  	 {
-		 					        if(((Const.s_Ma[p].mail[h/16]>>(h-16*(h/16)))&0x01)>0)
-		 				            {
-		 				               if(i_mail[p]+strlen(buf_p)<_Dlg_buf_Mail)
-					    	           {
-                            strcpy((char *)&b_mail[_Dlg_buf_Mail*p+i_mail[p]],(const char *)buf_p);
-		 					              i_mail[p]= i_mail[p]+strlen(buf_p);
-		 					              m=1;
-		 					           }
-		 				    	       else{ dbg3("\r\ni_mail !!!"); full2=1; goto koniec_zda_full; }
-		 				            }
-							  	 }
-
-		 				     }
-		 				   }
-		 				}
-		    	    }
-
-
-
-			 }
-	         j+=3;
+             }
+             j+=3;
 	     }
- /*  #ifdef _LoRa
-		 else if(sms_wsk[3*i+0]=='L')    //------  LoRa Wejscia
-	     {
-			 // sms_wsk[3*i+1]  -> nr czujki
-			 // sms_wsk[3*i+2]  -> 0x7F & nr wejscia dla danej czujki       0x80 &     1 zwarcie   0 rozwarcie
 
-              p=sms_wsk[3*i+1];
-			  if((p==5)||(p==22)||(p==23))
-		      {
-			 	        if(p==5)  sprintf(&buf_p[150]," portiernia");
-			 	   else if(p==22) sprintf(&buf_p[150]," pokoj");
-			 	   else if(p==23) sprintf(&buf_p[150]," sekretariat");
-			 	   p=5;
-			  }
-		      else if(p==21) sprintf(&buf_p[150]," sekretariat");
-		      else           sprintf(&buf_p[150]," portiernia");
-
-
-	    	     if(p==1) sprintf(&buf_p[100]," 'Olimp'");
-	    	else if(p==2) sprintf(&buf_p[100]," 'Babilon'");
-	    	else if(p==3) sprintf(&buf_p[100]," 'Akropol'");
-	    	else if(p==4) sprintf(&buf_p[100]," 'Filutek'");
-	    	else if(p==5) sprintf(&buf_p[100]," 'Strumyk'");
-	    	else if(p==6) sprintf(&buf_p[100]," 'Bratek'");
-	    	else if(p==7) sprintf(&buf_p[100]," 'Zascianek'");
-	    	else if(p==8) sprintf(&buf_p[100]," 'Stokrotka'");
-	    	else if(p==9) sprintf(&buf_p[100]," 'Omega'");
-	    	else if(p==10) sprintf(&buf_p[100]," 'Hajduczek'");
-	    	else if(p==11) sprintf(&buf_p[100]," 'Bonus'");
-	    	else if(p==12) sprintf(&buf_p[100]," 'Promyk'");
-	    	else if(p==13) sprintf(&buf_p[100]," 'Straszny Dwor'");
-	    	else if(p==14) sprintf(&buf_p[100]," 'Kapitol'");
-	    	else if(p==15) sprintf(&buf_p[100]," 'Maraton'");
-	    	else if(p==16) sprintf(&buf_p[100]," 'Itaka'");
-	    	else if(p==17) sprintf(&buf_p[100]," 'Arkadia'");
-	    	else if(p==18) sprintf(&buf_p[100]," ");
-	    	else if(p==19) sprintf(&buf_p[100]," ");
-	    	else if(p==20) sprintf(&buf_p[100]," 'Alfa'");
-	    	else if(p==21) sprintf(&buf_p[100]," 'Budynek Administracyjny'");
-
-
-			       if(sms_wsk[3*i+2]==(1|0x80)) sprintf(buf_p,"\r\nDS-%d%s%s:  ALARM II st.",p,&buf_p[100],&buf_p[150]);
-			  else if(sms_wsk[3*i+2]==(2|0x80)){ if(sms_wsk[3*i+1]==21) sprintf(buf_p,"\r\nDS-%d%s%s:  ALARM WLAMANIOWY",p,&buf_p[100],&buf_p[150]);  else sprintf(buf_p,"\r\nDS-%d%s%s:  ALARM I st.",p,&buf_p[100],&buf_p[150]);  }
-			  else if(sms_wsk[3*i+2]==(3|0x80)){ if(sms_wsk[3*i+1]==23) sprintf(buf_p,"\r\nDS-%d%s%s:  NAPAD",p,&buf_p[100],&buf_p[150]);  else sprintf(buf_p,"\r\nDS-%d%s%s:  NAPAD",p,&buf_p[100],&buf_p[150]);   }
-			  else if(sms_wsk[3*i+2]==1)        sprintf(buf_p,"\r\nDS-%d%s%s:  alarm II st. odwolany ",p,&buf_p[100],&buf_p[150]);
-			  else if(sms_wsk[3*i+2]==2)       { if(sms_wsk[3*i+1]==21) sprintf(buf_p,"\r\nDS-%d%s%s:  alarm wlamaniowy odwolany",p,&buf_p[100],&buf_p[150]);  else sprintf(buf_p,"\r\nDS-%d%s%s:  alarm I st. odwolany",p,&buf_p[100],&buf_p[150]);   }
-			  else if(sms_wsk[3*i+2]==3)       { if(sms_wsk[3*i+1]==23) sprintf(buf_p,"\r\nDS-%d%s%s:  alarm wlamaniowy odwolany",p,&buf_p[100],&buf_p[150]);  else sprintf(buf_p,"\r\nDS-%d%s%s:  napad odwolany",p,&buf_p[100],&buf_p[150]);  }
-
-
-		    	      if(start==1){
-		 				 pp= Const.s_Tel[0].tel1;
-		 				   for(p=0;p<_Ilosc_Tel;p++)
-		 				   { if(*(pp+p*17+3)!='0')
-		 				     {
-		 				               if(i_sms[p]+strlen(buf_p)<160)
-					    	           {
-		 					              sprintf(&b_sms[160*p+i_sms[p]],buf_p);
-		 					              i_sms[p]= i_sms[p]+strlen(buf_p);
-		 					              s=1;
-		 					           }
-		 				    	       else{ dbg3("\r\ni_sms !!!");   full=1; goto koniec_zda_full; }
-		 				     }
-		 				   }
-		 				}
-
-
-
-		                     pp= Const.s_Email[0].odb1;
-			 				   for(p=0;p<_Ilosc_Mail;p++)
-			 				   { if(*(pp+p*41+0)!=0)
-			 				     {
-
-			 				               if(i_mail[p]+strlen(buf_p)<_Dlg_buf_Mail)
-						    	           {
-			 					              sprintf(&b_mail[_Dlg_buf_Mail*p+i_mail[p]],buf_p);
-			 					              i_mail[p]= i_mail[p]+strlen(buf_p);
-			 					              m=1;
-			 					           }
-			 				    	       else{ dbg3("\r\ni_mail !!!"); full2=1; goto koniec_zda_full; }
-
-			 				     }
-			 				   }
-
-
-
-		 	         j+=3;
-
-	     }
-   #endif*/
 
 
 
 
 	  }
 
-	  if(j==0)
-	  {
-		     for(p=0;p<_Ilosc_Tel;p++)
-			 {
-		    	if(i_sms[p]>0) full=1;
-			 }
-
-		     for(p=0;p<_Ilosc_Mail;p++)
-		     {
-		     	   if(i_mail[p]>0) full2=1;
-		     }
-
-	  }
-
-	  if(j>0){  if(s==1) full=1;   if(m==1) full2=1;  }
-	  koniec_zda_full:
-	  if((full==1)||(full2==1))
-	  {
-	     for(i=0;i<(_Size_sms_wsk-1-j);i++)   //usuwanie wpisów zdarzen, ktore zostalu juz wyzej zinterpretowane
+      if(s) full=1;
+      koniec_zda_full:
+      if(j || full)
+      {
+         for(i=0;i<(_Size_sms_wsk-1-j);i++)   //usuwanie wpisów zdarzen, ktore zostalu juz wyzej zinterpretowane
 	     {
 		    sms_wsk[i]=sms_wsk[j+i];
 	     }
@@ -5328,32 +5123,10 @@ void wyslij_zdarzenia()   //zda
             }
 		 }
 
-	     for(p=0;p<_Ilosc_Mail;p++)
-	     {
-	     	   if(i_mail[p]>0) b_mail[_Dlg_buf_Mail*p+i_mail[p]]=0;
-	     }
-
-
-
-
-
-		 //dbg3(buf_sms);  buf_sms[0]=0;
-
-
-
-	    if(full==1){   if(start==1){    Wysylka_SMS_na_numery(0);  } }
-
-		if(full2==1) wybor_bitowy|=0x0800;  //czekamy az sms`y zostana wyslane i wtedy obsluga email   //Wysylka_Mail_na_skrzynki(0);
-
-/*
-			  if(Const.s_Tel[0].tel1[3]!='0'){ wysylka_sms=1; ResumptionReceiveDataFromGSM(); send_SMS(Const.s_Tel[0].tel1);   }
-		 else if(Const.s_Tel[0].tel2[3]!='0'){ wysylka_sms=2; ResumptionReceiveDataFromGSM(); send_SMS(Const.s_Tel[0].tel2);   }
-		 else if(Const.s_Tel[0].tel3[3]!='0'){ wysylka_sms=3; ResumptionReceiveDataFromGSM(); send_SMS(Const.s_Tel[0].tel3);   }
-*/
-	  }
-
+	     if(full && start==1) Wysylka_SMS_na_numery(0);
+      }
+      if(mailWaiting()) wybor_bitowy|=0x0800;
   }}
-
 
   if((wysylka_sms==0)&&(wysylka_mail==0))
   {  //dbg3("x");
@@ -5383,7 +5156,6 @@ void wyslij_zdarzenia()   //zda
 }
 
 
-
 void ObslugaSMS()
 {
   int k,i,j;
@@ -5398,18 +5170,14 @@ void ObslugaSMS()
 	 // }
 }
 
-void ObslugaMail()
+void ObslugaMail(void)
 {
-  int k,i,j;
-
-	  if((wysylka_mail>0)&&(wysylka_sms==0))
-	  {
-		  k= Wysylka_Mail_na_skrzynki(wysylka_mail);
-		  if(k==0)
-		  {     wysylka_mail=0;
-		        for(j=0;j<_Ilosc_Mail;j++){ i_mail[j]=0; for(i=0;i<_Dlg_buf_Mail;i++) b_mail[i+_Dlg_buf_Mail*j]=0; }
-	      }
-	  }
+    if(!wysylka_mail) return;
+    // A successful DATA response already removed this recipient's bits.
+    mailEventFailed();
+    int next=wysylka_mail;
+    wysylka_mail=0;
+    if(!wysylka_sms && !smtps_busy) Wysylka_Mail_na_skrzynki(next);
 }
 
 void WskazPortHttp(char *ptr1)
@@ -7009,7 +6777,7 @@ if(email==0){
 				    adr_flash_read=RapAddr_p;   if(OdczytRejTempSmtpWifi(&op)==1) email--;    delay_funkc[12]=1;
 			   }
 			   else
-			       sprintf(&buf_rx2[_Size_BufWifi],"%s\x0D\x0A",&b_mail[_Dlg_buf_Mail*(wysylka_mail-1)]);   //&b_mail[_Dlg_buf_Mail*(wysylka_mail-1)]
+            sprintf(&buf_rx2[_Size_BufWifi],"%s\x0D\x0A",b_mail);
 		   }
 
 		   SendDataToModemWifi(&buf_rx2[_Size_BufWifi]); /* dbg3("\r\n"); dbg3_roz(&buf_rx2[_Size_BufWifi]);*/   dbg3("\r\nTRESC... ");   delay_funkc[29]=1;
@@ -7164,7 +6932,7 @@ if(email==0){
 		 			       sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,op);   dbg3(&buf_rx2[_Size_BufWifi]);
 		 		   }
 	 			   else {
-	 				   sprintf(&buf_rx2[_Size_BufWifi+600],"%s\x0D\x0A",&b_mail[_Dlg_buf_Mail*(wysylka_mail-1)]);   //&b_mail[_Dlg_buf_Mail*(wysylka_mail-1)]
+            sprintf(&buf_rx2[_Size_BufWifi+600],"%s\x0D\x0A",b_mail);
 	 				   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+600]));
 	 			   }
 	 		   }
@@ -7222,6 +6990,7 @@ if(email==0){
 	 		}
 	 		else if(email==15)
 	 		{
+               mailEventAccepted();
 		 	   ResumptionReceiveDataFromWifi();
 		  	   sprintf(&buf_rx2[_Size_BufWifi+100],"QUIT\x0D\x0A");
 		  	   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));

@@ -52,6 +52,8 @@ void nicSend(unsigned n,uint8_t *frame){
 #define dbg3(...)
 #define ipGetConfig() (&IpMyConfig)
 #define Update_table_for_IP(...)
+#define googleDnsReceive(...)
+#define tlsPort() 465
 #define clockLanReceive(...)
 #define icmpIpIn(...)
 static unsigned smtpCount,httpCount;

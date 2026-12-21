@@ -295,6 +295,8 @@ void ZapisZdarzenia(char TypZda, int RodzZda, int NrZda)
    int p,itx,ss;   itx=0;
 
     PobierzCzas(buf_p);
+    if(TypZda==_ZdaTempWilg || TypZda==_ZdaWeZwRo)
+        queueMailEvent(TypZda,RodzZda,NrZda,buf_p);
 	sprintf(&buf_TME[itx],"\r\n%c%02d.%02d.%02d %02d:%02d:%02d - ",TypZda,buf_p[0],buf_p[1],buf_p[2],buf_p[4],buf_p[5],buf_p[6]);
 	itx+=strlen(&buf_TME[itx]);
 

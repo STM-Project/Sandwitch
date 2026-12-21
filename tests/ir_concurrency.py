@@ -52,6 +52,7 @@ static void NrPortuNaPortZewn(int port, GPIO_TypeDef **gpio, uint16_t *pin){
 }
 static void base64_encode(char *plain,char *dst,int len){ strcpy(dst,"abc"); }
 static char *microRequest(const char *r,char *o,int h){ return ""; }
+static char *googleHttp(const char *r,int h){return "";}
 static char *mbHttp(const char *r,int h){return h?"mb":"no-header";}
 #define HttpClimate ""
 #define HttpScope ""

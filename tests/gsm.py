@@ -74,9 +74,13 @@ static void initPorts(void) {
 ) + gsm('static uint32_t sms_czas_pk[','void send_Http('
 ) + gsm('void send_SMS(char *tel)', 'void SendDataToModemWifi(') + r'''
 static int start=1,wysylka_sms,wysylka_mail,dzwon,idx_email_GPRS,gsm_flag;
-static int param_dzwon,koniec_dzwon,wybor_bitowy,i_mail[8],i_sms[8];
-static uint8_t sms_wsk[_Size_sms_wsk],b_mail[8000],b_sms[1280];
+static int param_dzwon,koniec_dzwon,wybor_bitowy,i_sms[8],email,email_enc,smtps_busy;
+static uint8_t sms_wsk[_Size_sms_wsk],b_mail[1000],b_sms[1280];
 static int mails;
+#include "zdarzenia.h"
+''' + part('TLS/smtps.inc','unsigned smtp_port(void)','static uint32_t smtp_ip') + r'''
+#include "mail_events.inc"
+static const uint8_t rtc[]={26,12,31,0,23,59,58};
 #define wyslij_email() mails++
 ''' + gsm("void SygnalizacjaPK_dla_temp(", "void ZapiszFlashZewn(") + gsm(
     "int Wysylka_Mail_na_skrzynki(", "void WskazPortHttp("
@@ -86,7 +90,7 @@ static int mails;
 #define dbg(x) assert(strlen((char *)x)==160 && (x)[159]==0x1a)
 ''' + gsm("void send_buf_sms()", "int odczyt_liczby_cgi(") + r'''
 static void dispatch(void){
-    int smtps_busy=0;
+
 ''' + gsm('  if(!smtps_busy && (wybor_bitowy&0x0800)', '  /*if((wybor_bitowy&0x8000)') + r'''
 }
 static void notifications(void) {
@@ -106,17 +110,73 @@ static void notifications(void) {
     Const.s_Czujki[0].addr_DS[8]=0;
     sms_wsk[3]='W'; sms_wsk[4]=1; sms_wsk[5]=2;
     sms_wsk[_Size_sms_wsk-1]=6;
+    queueMailEvent(_ZdaWeZwRo,_WeZwa,0,rtc);
     wyslij_zdarzenia();
     assert(!sms_wsk[_Size_sms_wsk-1]);
     assert(!strcmp((char *)b_sms,"\r\nWE 100% ON\x1a"));
-    assert(!strcmp((char *)b_mail+7000,"\r\nWE 100% ON"));
+
     assert(wysylka_sms==1 && Var.DzwMa[0] && (wybor_bitowy&0x800));
     assert(!Wysylka_SMS_na_numery(1));
     assert(Wysylka_Mail_na_skrzynki(0)==8 && mails==1);
+    assert(!strcmp((char*)b_mail,"\r\n31.12.26 23:59:58 P1 WE 100% ON"));
+    mailEventAccepted();
     assert(!Wysylka_Mail_na_skrzynki(8));
     memset(buf_sms,'x',159);
     buf_sms[159]=0x1a;
     send_buf_sms();
+}
+static void batches(void){
+    assert(!mailCount);
+    wysylka_mail=0;
+    wysylka_sms=0;
+    for(int p=0;p<8;p++){
+        strcpy((char*)mailAddress(p),"alarm@example.test");
+        Const.s_Ma[p].mail[0]=1;
+    }
+    strcpy((char*)Const.s_WE[0].nazwa_ro,"OPEN");
+    queueMailEvent(_ZdaWeZwRo,_WeRoz,0,rtc);
+    Const.s_Ma[1].mail[0]=0;
+    queueMailEvent(_ZdaWeZwRo,_WeZwa,0,rtc);
+    assert(mailCount==2 && Wysylka_Mail_na_skrzynki(0)==1);
+    assert(strstr((char*)b_mail,"OPEN") && strstr((char*)b_mail,"100% ON"));
+    char first[1000];
+    strcpy(first,(char*)b_mail);
+    queueMailEvent(_ZdaWeZwRo,_WeRoz,0,rtc);
+    assert(!strcmp(first,(char*)b_mail));
+    mailEventAccepted();
+    assert(mailBatchAccepted());
+    ObslugaMail();
+    assert(!mailBatchAccepted());
+    assert(wysylka_mail==2 && strstr((char*)b_mail,"OPEN") && !strstr((char*)b_mail,"100% ON"));
+    ObslugaMail(); // no DATA acknowledgement from recipient 2
+    for(int p=3;p<=8;p++){
+        assert(wysylka_mail==p);
+        mailEventAccepted();
+        ObslugaMail();
+    }
+    assert(mailCount==2 && !recipientReady(1));
+    tick+=60000;
+    assert(recipientReady(1));
+    assert(Wysylka_Mail_na_skrzynki(0)==1);
+    assert(!strcmp((char*)b_mail,"\r\n31.12.26 23:59:58 P1 WE 100% OPEN"));
+    mailEventAccepted();
+    ObslugaMail();
+    assert(wysylka_mail==2);
+    mailEventAccepted();
+    ObslugaMail();
+    assert(!mailCount);
+    for(int p=1;p<8;p++) Const.s_Ma[p].mail[0]=0;
+    for(int i=0;i<129;i++) queueMailEvent(_ZdaWeZwRo,_WeRoz,0,rtc);
+    assert(mailCount==128);
+    unsigned lines=0;
+    while(mailWaiting()){
+        assert(Wysylka_Mail_na_skrzynki(0)==1);
+        assert(strlen((char*)b_mail)<1000);
+        for(char *p=(char*)b_mail;*p;p++) lines+=*p=='\n';
+        mailEventAccepted();
+        ObslugaMail();
+    }
+    assert(lines==128 && !mailCount);
 }
 static void timers(void) {
     int j;
@@ -222,15 +282,21 @@ int main(void) {
     for(int h=4;h<=4+_Size_te;h+=_Size_te){
         assert(Const.s_Czujki[h].addr_DS[8]==5);
         sms_wsk[0]='T';sms_wsk[1]=h+1;sms_wsk[2]=3;sms_wsk[_Size_sms_wsk-1]=3;
+        Var.value[h]=344;
+        queueMailEvent(_ZdaTempWilg,_TempPowPmax1,h,rtc);
+        Var.value[h]=0;
         wyslij_zdarzenia();
-        assert(!wysylka_sms && (wybor_bitowy&0x800) && strstr((char*)b_mail,"Powyzej"));
+        assert(!wysylka_sms && (wybor_bitowy&0x800));
         dispatch();
         assert(wysylka_mail==1 && mails==1);
+        assert(strstr((char*)b_mail,"Powyzej") && strstr((char*)b_mail,"(21.5)"));
+        mailEventAccepted();
         ObslugaMail();assert(!wysylka_mail); mails=0;
     }
     strcpy((char*)Const.s_Tel[0].tel1,"+48123456789");
     Const.s_Email[0].odb1[0]=0;
     notifications();
+    batches();
     puts("SMS and events: recipient masks, callbacks,  Fibocom header, names, 13 relay and timed outputs across tick wrap, settings, reports and missing sensors OK");
 }
 '''
@@ -239,5 +305,5 @@ with tempfile.TemporaryDirectory() as td:
     exe=Path(td)/'sms'
     source.write_text(code, encoding='latin1')
     subprocess.run(['gcc','-std=gnu11','-g','-O1','-no-pie','-fsanitize=address,undefined',
-                    '-fno-sanitize-recover=all',source,'-o',exe],check=True)
+                    '-fno-sanitize-recover=all','-I',root/'Inc',source,'-o',exe],check=True)
     subprocess.run([exe],check=True)

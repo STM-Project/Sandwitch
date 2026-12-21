@@ -171,6 +171,10 @@ static void testInputs(void) {
     assert(relayChanges==2 && !Const.s_WY[0].val);
     adc=4095; ADC_avr_eol(0); WejsciaSMS(); WejsciaSMS();
     assert(relayChanges==3 && sms_wsk[8]==3);
+    sms_wsk[210]=210;
+    unsigned before=events;
+    adc=3500; ADC_avr_eol(0); WejsciaSMS(); WejsciaSMS();
+    assert(events>before && sms_wsk[210]==210 && !Var.delay_we[0]);
 }
 
 static uint32_t counters[4], backup[20];

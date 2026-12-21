@@ -46,7 +46,7 @@ uint32_t PAGEError, long_p;
     'struct __attribute__ ((packed))  _IniGate', '//############################# - Dynamiczna'
 ) + r'''
 _Static_assert(__builtin_offsetof(struct Zmienne_zapisywalne, mbFlags) == 12016, "Legacy settings moved");
-_Static_assert(sizeof Const == 12024, "Layout changed");
+_Static_assert(sizeof Const == 12248, "Layout changed");
 _Static_assert(ADDR_FLASH_PAGE_20 == 0x0800A000 && _AdrFlashToIR == 0x08070000, "App extent");
 _Static_assert(_AdrFlashToIR + 2*_Size_ir*FLASH_PAGE_SIZE == _AdrFlashToRAM, "IR pages");
 _Static_assert(_AdrFlashToRAM == 0x08077000 && _AdrFlashToRAM + 6*FLASH_PAGE_SIZE == ADDR_FLASH_PAGE_244, "Settings");
@@ -273,7 +273,7 @@ int main(void) {
             assert(restored[t_wy[p]] == ((val==0 || val==10 || val==11) ? state : -1));
         }
     }
-    puts("Power: 12024 B settings round-trip, 6 pages, failures, partial saves, factory reset and 13 output states OK");
+    puts("Power: 12248 B settings round-trip, 6 pages, failures, partial saves, factory reset and 13 output states OK");
 }
 '''
 with tempfile.TemporaryDirectory() as out:

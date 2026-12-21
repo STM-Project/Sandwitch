@@ -369,7 +369,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "35"
+#define HTTP_UI_VERSION "36"
 static const char HttpMenu[]="\
 <body class=\"panel-page\" bgcolor=\"000000\">\r\n\
 <header class=\"panel-header\">\r\n\

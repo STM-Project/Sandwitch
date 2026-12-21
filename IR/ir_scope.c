@@ -6,6 +6,7 @@
 #include "modem_uart.h"
 #include "port_profile.h"
 extern char *microRequest(const char *,char *,int);
+extern char *googleHttp(const char *,int);
 extern char *mbHttp(const char *,int);
 #include <stdio.h>
 #include <string.h>
@@ -47,6 +48,9 @@ static volatile unsigned learning;
 static unsigned learnSlot, learnId, learnResult;
 static uint32_t learnStart;
 
+// IR requests are excluded while the Ethernet TLS client owns this buffer.
+char *googleRedirectBuffer(void){ return reply; }
+int scopeBusy(void){ return lease || learning; }
 void scope_suspend(void)
 {
     uint32_t mask=__get_PRIMASK();
@@ -345,9 +349,10 @@ char *ir_request(const char *r)
     const char *stop=strstr(r,"\r\n\r\n"),*a=strstr(r,auth);
     if(!stop || !a || a>=stop)
         return "HTTP/1.0 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Sandwitch\"\r\nConnection: close\r\n\r\n";
-    if(!strncmp(r,"GET /modbus",11)){
+    if(!strncmp(r,"GET /google",11) || !strncmp(r,"GET /modbus",11)){
         const char *key=strstr(r,"\r\nX-IR: 1\r\n");
         if(!key) key=strstr(r,"\r\nx-ir: 1\r\n");
+        if(r[5]=='g') return googleHttp(r,key && key<stop);
         return mbHttp(r,key && key<stop);
     }
     if(smtps_busy) return "HTTP/1.0 503 Busy\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nTrwa SMTPS";

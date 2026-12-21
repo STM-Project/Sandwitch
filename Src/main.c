@@ -1,3 +1,4 @@
+#include <string.h>
 #include "smtps.h"
 /**
   ******************************************************************************
@@ -567,7 +568,14 @@ for(i=0;i<_Ile_Czujek;i++)
 
      if(delay_funkc[13]==10)  //email ENC STOP    //PRZY DUZYCH MAILI MUSI BYC CHYBA RETRANSMISJA PAKIETOW BO INACZEJ NIGDY NIE WYSLE  !!!!!
 	 {
-		if((wybor_bitowy&0x1000)==0)
+        if(email_tytul[0]=='Z' && mailBatchAccepted())
+        {
+            email_enc=0;
+            delay_funkc[13]=0;
+            wybor_bitowy&=~0x1000;
+            delay_funkc[17]=1;
+        }
+        else if((wybor_bitowy&0x1000)==0)
 		{
 			dbg3("\r\nEmail ENC powtorka ");
 			wybor_bitowy|=0x1000;
@@ -604,7 +612,8 @@ for(i=0;i<_Ile_Czujek;i++)
 		   if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o'));
 		   else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z'));
 		   else{
-		        for(j=0;j<_Ilosc_Mail;j++){ i_mail[j]=0; for(i=0;i<_Dlg_buf_Mail;i++) b_mail[i+_Dlg_buf_Mail*j]=0; }
+            wybor_bitowy&=~0x1000;
+            mailEventFailed();
 		   }
 	  	    dbg3("\r\nEmail ENC koniec ");
 	  	   delay_funkc[13]=0;
@@ -1845,7 +1854,7 @@ void ResetFlash()  //rst
  	    Const.s_Email[0].nad[0]=0;
  	    Const.s_Email[0].has[0]=0;
         Const.logicEnabled=0; Const.portProfile=0; Const.smtp_host[0]=0; Const.s_Email[0].ip[0]=0;
-        Const.mbFlags=0; Const.mbPort=502; Const.mbMask=0;
+        Const.mbFlags=0; Const.mbPort=502; Const.mbMask=0; memset(&Const.google,0,sizeof Const.google);
  	  //  Const.s_Email[0].nad2[0]=0;
  	   // Const.s_Email[0].has2[0]=0;
  	   // Const.s_Email[0].ip2[0]=0;

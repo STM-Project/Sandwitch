@@ -127,18 +127,30 @@ void WejsciaSMS()
   			 {
   				 if(((Const.s_WE[i].param&0x03)==0x00)||((Const.s_WE[i].param&0x03)==0x02))
   				 {
-  				    sms_wsk[is++]='W';  if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); return; }
-  				    sms_wsk[is++]=t_we[i];  //port
-  				    sms_wsk[is++]=1;    ZapisZdarzenia(_ZdaWeZwRo,_WeRoz,i);   dbg3(" W1 SMS ");   Var.logicWe|=(1<<(t_we[i]-1));
+				    ZapisZdarzenia(_ZdaWeZwRo,_WeRoz,i);
+				    Var.logicWe|=(1<<(t_we[i]-1));
+				    if(is<=(_Size_sms_wsk)-4)
+				    {
+				        sms_wsk[is++]='W';
+				        sms_wsk[is++]=t_we[i];
+				        sms_wsk[is++]=1;
+				    }
+				    else dbg3("SMS queue full");
   				 }
   			 }
   			 else if((Var.wsk_we[i]&0x03)==2)   //zwarcie
   			 {
   				 if(((Const.s_WE[i].param&0x03)==0x00)||((Const.s_WE[i].param&0x03)==0x01))
   				 {
-  				    sms_wsk[is++]='W';  if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); return; }
-  				    sms_wsk[is++]=t_we[i];   //port
-  				    sms_wsk[is++]=2;    ZapisZdarzenia(_ZdaWeZwRo,_WeZwa,i);   dbg3(" W2 SMS ");  Var.logicWe&=~(1<<(t_we[i]-1));
+				    ZapisZdarzenia(_ZdaWeZwRo,_WeZwa,i);
+				    Var.logicWe&=~(1<<(t_we[i]-1));
+				    if(is<=(_Size_sms_wsk)-4)
+				    {
+				        sms_wsk[is++]='W';
+				        sms_wsk[is++]=t_we[i];
+				        sms_wsk[is++]=2;
+				    }
+				    else dbg3("SMS queue full");
   				 }
 
 				 inputRelay(i,1);
@@ -147,9 +159,14 @@ void WejsciaSMS()
   			 else if((Var.wsk_we[i]&0x03)==3)   //uszkodzenie EOL
   			 {
 
-  				 sms_wsk[is++]='W';  if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); return; }
-  				 sms_wsk[is++]=t_we[i];   //port
-  				 sms_wsk[is++]=3;    ZapisZdarzenia(_ZdaWeZwRo,_WeUsz,i);   dbg3(" W3 SMS ");
+				 ZapisZdarzenia(_ZdaWeZwRo,_WeUsz,i);
+				 if(is<=(_Size_sms_wsk)-4)
+				 {
+				     sms_wsk[is++]='W';
+				     sms_wsk[is++]=t_we[i];
+				     sms_wsk[is++]=3;
+				 }
+				 else dbg3("SMS queue full");
 				 inputRelay(i,1);
 
   			 }
@@ -158,7 +175,7 @@ void WejsciaSMS()
   		 else Var.delay_we[i]++;
   	  }
    }
-   if(is>(_Size_sms_wsk-3)); else sms_wsk[_Size_sms_wsk-1]=is;
+   sms_wsk[_Size_sms_wsk-1]=is;
 
 
 

@@ -28,7 +28,7 @@ h=Path('Inc/eth.h').read_text('latin1')
 eth=Path('Src/eth.c').read_text('latin1')
 start=eth.index('uint16_t netChecksum_udp_tcp(')
 (d/'tcp.h').write_text(h[h.index('struct  __attribute__ ((packed)) netIpHeader\n'):h.index('} tcpip_hdr;')+12]+eth[start:eth.index('\n}',start)+2])
-run(f'gcc -Os -shared -fPIC -I. -Iinc -I{root}/TLS {root}/tests/smtps_host.c *.o build/libbearssl.a -lcrypto -o mock.so')
+run(f'gcc -Os -shared -fPIC -I. -Iinc -I{root}/TLS -I{root}/Inc {root}/tests/smtps_host.c *.o build/libbearssl.a -lcrypto -o mock.so')
 lib=c.CDLL(str(d/'mock.so'))
 log=(c.c_char*512).in_dll(lib,'smtps_log')
 busy=c.c_int.in_dll(lib,'smtps_busy')
@@ -44,7 +44,7 @@ def session(host=b'smtp.test',deny=False,report=False,rsa=False,event=None):
         # A slot contains at most 999 text bytes and a NUL. The adjacent slot
         # must never be treated as part of this message.
         c.c_int.in_dll(lib,'wysylka_mail').value=1
-        (c.c_char*8000).in_dll(lib,'b_mail').raw=event.ljust(1000,b'\0')+b'neighbor'
+        (c.c_char*1000).in_dll(lib,'b_mail').raw=event.ljust(1000,b'\0')
     assert lib.begin(host,b'Zdarzenie' if event is not None else b'Raport' if report else b'Test')
     pkt=c.create_string_buffer(1500)
     seq=100; connected=False; data=b''; incoming=b''; i=0
@@ -108,6 +108,7 @@ session(deny=True)
 session(b'other.test')
 session(report=True)
 session(event=b'\r\nTemperatura Powyzej 25.0\r\nWilgotnosc Powyzej 70%')
+assert c.c_uint.in_dll(lib,'acceptedEvents').value==1
 assert b'SMTPS Zdarzenie, odbiorca 1' in log.value
 session(event=b'B'*999)
 session(event=b'C'*1000)
@@ -121,3 +122,74 @@ for _ in range(3100):lib.poll_wire(pkt)
 assert not busy.value and b'Timeout TCP' in log.value
 lib.check_released()
 print('SMTPS offline OK')
+
+# Exercise both TLS connections used by Google ContentService.
+def google_exchange(host, response):
+    run(f'openssl req -new -key smtp.test.key -subj /CN={host} -out req')
+    run('openssl x509 -req -in req -CA ca.pem -CAkey ca.key -CAcreateserial -out cert -days 1')
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(d/'cert', d/'smtp.test.key')
+    rx, tx = ssl.MemoryBIO(), ssl.MemoryBIO()
+    server = ctx.wrap_bio(rx, tx, server_side=True)
+    pkt = c.create_string_buffer(1500)
+    seq, incoming, data = 100, b'', b''
+    replied = False
+    for _ in range(500):
+        n = lib.poll_wire(pkt)
+        if not busy.value:
+            break
+        if n:
+            sent = struct.unpack_from('!I',pkt.raw,4)[0]
+            assert pkt.raw[2:4] == b'\x01\xbb'
+            if pkt.raw[13]==2:
+                ack = sent+1
+                seq = lib.receive(seq,ack,18,b'',0)
+            elif n>20:
+                assert sent==ack
+                rx.write(pkt.raw[20:n])
+                ack+=n-20
+                lib.receive(seq,ack,16,b'',0)
+        try:
+            server.do_handshake()
+            data+=server.read(2048)
+        except ssl.SSLWantReadError:
+            pass
+        if data and not replied and b'\r\n\r\n' in data:
+            reply=response(data)
+            server.write(reply[:15])
+            server.write(reply[15:])
+            replied=True
+        incoming+=tx.read()
+        if incoming:
+            part=incoming[:83]
+            nxt=lib.receive(seq,ack,24,part,len(part))
+            incoming=incoming[nxt-seq:]
+            seq=nxt
+        if replied and not incoming:
+            for i in range(4):
+                lib.poll_wire(pkt)
+            break
+    assert replied
+
+def post(data):
+    global nonce
+    assert data.startswith(b'POST /macros/s/test/exec ')
+    assert b'device=dev&temperature10=215&relayAck=0&nonce=' in data
+    nonce=data.split(b'nonce=')[1]
+    assert len(nonce)==32
+    return b'HTTP/1.1 302 Found\r\nLocation: https://script.googleusercontent.com/macros/echo?abc\r\n\r\n'
+
+def redirect(data):
+    assert data.startswith(b'GET /macros/echo?abc ') and b'token' not in data
+    return (b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2e\r\nSTM32CLOUD1:'
+            +nonce+b':1\r\n0\r\n\r\n')
+
+for stale in (True,False):
+    lib.start_cloud()
+    google_exchange('script.google.com',post)
+    lib.follow_google()
+    if stale:
+        nonce=b'x'*32
+    google_exchange('script.googleusercontent.com',redirect)
+    assert not busy.value and lib.cloud_state()==int(not stale)
+print('Google DNS, TLS, POST, redirect, nonce and GPIO OK')

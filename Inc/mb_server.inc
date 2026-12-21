@@ -354,7 +354,7 @@ char *mbHttp(const char *request,int header)
             Const.mbMask=v[2];
             // Touch only the last configuration page.
             unsigned offset=(uint8_t*)&Const.mbFlags-(uint8_t*)&Const;
-            FlashWsadPrg((int)(uintptr_t)&Const.mbFlags,sizeof Const-offset);
+            FlashWsadPrg((int)(uintptr_t)&Const.mbFlags,8);
             const volatile uint8_t *flash=(void*)_AdrFlashToRAM;
             for(unsigned i=offset-offset%FLASH_PAGE_SIZE;i<sizeof Const;i++){
                 if(flash[i^3]!=((uint8_t*)&Const)[i]){

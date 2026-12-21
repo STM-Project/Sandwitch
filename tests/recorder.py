@@ -21,6 +21,7 @@ code = r'''
 #include <stdio.h>
 #include <string.h>
 #include "zdarzenia.h"
+#define queueMailEvent(...) ((void)0)
 ''' + defs[defs.index('#define _Temp_Flash_Size'):defs.index('//-------------------', defs.index('#define _Obraz_Start'))] + r'''
 #define _Size_BufWifi 6000
 #define _Size_WskFragmentPage 4000

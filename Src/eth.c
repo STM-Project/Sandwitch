@@ -15,7 +15,6 @@
 #include "enc28j60.h"
 #include <modem_uart.h>
 #include "flash_in.h"
-#include "modbus.h"
 #include "gpio.h"
 #include "zdarzenia.h"
 #include "agh.h"
@@ -2405,7 +2404,7 @@ static void cancelWaiting(unsigned int slot)
 static int isPageRequest(const unsigned char *data, unsigned int size)
 {
     static const char *const pages[] = {
-        "/ ", "/main ", "/3main ", "/lan ", "/modbus ", "/modbus/data ", "/wifi ", "/czas ", "/gsm ",
+        "/ ", "/main ", "/3main ", "/lan ", "/google ", "/google/data ", "/modbus ", "/modbus/data ", "/wifi ", "/czas ", "/gsm ",
         "/maskisms ", "/maskimail ", "/logic ", "/rej ", "/Rot ", "/pomiar ", "/wykres1 ", "/plot/", "/ir ", "/ir/klima ", "/ir/r", "/ir/start ", "/ir/ports ", PLOT_JS_PATH " ", HTTP_JS_PATH " "
     };
     static const char *const detail[] = {
@@ -2531,8 +2530,11 @@ static void serviceHttpRetry(void)
     nicSend(second, buf_retrans2 + 2);
 }
 
+#define GOOGLE_CLIENT
 #include "../TLS/smtps.inc"
 #include "mb_server.inc"
+#include "google.inc"
+#include "google_web.inc"
 
 // Reuse the handler's scratch array. Two 30-byte fields need 62 bytes
 // including ':' and NUL, then 85 bytes for the separate Base64 result.
@@ -2659,6 +2661,7 @@ if(!smtps_busy && port_e && port_e!=465 && packet->tcp.srcport ==   (  ((port_e>
          }
          else if(email_enc==9)
          {
+            mailEventAccepted();
   		    sprintf(pkh,"quit\r\n");
   		    send_E=1;
             email_enc=0;
@@ -2756,7 +2759,7 @@ if(!smtps_busy && port_e && port_e!=465 && packet->tcp.srcport ==   (  ((port_e>
         		if(OdczytRejTempSmtp(0)==2) email_enc++;      delay_funkc[13]=1;       delay_funkc[28]=0; //koniec retr dla email
                 sprintf(pkh, "%s", &buf_rx2[_Size_BufWifi]);
         	}
-        	else sprintf(pkh,"%s\r\n",&b_mail[_Dlg_buf_Mail*(wysylka_mail-1)]);
+            else sprintf(pkh,"%s\r\n",b_mail);
         	//dbg3_roz(pkh);
         	sprintf(buf_p,"\r\nTTT: %d", RapAddr ); dbg3(buf_p);// dbg3("\r\nTRESC... ");
         	send_E=1;
@@ -2793,268 +2796,6 @@ if(!smtps_busy && port_e && port_e!=465 && packet->tcp.srcport ==   (  ((port_e>
 
 
 }}
-
-
-//#############  -- MODBUS  --- ####################################################################
-/*
-if(packet->tcp.destport ==  (((502>>8)&0x00FF)  |  ((502<<8)&0xFF00))   )   //MODBUS
-{
-if(packet->tcp.flags==0x02)
-{
-   ux =  search_struct_HTTP_free();
-   if(ux<99)
-   {
-	 HTTP[ux].port = packet->tcp.srcport;
-	 HTTP[ux].seq = HTONL(HTONL(packet->tcp.seqno) + 1);
-	 HTTP[ux].ack = HTONL(HTONL(packet->tcp.ackno) + 1);
-	 HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
-     HTTP[ux].kup=0;
-     HTTP[ux].get_query[0]=0;
-     modbus=0;
-
-	 tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 1);
-   }
-
-}
-else if( (packet->tcp.flags==0x10) )
-{
-  ux = search_struct_HTTP(&packet->tcp.srcport);
-
-
-   if(ux<99)
-   {
-		iterix=0;    HTTP[ux].vit = HTTP_CACHE_TIME_TO_LIVE;
-
-
-		if(modbus==1)
-		{
-		    HTTP[ux].seq = packet->tcp.seqno;
-	        HTTP[ux].ack = packet->tcp.ackno;
-			packet->tcp.flags=0x11;
-			tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 0);
-
-		}
-
-		if(HTTP[ux].kup==0)        //*************************************************************
-		{
-		  if( (packet->tcp.seqno==HTTP[ux].seq)&&(packet->tcp.ackno==HTTP[ux].ack) )
-		  {
-		    HTTP[ux].seq = packet->tcp.seqno;
-	        HTTP[ux].ack = packet->tcp.ackno;  // rrprintf("kup=%d\r\n",HTTP[ux].kup); //wykomentowane dla odswiezania bez przeladowania
-			HTTP[ux].kup=5;
-          }
-	    }
-		else if(HTTP[ux].kup==1)  //*************************************************************
-		{
-            if( (packet->tcp.seqno==HTTP[ux].seq)&&(packet->tcp.ackno==HTTP[ux].ack) )
-			{
- 				replay_packet[ux]=200;
-
-				send_code_html(&iterix, &HTTP[ux].kup, &packet->tcp.flags, packet->tcp.headlen);
-
-				HTTP[ux].seq = packet->tcp.seqno;
-	            HTTP[ux].ack = HTONL(HTONL(packet->tcp.ackno) + iterix);
-
-
-                if(iterix<200)     tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN + iterix, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 0);
-                else           {tcpSend_http( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN + iterix, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 0, ux); }
-
-                replay_packet[ux]=0;
-
-				//rprintf("kup=1\r\n");
-
-            }
-
-
-		}
-
-   }
-}
-else if( ((packet->tcp.flags&0x04)==0x04) )
-{
-   ux = search_struct_HTTP(&packet->tcp.srcport);
-
-  // if(ux<99) HTTP[ux].vit = 0;
-
-  HTTP[ux].vit = 0x00;
-	   tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 1);
-
-
-}
-else if( ((packet->tcp.flags&0x01)==0x01) )
-{
-
-   ux = search_struct_HTTP(&packet->tcp.srcport);
-
-
-  // if(ux<99)
-  // {
-     //if( (packet->tcp.seqno==HTTP[ux].seq)&&(packet->tcp.ackno==HTTP[ux].ack) )
-	// {
-	   HTTP[ux].vit = 0x00;
-	   tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 1);
-       replay_packet[ux]=200;
-	 //}
-   //}
-
-}
-else if( (packet->tcp.flags==0x18) )
-{
-    ux = search_struct_HTTP(&packet->tcp.srcport);
-
-
-	if(ux<99)
-	{
-		  // rprintf("1");
-
-
-		//for(is=0;is<(2000-(ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN));is++) Buffppp[ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN + is]=0;
-
-
-
-	  if( (packet->tcp.seqno==HTTP[ux].seq)&&(packet->tcp.ackno==HTTP[ux].ack) )
-	  {
-
-		pkh1 = &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN + ((packet->tcp.headlen>>4)*4)];
-
-        MDB[0].Transaction_ID =   TwoPonitToInt(pkh1);//0x00ff&(((unsigned short)(*(pkh1+0)))<<0) | 0xff00&(((unsigned short)(*(pkh1+1)))<<8);
-        MDB[0].Protocol_ID    =   TwoPonitToInt(pkh1+2);//0x00ff&(((unsigned short)(*(pkh1+2)))<<0) | 0xff00&(((unsigned short)(*(pkh1+3)))<<8);
-		MDB[0].Lenght         =   TwoPonitToInt(pkh1+4);//0x00ff&(((unsigned short)(*(pkh1+4)))<<0) | 0xff00&(((unsigned short)(*(pkh1+5)))<<8);
-		MDB[0].Unit_ID        =   *(pkh1+6);
-		MDB[0].FCode          =   *(pkh1+7);
-		MDB[0].Data[0]        =   *(pkh1+8);
-		MDB[0].Data[1]        =   *(pkh1+9);
-		MDB[0].Data[2]        =   *(pkh1+10);
-		MDB[0].Data[3]        =   *(pkh1+11);
-		MDB[0].Data[4]        =   *(pkh1+12);
-		MDB[0].Data[5]        =   *(pkh1+13);
-		MDB[0].Data[6]        =   *(pkh1+14);
-		MDB[0].Data[7]        =   *(pkh1+15);
-		MDB[0].Data[8]        =   *(pkh1+16);
-
-
-		if(MDB[0].FCode==0x01)  //Read Coils
-		{
-		   MDB[0].Data[0]=0x01;
-		   //MDB[0].Data[1]=0x0f&Var.value_wy[0];
-		   iterix=8+2;
-
-		}
-		else if(MDB[0].FCode==0x05)  //Write Single Coil
-		{
-		   if(MDB[0].Data[0]==0)  //Output Address Hi (nr_pk)
-		   {
-		      if(((MDB[0].Data[1]+1)>0)&&((MDB[0].Data[1]+1)<5))   //Output Address Lo  (nr_pk)
-			  {
-			     char nrpk;  nrpk=MDB[0].Data[1];
-
-				  if(MDB[0].Data[3]==0)       //Output Value Lo
-				  {
-				      if(MDB[0].Data[2]==0xff)  //Output Value Hi
-					  {
-					     // Var.value_wy_zal[nrpk/16] |= (1<<(nrpk-((nrpk/16)*16)));   global_pk_str|=0x01;
-                          //Var.value_wy[nrpk/16] |= (1<<(nrpk-((nrpk/16)*16)));      zadaj_LAN=2;
-                          iterix=8+4;
-					  }
-					  else if(MDB[0].Data[2]==0x00)  //Output Value Hi
-					  {
-					      //Var.value_wy_wyl[nrpk/16] |= (1<<(nrpk-((nrpk/16)*16)));   global_pk_str|=0x01;
-                          //Var.value_wy[nrpk/16] &= ~(1<<(nrpk-((nrpk/16)*16)));     zadaj_LAN=2;
-                          iterix=8+4;
-					  }
-					  else
-					  {
-		                 MDB[0].FCode|=0x80;
-				         MDB[0].Data[0]=0x02;
-		                 iterix=8+1;
-					  }
-				  }
-			  }
-		      else
-		      {
-		         MDB[0].FCode|=0x80;
-				 MDB[0].Data[0]=0x02;
-		         iterix=8+1;
-		      }
-		   }
-		   else
-		   {
-		        MDB[0].FCode|=0x80;
-				MDB[0].Data[0]=0x02;
-		        iterix=8+1;
-		   }
-
-
-
-
-
-		}
-		else if(MDB[0].FCode==0x02)  //Read Discrete Inputs
-		{
-		   MDB[0].Data[0]=0x01;
-		   //MDB[0].Data[1]=0x7f&Var.value_we[0];
-		   iterix=8+2;
-
-		}
-
-
-
-		else if(MDB[0].FCode==0x03)  //Read Holding Registers
-		{
-
-		   MDB[0].Data[0]=5*2;   //Byte Count
-*/
-         /*  wartTemp_odwrotnie(&buf_p[0],Var.value[0]);    to= 10*(0x0f&buf_p[1])+(0x0f&buf_p[2]);  if(buf_p[0]=='-') to|=0x80;  ta=0x0f&buf_p[4];
-           MDB[0].Data[1]=to;   //Register value Hi
-		   MDB[0].Data[2]=ta;   //Register value Lo
-
-		   wartTemp_odwrotnie(&buf_p[0],Var.value[1]);    to= 10*(0x0f&buf_p[1])+(0x0f&buf_p[2]);  if(buf_p[0]=='-') to|=0x80;  ta=0x0f&buf_p[4];
-           MDB[0].Data[3]=to;   //Register value Hi
-		   MDB[0].Data[4]=ta;   //Register value Lo
-
-		   wartTemp_odwrotnie(&buf_p[0],Var.value[2]);    to= 10*(0x0f&buf_p[1])+(0x0f&buf_p[2]);  if(buf_p[0]=='-') to|=0x80;  ta=0x0f&buf_p[4];
-           MDB[0].Data[5]=to;   //Register value Hi
-		   MDB[0].Data[6]=ta;   //Register value Lo
-
-		   wartTemp_odwrotnie(&buf_p[0],Var.value[3]);    to= 10*(0x0f&buf_p[1])+(0x0f&buf_p[2]);  if(buf_p[0]=='-') to|=0x80;  ta=0x0f&buf_p[4];
-           MDB[0].Data[7]=to;   //Register value Hi
-		   MDB[0].Data[8]=ta;   //Register value Lo
-
-		   wartTemp_odwrotnie(&buf_p[0],Var.value[4]);    to= 10*(0x0f&buf_p[1])+(0x0f&buf_p[2]);  if(buf_p[0]=='-') to|=0x80;  ta=0x0f&buf_p[4];
-           MDB[0].Data[9]=to;   //Register value Hi
-		   MDB[0].Data[10]=ta;   //Register value Lo
-*/
-/*
-            iterix=8+11;
-
-
-
-		}
-		else
-		{
-		    MDB[0].FCode|=0x80;
-			MDB[0].Data[0]=0x01;
-		    iterix=8+1;
-		}
-
-
-	      composition(&Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN + ((packet->tcp.headlen>>4)*4)], &MDB[0].start+1,iterix, 0,0,  0,0,  0,0);
-
-		       packet->tcp.flags=0x18;
-			   HTTP[ux].kup=0;
-
-			   HTTP[ux].seq = HTONL(HTONL(packet->tcp.seqno) + 12);
-               HTTP[ux].ack = HTONL(HTONL(packet->tcp.ackno) + iterix);
-
-			    tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), (packet->tcp.headlen>>4)*4 - TCP_HEADER_LEN + iterix, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , 12);
-                modbus=1;
-
-
-      }
-    }
-}
-
-}*/
 
 
 //################################3 --HTTP-- #############################################
@@ -3987,6 +3728,7 @@ void netstackIPProcess(unsigned int len, struct netEthIpHeader* packet)
 	else if( packet->ip.proto == IP_PROTO_UDP )
 	{
 
+        googleDnsReceive((const uint8_t *)packet,len);
         clockLanReceive((const uint8_t *)packet,len);
 		dbg3("NET Rx: UDP/IP packet\r\n");
 		//debugPrintHexTable(NetBufferLen-14, &NetBuffer[14]);
@@ -3998,7 +3740,7 @@ void netstackIPProcess(unsigned int len, struct netEthIpHeader* packet)
 		//dbg3("NET Rx: TCP/IP packet\r\n");
 		tcpip_hdr *tcp=(tcpip_hdr*)&packet->ip;
         if(mbPort() && tcp->tcp.destport==htons(mbPort())){ mbReceive(tcp); return; }
-        if(len>=54 && tcp->tcp.srcport==htons(465) && tcp->tcp.destport==htons(PORT_MAIL_S)){
+        if(len>=54 && tcp->tcp.srcport==htons(tlsPort()) && tcp->tcp.destport==htons(PORT_MAIL_S)){
             if(smtps_busy) smtp_input(len,tcp);
             return;
         }
@@ -4166,6 +3908,7 @@ void netstackService(void)
 
 	  }
 
+    googlePoll();
     mbService();
     serviceHttpRetry();
     clockLanService();

@@ -15,7 +15,7 @@ typedef union {
         br_ssl_client_context client;
         // SMTP starts only after verified TLS. Renegotiation is disabled.
         union { br_x509_minimal_context cert; char output[1100]; };
-        unsigned char buf[837];
+        unsigned char buf[4421];
     } tls;
 } Workspace;
 extern Workspace workspace;

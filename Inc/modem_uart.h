@@ -163,7 +163,13 @@ uint16_t tab_tt[_Size_TT][Size_probe_tt];
 
 
 unsigned char b_sms[160*_Ilosc_Tel];    int i_sms[_Ilosc_Tel];
-unsigned char b_mail[_Dlg_buf_Mail*_Ilosc_Mail];  int i_mail[_Ilosc_Mail];
+unsigned char b_mail[_Dlg_buf_Mail];
+void queueMailEvent(char group,int kind,int index,const uint8_t *rtc);
+void mailEventAccepted(void);
+int mailBatchAccepted(void);
+void mailEventFailed(void);
+int Wysylka_Mail_na_skrzynki(int k);
+void ObslugaMail(void);
 
 signed long temp_avr[2*_Size__s_Czujki_info];
 
@@ -572,6 +578,13 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
     uint32_t logicEnabled; // output mode per saved rule, see logic_output.h
     uint32_t mbFlags;
     uint16_t mbPort, mbMask;
+    struct __attribute__((packed)) GoogleSettings {
+        uint32_t tag, dns;
+        uint16_t interval;
+        uint8_t relay, flags;
+        char deployment[112], device[33], token[65];
+        uint8_t reserved[2];
+    } google;
 
 
 

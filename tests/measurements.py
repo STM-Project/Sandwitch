@@ -270,6 +270,11 @@ static void test_alarms(void){
     Var.value[1]=2; sprawdz_prog_temp(); sprawdz_prog_temp();
     assert(count==6 && events[4]==_TempPonPmin1 && events[5]==_TempPonPmin2);
     assert(Var.logicTemp==(1ull<<36) && sms_wsk[_Size_sms_wsk-1]==18);
+    // Last free SMS slot, then a second alarm with no space left.
+    sms_wsk[_Size_sms_wsk-1]=207;
+    Var.value[1]=20; sprawdz_prog_temp(); sprawdz_prog_temp();
+    assert(count==8 && events[6]==_TempNorm1 && events[7]==_TempNorm2);
+    assert(sms_wsk[207]=='T' && sms_wsk[210]==210);
 }
 
 static void test_dht_mapping(void){

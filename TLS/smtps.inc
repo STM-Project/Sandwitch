@@ -34,6 +34,18 @@ static uint32_t smtp_ip(const unsigned char *p)
 }
 #define engine (&workspace.tls.client.eng)
 int smtps_busy;
+#ifdef GOOGLE_CLIENT
+static int googleActive;
+static void googleEnd(const char *,unsigned);
+static void googleRead(const unsigned char *,size_t);
+static void googleWrite(void);
+#else
+#define googleActive 0
+#define googleEnd(a,b) ((void)0)
+#define googleRead(a,b) ((void)0)
+#define googleWrite() ((void)0)
+#endif
+static unsigned tlsPort(void){return googleActive ? 443 : 465;}
 char smtps_log[512];
 
 void queue_email_test(void)
@@ -68,6 +80,7 @@ static void note(const char *what,unsigned n)
 }
 static void finish_mail(const char *reason,unsigned n)
 {
+    if(googleActive){googleEnd(reason,n);return;}
     if(mail.accepted){
         if(!strncmp(mail.title,"Pomi",4)){Const.s_Rap[0].start_po=adr_flash_read; delay_funkc[6]=1;}
         if(!strncmp(mail.title,"RejZ",4)){Const.s_Rap[0].start_zd=RapAddr>adr_flash_2?adr_flash_2:RapAddr; delay_funkc[6]=1;}
@@ -136,7 +149,7 @@ static int init_tls(const char *host)
     br_ssl_engine_set_versions(engine,BR_TLS12,BR_TLS12);
     br_x509_minimal_set_time(cert,day,sec);
     br_ssl_engine_inject_entropy(engine,seed,32);
-    br_ssl_engine_set_buffer(engine,workspace.tls.buf,sizeof workspace.tls.buf,0);
+    br_ssl_engine_set_buffer(engine,workspace.tls.buf,googleActive ? sizeof workspace.tls.buf : 837,0);
     // Mix the private build seed with per-device and per-session inputs.
     uint32_t unique[]={0,0,0,day,sec,
                        ++serial,HAL_GetTick(),DWT->CYCCNT,SysTick->VAL};
@@ -156,7 +169,7 @@ static void segment(unsigned flags,const void *bytes,unsigned n)
     struct netTcpHeader *tcp=(void *)&Operation_DATA_SRAM[_Net_stack_start+34];
     memset(tcp,0,20);
     tcp->srcport=htons(PORT_MAIL_S);
-    tcp->destport=htons(465);
+    tcp->destport=htons(tlsPort());
     tcp->seqno=htonl(mail.tx);
     tcp->ackno=htonl(mail.next);
     tcp->flags=flags;
@@ -228,7 +241,7 @@ static void smtp_input(unsigned len,tcpip_hdr *p)
         mail.connected=1;
         mail.window=htons(p->tcp.wnd);
         mail.progress=HAL_GetTick();
-        note("TLS handshake",0);
+        if(!googleActive) note("TLS handshake",0);
         segment(16,NULL,0); return;
     }
     if(flags&2){ segment(16,NULL,0); return; }
@@ -257,7 +270,7 @@ static void smtp_input(unsigned len,tcpip_hdr *p)
         mail.progress=HAL_GetTick();
     }
     segment(16,NULL,0);
-    if((flags&1)&&skip==n) finish_mail("TCP FIN",0);
+    if((flags&1)&&skip==n && !(googleActive && (br_ssl_engine_current_state(engine)&BR_SSL_RECVAPP))) finish_mail("TCP FIN",0);
 }
 static void body_part(void)
 {
@@ -284,7 +297,7 @@ static void body_part(void)
         source="";
         if(!strcmp(mail.title,"Test")) source="E-mail testowy";
         else if(wysylka_mail>=1 && wysylka_mail<=8){
-            source=(char *)&b_mail[_Dlg_buf_Mail*(wysylka_mail-1)];
+            source=(char *)b_mail;
             if(limit>_Dlg_buf_Mail) limit=_Dlg_buf_Mail;
         }
     }
@@ -317,7 +330,8 @@ static void response(unsigned code)
             sprintf(out,"From: %s\r\nTo: %s\r\nSubject: Sandwitch %s\r\nContent-Type: text/plain; charset=windows-1250\r\n\r\n",
                     mail.user,mail.recipient,mail.title);
             mail.body=1;break;
-        case 8: mail.accepted=1;strcpy(out,"QUIT\r\n");break;
+        case 8: if(!strcmp(mail.title,"Zdarzenie")) mailEventAccepted();
+                mail.accepted=1;strcpy(out,"QUIT\r\n");break;
         case 9: segment(17,NULL,0);finish_mail("QUIT",code);return;
     }
     mail.stage++;
@@ -400,9 +414,13 @@ void smtps_poll(void)
         if(len){mail.pending=len;mail.sent=now;segment(24,p,len);}
     }else if(state&BR_SSL_RECVAPP){
         unsigned char *p=br_ssl_engine_recvapp_buf(engine,&len);
-        parse_response(p,len);
+        if(googleActive) googleRead(p,len);
+        else parse_response(p,len);
         if(smtps_busy) br_ssl_engine_recvapp_ack(engine,len);
-    }else if(state&BR_SSL_SENDAPP) write_app();
+    }else if(state&BR_SSL_SENDAPP){
+        if(googleActive) googleWrite();
+        else write_app();
+    }
 }
 #undef engine
 #pragma GCC pop_options

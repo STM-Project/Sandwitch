@@ -587,38 +587,41 @@ void sprawdz_prog_temp(void)
 		 {
 			 if((Var.wsk_czujki[i]&0x01)>0)   //powyzej
 			 {
-				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); }
-				 else
+				 ZapisZdarzenia(_ZdaTempWilg,_TempPowPmax1,i);
+				 Var.logicTemp|=alarmInputMask(i);
+				 if(is<=(_Size_sms_wsk)-4)
 				 {
-				    sms_wsk[is++]='T';    ZapisZdarzenia(_ZdaTempWilg,_TempPowPmax1,i);  dbg3("  Prg1> ");
-                    Var.logicTemp|=alarmInputMask(i);
-				    sms_wsk[is++]=i+1;
-				    sms_wsk[is++]=3;
+				     sms_wsk[is++]='T';
+				     sms_wsk[is++]=i+1;
+				     sms_wsk[is++]=3;
 				 }
+				 else dbg3("SMS queue full");
 				 Var.wsk_czujki_t[i]&=~0x03;  Var.wsk_czujki_t[i]|=0x03;
 			 }
 			 else if((Var.wsk_czujki[i]&0x0f)==0)   //w normie
 			 {
-				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! ");  }
-				 else
+				 ZapisZdarzenia(_ZdaTempWilg,_TempNorm1,i);
+				 Var.logicTemp&=~alarmInputMask(i);
+				 if(is<=(_Size_sms_wsk)-4)
 				 {
-				    sms_wsk[is++]='T';   ZapisZdarzenia(_ZdaTempWilg,_TempNorm1,i);   dbg3("  Prg1= ");
-                    Var.logicTemp&=~alarmInputMask(i);
-				    sms_wsk[is++]=i+1;
-				    sms_wsk[is++]=2;
+				     sms_wsk[is++]='T';
+				     sms_wsk[is++]=i+1;
+				     sms_wsk[is++]=2;
 				 }
+				 else dbg3("SMS queue full");
 				 Var.wsk_czujki_t[i]&=~0x03;  Var.wsk_czujki_t[i]|=0x02;
 			 }
 			 else if((Var.wsk_czujki[i]&0x02)>0)   //ponizej
 			 {
-				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); }
-				 else
+				 ZapisZdarzenia(_ZdaTempWilg,_TempPonPmin1,i);
+				 Var.logicTemp|=alarmInputMask(i);
+				 if(is<=(_Size_sms_wsk)-4)
 				 {
-				    sms_wsk[is++]='T';   ZapisZdarzenia(_ZdaTempWilg,_TempPonPmin1,i);   dbg3(" Prg1< ");
-                    Var.logicTemp|=alarmInputMask(i);
-				    sms_wsk[is++]=i+1;
-				    sms_wsk[is++]=1;
+				     sms_wsk[is++]='T';
+				     sms_wsk[is++]=i+1;
+				     sms_wsk[is++]=1;
 				 }
+				 else dbg3("SMS queue full");
 				 Var.wsk_czujki_t[i]&=~0x03;  Var.wsk_czujki_t[i]|=0x01;
 			 }
 			 Var.delay_czujki[i]=0;
@@ -627,7 +630,7 @@ void sprawdz_prog_temp(void)
 	  }
    }
  }
- if(is>(_Size_sms_wsk-3)); else sms_wsk[_Size_sms_wsk-1]=is;
+ sms_wsk[_Size_sms_wsk-1]=is;
 
 
 
@@ -642,38 +645,41 @@ void sprawdz_prog_temp(void)
 		 {
 			 if((Var.wsk_czujki[i]&0x10)>0)   //powyzej
 			 {
-				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); }
-				 else
+				 ZapisZdarzenia(_ZdaTempWilg,_TempPowPmax2,i);
+				 Var.logicTemp|=alarmInputMask(i);
+				 if(is<=(_Size_sms_wsk)-4)
 				 {
-				    sms_wsk[is++]='D';   ZapisZdarzenia(_ZdaTempWilg,_TempPowPmax2,i);  dbg3(" Prg2> ");
-                    Var.logicTemp|=alarmInputMask(i);
-				    sms_wsk[is++]=i+1;
-				    sms_wsk[is++]=3;
+				     sms_wsk[is++]='D';
+				     sms_wsk[is++]=i+1;
+				     sms_wsk[is++]=3;
 				 }
+				 else dbg3("SMS queue full");
 				 Var.wsk_czujki_t[i]&=~0x30;  Var.wsk_czujki_t[i]|=0x30;
 			 }
 			 else if((Var.wsk_czujki[i]&0xf0)==0)   //w normie
 			 {
-				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! ");  }
-				 else
+				 ZapisZdarzenia(_ZdaTempWilg,_TempNorm2,i);
+				 Var.logicTemp&=~alarmInputMask(i);
+				 if(is<=(_Size_sms_wsk)-4)
 				 {
-				    sms_wsk[is++]='D';   ZapisZdarzenia(_ZdaTempWilg,_TempNorm2,i);   dbg3(" Prg2= ");
-                    Var.logicTemp&=~alarmInputMask(i);
-				    sms_wsk[is++]=i+1;
-				    sms_wsk[is++]=2;
+				     sms_wsk[is++]='D';
+				     sms_wsk[is++]=i+1;
+				     sms_wsk[is++]=2;
 				 }
+				 else dbg3("SMS queue full");
 				 Var.wsk_czujki_t[i]&=~0x30;  Var.wsk_czujki_t[i]|=0x20;
 			 }
 			 else if((Var.wsk_czujki[i]&0x20)>0)   //ponizej
 			 {
-				 if(is>(_Size_sms_wsk-3)){ sms_wsk[_Size_sms_wsk-1]=_Size_sms_wsk-1; dbg3("\r\nPRZEKROCZONO _Size_sms_wsk !!! "); }
-				 else
+				 ZapisZdarzenia(_ZdaTempWilg,_TempPonPmin2,i);
+				 Var.logicTemp|=alarmInputMask(i);
+				 if(is<=(_Size_sms_wsk)-4)
 				 {
-				    sms_wsk[is++]='D';   ZapisZdarzenia(_ZdaTempWilg,_TempPonPmin2,i);  dbg3(" Prg2< ");
-                    Var.logicTemp|=alarmInputMask(i);
-				    sms_wsk[is++]=i+1;
-				    sms_wsk[is++]=1;
+				     sms_wsk[is++]='D';
+				     sms_wsk[is++]=i+1;
+				     sms_wsk[is++]=1;
 				 }
+				 else dbg3("SMS queue full");
 				 Var.wsk_czujki_t[i]&=~0x30;  Var.wsk_czujki_t[i]|=0x10;
 			 }
 			 Var.delay_czujki2[i]=0;
@@ -682,7 +688,7 @@ void sprawdz_prog_temp(void)
 	  }
    }
  }
- if(is>(_Size_sms_wsk-3)); else sms_wsk[_Size_sms_wsk-1]=is;
+ sms_wsk[_Size_sms_wsk-1]=is;
 
 
 
