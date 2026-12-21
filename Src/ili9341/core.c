@@ -215,17 +215,19 @@ static void LCD_configure() {
 
 
 void LCD_reset() {
+    TFT_CS_SET;
     TFT_RST_RESET;
-    HAL_Delay(10);
+    HAL_Delay(20);
     TFT_RST_SET;
-    HAL_Delay(50);
+    HAL_Delay(150);
 }
 
 void LCD_init() {
 
     LCD_reset();
-    LCD_exitStandby();
     LCD_configure();
+    LCD_exitStandby();
+    HAL_Delay(20);
 
 }
 

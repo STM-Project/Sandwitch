@@ -289,6 +289,9 @@ void loop() {
   *
   * @retval None
   */
+void LcdGpioKonfig(void);
+#include "lcd_boot.inc"
+
 int main(void)
 {
   /* USER CODE BEGIN 1 */
@@ -325,15 +328,39 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  LcdGpioKonfig();
+#ifdef _LCD_TFT
+  LCD_init();
+  LCD_setOrientation(ORIENTATION_LANDSCAPE);
+  DrawImageStart();
+  YlcdWpis=41;
+  unsigned previous=interruptedStage();
+#endif
+  bootStage(1);
+  MX_IWDG_Init();
+#ifdef _LCD_TFT
+  if(previous){
+      bootMessage(previous,bootHfsr || bootCfsr ? "HardFault przy starcie" :
+          (bootFlags & RCC_CSR_IWDGRSTF) ? "Watchdog przy starcie" : "Przerwany start");
+      HAL_Delay(4000);
+      HAL_IWDG_Refresh(&hiwdg);
+      DrawImageStart();
+  }
+#endif
+  bootStage(2);
   MX_DMA_Init();
   MX_USART3_UART_Init();
+  bootStage(3);
   MX_RTC_Init();
+  bootStage(4);
   MX_TIM6_Init();
-  MX_IWDG_Init();
+  bootStage(5);
   MX_ADC1_Init();
   //MX_WWDG_Init();
+  bootStage(6);
   MX_UART4_Init();
   MX_USART1_UART_Init();
+  bootStage(7);
   MX_TIM3_Init();
   MX_TIM8_Init();
   MX_TIM4_Init();
@@ -350,10 +377,10 @@ int main(void)
 
 
 
-  LcdGpioKonfig();
 #ifdef _LoRa
   LoRaGpioKonfig();
 #endif
+  bootStage(8);
   TsopGpioKonfig();
   BuzGpioKonfig();
 
@@ -369,9 +396,11 @@ int main(void)
   ENC28j60_CE_HIGH
 
 
+  bootStage(9);
   sprintf(buf_p,"\r\nOdczyt Flash size: %d  ",_Size_Zmienne_zapisywalne);
  	dbg3(buf_p);
   Flash_xxx_read(_AdrFlashToRAM, Const.s_Lan[0].eth ,_Size_Zmienne_zapisywalne);
+  bootStage(10);
   if(!smtp_hostname((char *)Const.smtp_host)) Const.smtp_host[0]=0;
  	dbg3("ok");
 
@@ -424,13 +453,8 @@ int main(void)
   lcd_reset();
   lcd_init();
   StringFont5x7(" STM Project ",13); NewLineFont5x7(13,0);
-#else
- // init(); //ST7735
-  LCD_init();  //ILI9341
-  LCD_setOrientation(ORIENTATION_LANDSCAPE);
-  DrawImageStart();
-  YlcdWpis=41;
 #endif
+  bootStage(11);
 
 
 
@@ -439,6 +463,7 @@ int main(void)
 #endif
 
   RTC_konfiguracja();
+  bootStage(12);
 
 
 //------------  Autoryzacja  -------------------------------
@@ -481,7 +506,8 @@ int main(void)
 	if((Const.s_Lan[0].param&0x0C)>0){ HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_SET); }  //stop reset WIFI
 
 	wybor2_bitowy|=0x0010;
-   	Start_GPIO();
+    bootStage(13);
+    Start_GPIO();
    	for(i=0;i<_Size__s_gpio;i++) Wybierz_Tryb_Portu(i+1);
    	for(i=0;i<_Size_we;i++) ServiceWE(i);
    	for(i=0;i<_Size_eol;i++) ServiceEOL(i);
@@ -495,7 +521,8 @@ int main(void)
 
 #ifdef _ENC
 
-		ConvertParamNET();
+		bootStage(14);
+        ConvertParamNET();
 		WgrajMacENC();
 			netstackInit(IPADDRESS, NETMASK, GATEWAY);     ip_addr_dest=GATEWAY;
 		  	enc28j60RegDump();
@@ -510,6 +537,7 @@ int main(void)
 
 
 
+bootStage(15);
 delay_funkc[21]=1; //czekam na sygnal od ESP jezeli nie doczekam sie przez 5 sekund to go wylaczam
 delay_funkc[15]=1;  //Send arp request
   wybor2_bitowy&=~0x0080;
@@ -540,6 +568,7 @@ for(i=0;i<_Ile_Czujek;i++)
 
 //uint32_t a;
 //ADC_kanal(ADC_CHANNEL_7);
+  bootStage(0);
   while (1)
   {
       ir_learn_service();
@@ -2790,6 +2819,9 @@ int NRF_SlaveOdbieraRAM()
 void _Error_Handler(char *file, int line)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
+#ifdef _LCD_TFT
+  bootMessage(activeStage,"Blad HAL przy starcie");
+#endif
   /* User can add his own implementation to report the HAL error return state */
   while(1)
   {
