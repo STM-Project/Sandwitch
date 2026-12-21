@@ -294,7 +294,7 @@ static const char mbPage[]=MB_HTTP_OK "Content-Type: text/html; charset=utf-8\r\
 "<style>body{background:#14191c;color:#eee;font:16px/1.6 Arial;max-width:760px;margin:2em auto;padding:0 12px}"
 "fieldset{background:#30383d;border:0;border-radius:12px;padding:18px}label{display:inline-block;margin:5px}"
 "button,a{color:white;background:#126396;border:0;border-radius:8px;padding:10px}td{padding:4px 12px;border-bottom:1px solid #546069}</style>"
-"<a href=/main>Menu</a><h2>Modbus TCP · Ethernet</h2><p id=statusLine></p>"
+"<a href=/main>Menu</a><h2>Modbus TCP · Ethernet</h2><p id=statusLine></p><button type=button onclick=sync('/modbus/data')>Odczytaj ustawienia</button>"
 "<form id=settings><fieldset disabled id=controls><label><input id=enabled type=checkbox> Włącz Modbus TCP</label>"
 "<label>Port TCP <input id=portNo type=number min=1 max=65535 required></label><br>"
 "<label><input id=writes type=checkbox> Zezwalaj na sterowanie wybranymi wyjściami</label>"
@@ -314,17 +314,17 @@ static const char mbPage[]=MB_HTTP_OK "Content-Type: text/html; charset=utf-8\r\
 "<tr><td>04<td>171, 185, 199, 213<td>Liczniki 17–20, po 7 wartości uint32</table>"
 "<p>Liczniki: suma, godzina, dzień, tydzień, miesiąc, mnożnik i dzielnik. Impulsy × mnożnik / dzielnik. Najpierw starsze słowo."
 " Brak danych: 32767, dla translacji 0x80000000, dla liczników 0xFFFFFFFF. Jeden klient, bezczynność 60 s.</p>"
-"<script>const boxes=[];async function sync(url){try{controls.disabled=true;"
-"const r=await fetch(url,{headers:{'X-IR':'1'},cache:'no-store'});if(!r.ok)throw Error();"
+"<script>const boxes=[];async function sync(url){for(let attempt=0;attempt<3;attempt++){try{controls.disabled=true;statusLine.textContent='Odczyt lub zapis ustawien...';"
+"const r=await fetch(url,{headers:{'X-IR':'1'},cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error();"
 "const [ip,port,flags,mask,available,active]=await r.json();"
 "statusLine.textContent=ip+' · '+(active?'włączony':'wyłączony');"
 "portNo.value=port;enabled.checked=flags&1;writes.checked=flags&2;"
 "outputs.replaceChildren();boxes.length=0;for(let i=0;i<13;i++){const l=document.createElement('label'),b=document.createElement('input');"
 "b.type='checkbox';b.disabled=!(available>>i&1);b.checked=!b.disabled&&(mask>>i&1);l.append(b,' P'+(21+i));outputs.append(l);boxes.push(b)}"
-"controls.disabled=false;result.textContent=url.includes('?')?'Zapisano':''"
-"}catch{statusLine.textContent='Błąd odczytu lub zapisu. Sprawdź port i odśwież stronę.';controls.disabled=!boxes.length}}"
+"controls.disabled=false;result.textContent=url.includes('?')?'Zapisano':'';return"
+"}catch{if(attempt<2){await new Promise(r=>setTimeout(r,1500));continue}statusLine.textContent='Blad polaczenia lub ustawien. Nacisnij Odczytaj ustawienia.';controls.disabled=!boxes.length}}}"
 "settings.onsubmit=e=>{e.preventDefault();const mask=boxes.reduce((v,b,i)=>v|(b.checked<<i),0);"
-"sync('/modbus?set='+[portNo.value,+enabled.checked+2*writes.checked,mask].join(','))};sync('/modbus/data')</script>";
+"sync('/modbus?set='+[portNo.value,+enabled.checked+2*writes.checked,mask].join(','))};setTimeout(()=>sync('/modbus/data'),1500)</script>";
 
 _Static_assert(sizeof mbPage<=4000, "Modbus HTTP response too large");
 char *mbHttp(const char *request,int header)

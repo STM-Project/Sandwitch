@@ -28,7 +28,7 @@ static const char googlePage[]=MB_HTTP_OK "Content-Type: text/html; charset=utf-
 "secret.value='';secret.required=!id;secret.placeholder=id?'Puste pole zachowuje token':'64 znaki';"
 "info.textContent=s+' '+(e||'')+' · Udane wymiany: '+n+' · P'+p+' '+(v<0?'—':v?'ON':'OFF');"
 "fields.disabled=false;msg.textContent=save?'Zapisano':'';return}catch{if(attempt<2){await new Promise(r=>setTimeout(r,1500));continue}msg.textContent='Brak odczytu lub blad zapisu. Sprawdz polaczenie i nacisnij Odczytaj ustawienia.'}}}"
-"formG.onsubmit=e=>{e.preventDefault();loadG(true)};loadG(false)</script>";
+"formG.onsubmit=e=>{e.preventDefault();loadG(true)};setTimeout(()=>loadG(false),1500)</script>";
 _Static_assert(sizeof googlePage<4000,"Google page too large");
 
 static int googleField(const char **src,char *dst,unsigned capacity,int hex)

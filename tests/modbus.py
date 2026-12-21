@@ -157,20 +157,21 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
  try{
  const page=await browser.newPage();
- page.setDefaultTimeout(4000);
+ page.setDefaultTimeout(8000);
  const html=require('fs').readFileSync(0,'utf8');
- let saved;
+ let saved, reads=0;
  await page.route('http://device/**',route=>{
    const url=new URL(route.request().url());
    if(url.pathname==='/modbus'&&!url.search)return route.fulfill({contentType:'text/html',body:html});
    assert.equal(route.request().headers()['x-ir'],'1');
+   if(url.pathname==='/modbus/data' && ++reads===1)return route.abort();
    saved=url.search;
    return route.fulfill({json:['192.168.2.32',502,saved?3:0,saved?128:0,128,saved?502:0]});
  });
  await page.goto('http://device/modbus');
  await page.check('#enabled');await page.check('#writes');
  assert.equal(await page.locator('#outputs input:disabled').count(),12);
- await page.check('#outputs input:enabled');await page.click('button');
+ await page.check('#outputs input:enabled');await page.locator('#settings button').click();
  await page.waitForSelector('text=Zapisano');
  assert.equal(saved,'?set=502,3,128');
  console.log('Modbus web form OK');
