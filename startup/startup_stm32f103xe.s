@@ -80,6 +80,32 @@ defined in linker script */
   .type Reset_Handler, %function
 Reset_Handler:
 
+/* Bootloader handoff may leave interrupts and SysTick running. Stop them
+   before clearing RAM used by their handlers. Use no stack or C globals. */
+  cpsid i
+  ldr r0, =0xE000E010
+  movs r1, #0
+  str r1, [r0]
+  str r1, [r0, #4]
+  str r1, [r0, #8]
+  ldr r0, =0xE000E180
+  ldr r1, =0xFFFFFFFF
+  str r1, [r0]
+  str r1, [r0, #4]
+  str r1, [r0, #8]
+  ldr r0, =0xE000E280
+  str r1, [r0]
+  str r1, [r0, #4]
+  str r1, [r0, #8]
+  ldr r0, =0xE000ED04
+  ldr r1, =0x0A000000
+  str r1, [r0]
+  ldr r0, =0xE000ED08
+  ldr r1, =g_pfnVectors
+  str r1, [r0]
+  dsb
+  isb
+
 /* Copy the data segment initializers from flash to SRAM */
   movs r1, #0
   b LoopCopyDataInit
@@ -113,6 +139,7 @@ LoopFillZerobss:
 /* Call static constructors */
     bl __libc_init_array
 /* Call the application's entry point.*/
+  cpsie i
   bl main
   bx lr
 .size Reset_Handler, .-Reset_Handler
