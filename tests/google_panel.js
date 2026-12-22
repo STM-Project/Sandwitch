@@ -69,20 +69,59 @@ assert.match(message('b','21,1,1,46616e,,25.22,0,1,4c616d70,,0.23,10,0,,,0,1,864
     await page.getByRole('article').filter({hasText:'P21'}).getByRole('button',{name:'Steruj'}).click();
     await page.getByLabel('Wypełnienie (%)').fill('75');
     await page.getByRole('button',{name:'Wyślij'}).click();
-    await page.getByText('P21 · Czeka na sterownik').waitFor();
+    await page.getByRole('article').filter({hasText:'P21'}).getByText('Oczekuje na potwierdzenie').waitFor();
+    const status = page.locator('#portGrid .command-status');
+    assert.equal(await status.count(),1);
+    assert.equal(await status.evaluate(el => getComputedStyle(el).color),'rgb(255, 133, 133)');
     assert.match(message('c','21,1,1,46616e,,25.',22),/:1,2,21,75$/);
     assert.match(message('d','21,1,1,46616e,,75.',22,1,1),/:0$/);
     await page.evaluate(() => refresh());
-    await page.getByText('P21 · Zatwierdzone przez sterownik').waitFor();
+    await page.getByRole('article').filter({hasText:'P21'}).getByText('Oczekuje na potwierdzenie').waitFor({state:'detached'});
     await page.getByText('75 %',{exact:true}).waitFor();
     await page.getByRole('article').filter({hasText:'P23'}).getByRole('button',{name:'Ustawienia'}).click();
+    for (const width of [320, 390, 900]) {
+      await page.setViewportSize({width,height:720});
+      const layout = await page.locator('#portEditor').evaluate(dialog => {
+        const bounds = dialog.getBoundingClientRect();
+        const days = [...dialog.querySelectorAll('.days label')];
+        return {
+          count:days.length,
+          noHorizontalScroll:dialog.scrollWidth <= dialog.clientWidth,
+          daysInside:days.every(day => {
+            const rect = day.getBoundingClientRect();
+            return rect.left >= bounds.left && rect.right <= bounds.right &&
+              rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+          }),
+        };
+      });
+      assert.deepEqual(layout,{count:7,noHorizontalScroll:true,daysInside:true},'Timer at '+width+'px');
+    }
+    await page.getByText('Panel: co 5 s',{exact:false}).waitFor();
     assert.equal(await page.getByLabel('ON 1',{exact:true}).inputValue(),'00:00:00');
     await page.getByRole('button',{name:'Wyślij'}).click();
-    await page.getByText('P23 · Czeka na sterownik').waitFor();
+    await page.getByRole('article').filter({hasText:'P23'}).getByText('Oczekuje na potwierdzenie').waitFor();
     assert.match(message('e','23,10,0,,,0,1,86400,0,0,0,3600,0,0,0.',24),
       /:2,4,23,1,86400,0,0,0,3600,0,0,0$/);
+    assert.match(message('f','23,10,0,,,0,1,86400,0,0,0,3600,0,0,0.',24,2,1),/:0$/);
+    await page.evaluate(() => refresh());
+    await page.getByRole('article').filter({hasText:'P23'}).getByText('Oczekuje na potwierdzenie').waitFor({state:'detached'});
+    await page.getByRole('article').filter({hasText:'P24'}).getByRole('button',{name:'Ustawienia'}).click();
+    assert.equal(await page.getByLabel('Próg (°C)').inputValue(),'22');
+    await page.getByLabel('Próg (°C)').fill('27');
+    await page.getByLabel('Histereza (°C)').fill('2');
+    await page.getByLabel('Zwłoka (s)').fill('18');
+    await page.getByRole('button',{name:'Wyślij'}).click();
+    await page.getByRole('article').filter({hasText:'P24'}).getByText('Oczekuje na potwierdzenie').waitFor();
+    assert.match(message('1','24,11,0,,,0,1,22,1,5.',25),/:3,3,24,27,2,18$/);
+    assert.match(message('2','24,11,0,,,0,1,27,2,18.',25,3,1),/:0$/);
+    await page.evaluate(() => refresh());
+    await page.getByRole('article').filter({hasText:'P24'}).getByText('Oczekuje na potwierdzenie').waitFor({state:'detached'});
+    await page.getByRole('article').filter({hasText:'P24'}).getByRole('button',{name:'Ustawienia'}).click();
+    assert.equal(await page.getByLabel('Próg (°C)').inputValue(),'27');
+    assert.equal(await page.getByLabel('Histereza (°C)').inputValue(),'2');
+    assert.equal(await page.getByLabel('Zwłoka (s)').inputValue(),'18');
   } finally {
     await browser.close();
   }
-  console.log('Google panel: authentication, port updates, history, PWM, timer midnight and acknowledgement OK');
+  console.log('Google panel: authentication, port updates, history, PWM, timer midnight, thermostat and acknowledgement OK');
 })().catch(error => { console.error(error); process.exitCode = 1; });

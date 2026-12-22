@@ -144,6 +144,7 @@ input {
 [hidden] { display: none !important; }
 #portGrid { grid-template-columns: repeat(auto-fit,minmax(230px,1fr)); gap: 14px; }
 #portGrid .card { padding: 18px; min-width: 0; overflow-wrap: anywhere; }
+.command-status { color: #ff8585; font-weight: 600; }
 .portValue { font-size: 1.55rem; margin: .45em 0; }
 #portEditor { background: #162537; color: #fff; border: 1px solid #546478;
   border-radius: 16px; width: min(460px,calc(100% - 32px)); max-height: 85vh; }
@@ -152,7 +153,13 @@ input {
   justify-content: space-between; margin: .45rem 0; }
 #editorFields input[type=number], #editorFields input[type=time] {
   color: #161c25; background: #fff; border-radius: 5px; width: 7rem; }
-.days, .schedule { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem 1rem; }
+.days { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+#editorFields .days label { justify-content: flex-start; gap: .35rem; white-space: nowrap; }
+#editorFields .days input { width: 1rem; height: 1rem; margin: 0; padding: 0; }
+.schedule { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem 1rem; }
+@media (max-width: 460px) {
+  #editorFields .schedule label { flex-direction: column; align-items: flex-start; gap: .25rem; }
+}
 @media (max-width: 650px) {
   .grid { grid-template-columns: 1fr; }
   main { padding: 20px 14px; }
@@ -190,7 +197,6 @@ input {
 
   <div id="dashboard" hidden>
     <section id="fullPanel" hidden>
-      <p class="small" id="commandStatus" role="status"></p>
       <div class="grid" id="portGrid"></div>
       <p class="small" id="portsEmpty" hidden>Brak aktywnych portów w odebranych danych.</p>
     </section>
@@ -222,6 +228,7 @@ input {
             <button id="off" type="button">Wyłącz</button>
           </div>
           <div class="small" id="desired">—</div>
+          <div class="small command-status" id="relayPending" role="status" hidden></div>
         </div>
         <p class="small">
           Sterowanie fizycznym wyjściem wymaga zezwolenia w /google Sandwitcha.
@@ -241,7 +248,7 @@ input {
 
     <div class="footer small">
       <span id="updated">Brak danych</span>
-      <span>Panel: co 15 s · STM32: domyślnie co 60 s</span>
+      <span>Panel: co 5 s · STM32: domyślnie co 60 s</span>
       <button id="logout">Zamknij panel</button>
     </div>
   </div>
@@ -387,11 +394,9 @@ function render(s) {
       ? 'Włączony · ON'
       : 'Wyłączony · OFF';
 
-  $('desired').textContent =
-    'Zadany: ' + (s.desired ? 'ON' : 'OFF') +
-    (s.ack === Number(s.desired)
-      ? ' · potwierdzony'
-      : ' · oczekuje na potwierdzenie STM32');
+  $('desired').textContent = 'Zadany: ' + (s.desired ? 'ON' : 'OFF');
+  $('relayPending').hidden = s.ack === Number(s.desired);
+  $('relayPending').textContent = $('relayPending').hidden ? '' : commandMessages[0];
 
   $('on').classList.toggle('primary', s.desired);
   $('off').classList.toggle('primary', !s.desired);
@@ -419,7 +424,7 @@ $('loginForm').addEventListener('submit', e => {
   $('key').value = '';
   refresh();
 
-  if (!timer) timer = setInterval(refresh, 15000);
+  if (!timer) timer = setInterval(refresh, 5000);
 });
 
 function relay(enabled) {
@@ -452,10 +457,11 @@ const decoder = new TextDecoder('windows-1250');
 const kinds = {0:'Przekaźnik',1:'PWM',2:'Temperatura',3:'Pt1000',4:'Wejście cyfrowe',
   5:'Napięcie',7:'Licznik',8:'IR',9:'Temperatura i wilgotność',10:'Timer',
   11:'Termostat',13:'Wejście EOL'};
-const commandMessages = ['Czeka na sterownik', 'Zatwierdzone przez sterownik',
+const commandMessages = ['Oczekuje na potwierdzenie', '',
   'Nieprawidłowa wartość', 'Sterownik zablokował zapis', 'Błąd zapisu w sterowniku',
   'Upłynął czas oczekiwania'];
 let pending = false;
+let lastPanel;
 let currentEditor = null;
 
 function label(text, input) {
@@ -486,11 +492,11 @@ function state(value) {
 }
 
 function renderPorts(panel) {
+  lastPanel = panel;
   const now = Date.now();
   const cmd = panel.command;
   pending = !!(cmd && cmd.result === 0 && cmd.expires > now);
-  $('commandStatus').textContent = cmd ?
-    'P' + cmd.port + ' · ' + commandMessages[cmd.result || (pending ? 0 : 5)] : '';
+  const status = cmd ? commandMessages[cmd.result || (pending ? 0 : 5)] : '';
   const grid = $('portGrid');
   const focused = grid.contains(document.activeElement) ? document.activeElement.dataset.port : '';
   grid.replaceChildren();
@@ -526,6 +532,11 @@ function renderPorts(panel) {
       button.disabled = pending || now-row[row.length-1] > 15*60000;
       button.onclick = () => openPort(row,panel.ports);
       card.append(button);
+    }
+    if (status && cmd.port === port) {
+      const note = el('p',status,'small command-status');
+      note.setAttribute('role','status');
+      card.append(note);
     }
     grid.append(card);
   }
@@ -620,8 +631,8 @@ $('portForm').onsubmit = event => {
   const {operation,port,values} = currentEditor;
   const submit = $('portForm').querySelector('[type=submit]');
   submit.disabled = true;
-  google.script.run.withSuccessHandler(() => {
-    pending = true;
+  google.script.run.withSuccessHandler(command => {
+    renderPorts({...lastPanel,command});
     $('portEditor').close();
     refresh();
   }).withFailureHandler(error => {
