@@ -44,7 +44,7 @@
 ".dashboard .pwm-readout .pwm-value{align-self:center;text-align:center;line-height:1.2;background:transparent;padding:0;border:0;border-radius:0;color:inherit}\n"
 ".dashboard .pwm-readout input[type=range]{width:100%;min-width:0;margin:0;flex:none}\n"
 ".dashboard .climate-tile output{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;position:relative;min-height:52px;height:52px;align-items:end;padding-bottom:4px;box-sizing:border-box}\n"
-".dashboard .climate-tile output .m{justify-self:center;font-size:26px;padding:2px 6px;max-width:100%;box-sizing:border-box;white-space:nowrap;background:#fff;border:0;border-radius:8px}\n"
+".dashboard .climate-tile output .m{justify-self:center;max-width:100%;box-sizing:border-box;white-space:nowrap}\n"
 ".dashboard .climate-captions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:318px;height:45px;transform:translateY(6px)}\n"
 ".dashboard .climate-captions footer{font-size:14px;line-height:15px;min-width:0;overflow-wrap:anywhere}\n"
 ".dashboard .climate-tile .signal{position:absolute;right:0;top:0}\n"
