@@ -27,10 +27,17 @@ static struct {
 
 static int googleValid(const struct GoogleSettings *cfg)
 {
-    return cfg->tag==GOOGLE_TAG && cfg->flags<=7 && cfg->relay>=28 && cfg->relay<=33 &&
+    return cfg->tag==GOOGLE_TAG && cfg->flags<=7 && cfg->relay>=21 && cfg->relay<=33 &&
            cfg->interval>=10 && cfg->interval<=3600 && cfg->dns &&
            cfg->deployment[0] && cfg->device[0] && !cfg->deployment[111] && !cfg->device[32] &&
            cfg->token[63] && !cfg->token[64];
+}
+
+static unsigned googleSensorChannels(unsigned port)
+{
+    if(port < 1 || port > 20 || !panelVisible(port)) return 0;
+    unsigned mode=Const.s_GPIO[port-1].val;
+    return mode==9 ? 3 : (mode==2 || mode==3) ? 1 : 0;
 }
 
 static int googleRelay(void)
@@ -148,15 +155,21 @@ static void googleWrite(void)
         for(unsigned j=0;j<16;j++) sprintf(cloud.nonce+2*j,"%02x",random[j]);
         if(GC.flags & GOOGLE_PANEL) length=googlePanelPost(out);
         else {
-            int temp=(int16_t)mbMeasurement(33);
+            unsigned port=GC.reserved[0] ? GC.reserved[0] : 1;
+            unsigned channels=GC.reserved[1] ? GC.reserved[1] : 1;
+            int temp=(channels&1) ? (int16_t)mbMeasurement(32+port) : 32767;
+            unsigned humidity=(channels&2) ? mbMeasurement(65+port) : 32767;
             int i=googleRelay();
-            if(temp < -800 || temp > 1500 || i<0){
-                googleEnd("Sprawdz P1 i przekaznik",0);
+            if((!GC.reserved[0] && (temp < -800 || temp > 1500)) || i<0){
+                googleEnd("Sprawdz czujnik i przekaznik",0);
                 return;
             }
             char *form=out+700;
             int n=sprintf(form,"token=%s&device=%s&temperature10=%d&relayAck=%u&nonce=%s",
                 GC.token,GC.device,temp,(Const.s_WY[0].val>>i)&1,cloud.nonce);
+            if(GC.reserved[0])
+                n+=sprintf(form+n,"&sensorPort=%u&channels=%u&humidity10=%u&relayPort=%u",
+                    port,channels,humidity,GC.relay);
             length=snprintf(out,700,"POST /macros/s/%s/exec HTTP/1.1\r\nHost: script.google.com\r\n"
                 "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %d\r\n"
                 "Connection: close\r\n\r\n%s",GC.deployment,n,form);
@@ -373,7 +386,7 @@ static void googlePoll(void)
         cloud.last=cloud.started=now;
         if(!(GC.flags & GOOGLE_PANEL)){
             int value=(int16_t)mbMeasurement(33);
-            if(value < -800 || value>1500){googleEnd("P1 poza zakresem",0);return;}
+            if(!GC.reserved[0] && (value < -800 || value>1500)){googleEnd("P1 poza zakresem",0);return;}
             if(googleRelay()<0){googleEnd("Tryb przekaznika",0);return;}
         }
         if(arpMatchIp(IpMyConfig.gateway)<0){

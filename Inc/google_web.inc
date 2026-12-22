@@ -15,22 +15,27 @@ static const char googlePage[]=MB_HTTP_OK "Content-Type: text/html; charset=utf-
 "<label>Serwer DNS (IPv4)<input id=dnsG required></label>"
 "<label>Odstęp między pomiarami i odczytami poleceń (s)<input id=period type=number min=10 max=3600 required></label>"
 "<label><input id=panelG type=checkbox> Pełny panel portów (Apps Script v2)</label>"
-"<label>Przekaźnik demonstracyjny <select id=relayG></select></label>"
+"<label>Port pomiarowy <select id=sensorG></select></label>"
+"<label>Odczyt <select id=channelG></select></label>"
+"<label>Przekaźnik <select id=relayG></select></label>"
 "<label><input id=controlG type=checkbox> Zezwól na sterowanie i zapis ustawień z Google</label>"
 "<p>Pełny panel wymaga nowej wersji Apps Script. W trybie demonstracyjnym pole B2 steruje wybranym przekaźnikiem.</p>"
 "<button>Zapisz</button></fieldset></form>"
-"<script>for(let i=28;i<=33;i++)relayG.add(new Option('P'+i,i));"
+"<script>let modes='';function channels(v){let m=+modes[+sensorG.value-1]||0;channelG.replaceChildren();"
+"for(let i=1;i<=3;i++)if((m&i)===i)channelG.add(new Option(['','Temperatura','Wilgotność','Temperatura i wilgotność'][i],i));if(v)channelG.value=v}"
+"sensorG.onchange=()=>channels();function toggle(){sensorG.disabled=channelG.disabled=relayG.disabled=panelG.checked}panelG.onchange=toggle;"
+"function ports(el,v,mask,start){el.replaceChildren();for(let i=0;i<mask.length;i++)if(+mask[i]||i+start===v)el.add(new Option('P'+(i+start),i+start));el.value=v}"
 "async function loadG(save){for(let attempt=0;attempt<3;attempt++){try{msg.textContent=save?'Zapisywanie...':'Odczyt ustawien...';let h={'X-IR':'1'};if(save){let id=deploy.value.trim().replace(/^https:\\/\\/script\\.google\\.com/,'').replace(/^\\/macros\\/s\\/([\\w-]+)\\/exec$/,'$1');"
 "if(!/^[a-zA-Z0-9_-]{1,111}$/.test(id))throw Error();"
-"h['X-Google']=[id,deviceG.value,secret.value,dnsG.value,period.value,relayG.value,+onG.checked+2*controlG.checked+4*panelG.checked].join(',')}"
+"h['X-Google']=[id,deviceG.value,secret.value,dnsG.value,period.value,relayG.value,+onG.checked+2*controlG.checked+4*panelG.checked,sensorG.value,channelG.value||1].join(',')}"
 "let r=await fetch(save?'/google/set':'/google/data',{headers:h,cache:'no-store',signal:AbortSignal.timeout(6000)});"
-"if(r.status===503){msg.textContent='Trwa TLS. Spróbuj zapisać za chwilę.';return}if(!r.ok)throw Error();let [id,d,dns,t,p,f,s,n,e,v]=await r.json();"
-"deploy.value=id;deviceG.value=d;dnsG.value=dns;period.value=t;relayG.value=p;onG.checked=f&1;controlG.checked=f&2;panelG.checked=f&4;"
+"if(r.status===503){msg.textContent='Trwa TLS. Spróbuj zapisać za chwilę.';return}if(!r.ok)throw Error();let [id,d,dns,t,p,f,s,n,e,v,sp=1,ch=1,sm='1',rm='0000000100000']=await r.json();"
+"deploy.value=id;deviceG.value=d;dnsG.value=dns;period.value=t;onG.checked=f&1;controlG.checked=f&2;panelG.checked=f&4;modes=sm;ports(sensorG,sp,sm,1);channels(ch);ports(relayG,p,rm,21);toggle();"
 "secret.value='';secret.required=!id;secret.placeholder=id?'Puste pole zachowuje token':'64 znaki';"
 "info.textContent=s+' '+(e||'')+' · Udane wymiany: '+n+' · P'+p+' '+(v<0?'—':v?'ON':'OFF');"
 "fields.disabled=false;msg.textContent=save?'Zapisano':'';return}catch{if(attempt<2){await new Promise(r=>setTimeout(r,1500));continue}msg.textContent='Brak odczytu lub blad zapisu. Sprawdz polaczenie i nacisnij Odczytaj ustawienia.'}}}"
 "formG.onsubmit=e=>{e.preventDefault();loadG(true)};setTimeout(()=>loadG(false),1500)</script>";
-_Static_assert(sizeof googlePage<4000,"Google page too large");
+_Static_assert(sizeof googlePage<4900,"Google page too large");
 
 static int googleField(const char **src,char *dst,unsigned capacity,int hex)
 {
@@ -64,14 +69,24 @@ static int googleParse(const char *p,struct GoogleSettings *cfg)
     memcpy(ip,p,end-p);
     cfg->dns=smtp_ip(ip);
     p=end+1;
-    unsigned values[3]={0};
-    for(unsigned i=0;i<3;i++){
+    unsigned values[5]={0};
+    unsigned fields=0;
+    for(unsigned i=0;i<5;i++){
         if(*p<'0'||*p>'9') return 0;
         while(*p>='0' && *p<='9'){
             values[i]=values[i]*10+(*p++-'0');
             if(values[i]>(i?255:3600)) return 0;
         }
-        if(*p++!=(i==2?'\r':',')) return 0;
+        fields=i+1;
+        if(*p=='\r') break;
+        if(i==4 || *p++!=',') return 0;
+    }
+    if(fields!=3 && fields!=5) return 0;
+    if(fields==5){
+        if(!values[3] || values[3]>20 || !values[4] || values[4]>3) return 0;
+        if((values[2]&5)==1 && (googleSensorChannels(values[3])&values[4])!=values[4]) return 0;
+        cfg->reserved[0]=values[3];
+        cfg->reserved[1]=values[4];
     }
     cfg->interval=values[0];
     cfg->relay=values[1];
@@ -83,7 +98,7 @@ static int googleParse(const char *p,struct GoogleSettings *cfg)
 
 char *googleHttp(const char *request,int header)
 {
-    static char data[380];
+    static char data[440];
     const char *bad="HTTP/1.0 400 Bad Request\r\nConnection: close\r\n\r\n";
     if(!strncmp(request,"GET /google ",12)) return (char*)googlePage;
     if(!header) return (char*)bad;
@@ -117,11 +132,16 @@ char *googleHttp(const char *request,int header)
     int i=valid?googleRelay():-1;
     const char *status=!valid || !(GC.flags&1) ? "OFF" : cloud.phase ? "Wymiana" :
                        cloud.result ? cloud.result : "Oczekiwanie";
+    char sensors[21],relays[14];
+    for(unsigned p=1;p<=20;p++) sensors[p-1]='0'+googleSensorChannels(p);
+    for(unsigned p=21;p<=33;p++) relays[p-21]='0'+(panelVisible(p) && Const.s_GPIO[p-1].val==0);
+    sensors[20]=relays[13]=0;
     snprintf(data,sizeof data,MB_HTTP_OK "Content-Type: application/json\r\n\r\n"
-        "[\"%s\",\"%s\",\"%u.%u.%u.%u\",%u,%u,%u,\"%s\",%u,%u,%d]",
+        "[\"%s\",\"%s\",\"%u.%u.%u.%u\",%u,%u,%u,\"%s\",%u,%u,%d,%u,%u,\"%s\",\"%s\"]",
         valid?GC.deployment:"",valid?GC.device:"",ip>>24,(ip>>16)&255,(ip>>8)&255,ip&255,
         valid?GC.interval:60,valid?GC.relay:28,valid?GC.flags:0,status,
-        (unsigned)cloud.successes,cloud.error,i<0?-1:(Const.s_WY[0].val>>i)&1);
+        (unsigned)cloud.successes,cloud.error,i<0?-1:(Const.s_WY[0].val>>i)&1,
+        valid && GC.reserved[0]?GC.reserved[0]:1,valid && GC.reserved[1]?GC.reserved[1]:1,sensors,relays);
     return data;
 }
 #pragma GCC pop_options

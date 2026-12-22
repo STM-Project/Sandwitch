@@ -33,6 +33,7 @@ struct {
         uint16_t interval;
         uint8_t relay,flags;
         char deployment[112],device[33],token[65];
+        uint8_t reserved[2];
     } google;
     unsigned mbPort;
     struct {unsigned val; unsigned char nazwa[30];} s_GPIO[33];
@@ -132,6 +133,15 @@ void check_google_panel(void){
     assert(googlePanelReply(bad,bad+strlen(bad)) && cloud.commandResult==2);
     assert(googlePanelReply(blocked,blocked+strlen(blocked)) && cloud.commandResult==3);
     assert(!googlePanelReply(truncated,truncated+strlen(truncated)));
+    struct GoogleSettings simple;
+    Const.s_GPIO[1].val=9;
+    Const.s_GPIO[20].val=0;
+    assert(googleParse("test,dev,0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                       ",8.8.8.8,60,21,3,2,3\r", &simple));
+    assert(simple.relay==21 && simple.reserved[0]==2 && simple.reserved[1]==3);
+    Const.s_GPIO[1].val=3;
+    assert(!googleParse("test,dev,0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                        ",8.8.8.8,60,21,3,2,3\r", &simple));
     memset(Const.s_GPIO,0,sizeof Const.s_GPIO);
     Const.s_WY[0].val=0;
     memset(&cloud,0,sizeof cloud);

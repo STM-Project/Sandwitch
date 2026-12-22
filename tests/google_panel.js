@@ -13,7 +13,12 @@ const context = vm.createContext({
   PropertiesService: { getScriptProperties: () => props },
   ContentService: { createTextOutput: text => ({ setMimeType: () => text }), MimeType: { TEXT: 0 } },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
-  SpreadsheetApp: { openById: () => ({ getSheetByName: () => ({
+  SpreadsheetApp: { openById: () => ({ getSheetByName: name => name === 'Sterowanie' ? {
+    getRange: cell => ({
+      getValue: () => cell === 'A2' ? 'sandwitch' : false,
+      setValues: () => {},
+    }),
+  } : ({
     getLastRow: () => history.length+1, appendRow: row => history.push(row),
   }) }) },
 });
@@ -21,6 +26,12 @@ vm.runInContext(fs.readFileSync('cloud/google-apps-script/Code.gs','utf8'),conte
 const message = (nonce, rows, next, ack = 0, result = 0, token = props.DEVICE_TOKEN) =>
   context.doPost({ parameter: { v:'2', device:'sandwitch', token, nonce: nonce.repeat(32),
     rows, next: String(next), ack: String(ack), result: String(result) } });
+
+const simplified = {device:'sandwitch',token:props.DEVICE_TOKEN,nonce:'f'.repeat(32),
+  relayAck:'0',sensorPort:'2',channels:'2',temperature10:'32767',humidity10:'564',relayPort:'21'};
+assert.match(context.doPost({parameter:simplified}),/^STM32CLOUD1:.*:0$/);
+assert.equal(JSON.parse(props.SIMPLE_SENSOR).humidity,56.4);
+assert.equal(history.length,0);
 
 assert.equal(message('a','1,3,0,526f6f6d,,215.',2,0,0,'wrong'),'ERROR:request');
 assert.equal(message('a','1,3,0,zz,,215.',2),'ERROR:panel');

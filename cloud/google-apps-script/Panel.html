@@ -196,8 +196,8 @@ input {
     </section>
     <div class="grid" id="legacyPanel">
       <section class="card">
-        <h2>Czujnik temperatury · 1</h2>
-        <div class="sensor">
+        <h2 id="simpleHeading">Czujnik temperatury · P1</h2>
+        <div class="sensor" id="simpleTemp">
           <div class="thermo" id="thermo">
             <div class="fill" id="fill"></div>
             <div class="bulb"></div>
@@ -209,10 +209,11 @@ input {
             <div class="small">Ostatni pomiar ze STM32</div>
           </div>
         </div>
+        <div id="simpleHumidity" class="portValue" hidden></div>
       </section>
 
       <section class="card">
-        <h2>Przekaźnik · DEMO</h2>
+        <h2 id="simpleRelay">Przekaźnik · DEMO</h2>
         <div class="relay">
           <div class="lamp" id="lamp"></div>
           <strong id="relay">Brak potwierdzenia</strong>
@@ -223,13 +224,13 @@ input {
           <div class="small" id="desired">—</div>
         </div>
         <p class="small">
-          DEMO: stan w pamięci STM32, bez sterowania GPIO.
+          Sterowanie fizycznym wyjściem wymaga zezwolenia w /google Sandwitcha.
           Polecenie zostanie odebrane przy następnej wysyłce pomiaru.
         </p>
       </section>
     </div>
 
-    <section class="card chart">
+    <section class="card chart" id="tempHistory">
       <h2>Historia temperatury</h2>
       <svg id="chart" viewBox="0 0 900 200" role="img"
            aria-label="Wykres ostatnich 120 pomiarów"></svg>
@@ -349,6 +350,14 @@ function render(s) {
   $('legacyPanel').hidden = !!s.panel;
   $('fullPanel').hidden = !s.panel;
   if (s.panel) renderPorts(s.panel);
+  const sensor = s.sensor || {port:1,channels:1,humidity:null,relay:null};
+  $('simpleHeading').textContent = 'P'+sensor.port+' · '+['','Temperatura','Wilgotność','Temperatura i wilgotność'][sensor.channels];
+  $('simpleRelay').textContent = sensor.relay ? 'Przekaźnik · P'+sensor.relay : 'Przekaźnik · DEMO';
+  $('simpleTemp').hidden = !(sensor.channels & 1);
+  $('simpleHumidity').hidden = !(sensor.channels & 2);
+  $('simpleHumidity').textContent = sensor.humidity === null ? '— % RH' :
+    sensor.humidity.toLocaleString('pl-PL',{maximumFractionDigits:1})+' % RH';
+  $('tempHistory').hidden = !s.panel && !(sensor.channels & 1);
 
   $('connection').textContent = fresh
     ? 'STM32 online'

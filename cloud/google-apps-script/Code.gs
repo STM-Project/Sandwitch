@@ -65,8 +65,13 @@ function getPanelState(key) {
   const log = ss.getSheetByName('Pomiary');
   const v = control.getRange('A2:F2').getValues()[0];
   const count = Math.min(120, Math.max(0, log.getLastRow() - 1));
-  const history = count ? log.getRange(log.getLastRow() - count + 1, 1, count, 3).getValues()
-    .filter(r => r[0] instanceof Date && typeof r[2] === 'number' && Number.isFinite(r[2]))
+  const props = PropertiesService.getScriptProperties();
+  const sensor = JSON.parse(props.getProperty('SIMPLE_SENSOR') || 'null');
+  const port = sensor ? sensor.port : 1;
+  const panel = readDashboard_(props);
+  const history = count ? log.getRange(log.getLastRow() - count + 1, 1, count, 7).getValues()
+    .filter(r => ((r[6] || 1) === (panel ? 1 : port)) && r[0] instanceof Date &&
+      typeof r[2] === 'number' && Number.isFinite(r[2]))
     .map(r => [r[0].getTime(), r[2]]) : [];
   return {
     device: String(v[0]), desired: v[1] === true,
@@ -74,7 +79,7 @@ function getPanelState(key) {
     updated: v[3] instanceof Date ? v[3].getTime() : null,
     temperature: v[3] instanceof Date && typeof v[4] === 'number' && Number.isFinite(v[4]) ? v[4] : null,
     history: history,
-    panel: readDashboard_(PropertiesService.getScriptProperties())
+    panel: panel, sensor: sensor
   };
 }
 
@@ -101,14 +106,24 @@ function doPost(e) {
         !/^[0-9a-f]{32}$/.test(p.nonce || '')) return text_('ERROR:request');
     return updateDashboard_(props, p);
   }
-  // All parameter validation precedes sheet access; never log request/token.
+  // Legacy devices omit the source fields and continue to send temperature P1.
   if (!p || !token || !/^[0-9a-f]{64}$/i.test(token) || p.token !== token ||
       p.device !== device || !/^[A-Za-z0-9_-]{1,32}$/.test(p.device) ||
-      !/^[0-9a-f]{32}$/.test(p.nonce || '') ||
-      !/^-?\d{1,4}$/.test(p.temperature10 || '') ||
-      !/^[01]$/.test(p.relayAck || '')) return text_('ERROR:request');
+      !/^[0-9a-f]{32}$/.test(p.nonce || '') || !/^[01]$/.test(p.relayAck || ''))
+    return text_('ERROR:request');
+  const selected = p.sensorPort !== undefined;
+  const port = selected ? Number(p.sensorPort) : 1;
+  const channels = selected ? Number(p.channels) : 1;
+  const humidity = selected ? Number(p.humidity10) : 32767;
+  const relay = selected ? Number(p.relayPort) : null;
   const temp = Number(p.temperature10);
-  if (!Number.isInteger(temp) || temp < -800 || temp > 1500) return text_('ERROR:temperature');
+  if (!/^-?\d{1,5}$/.test(p.temperature10 || '') ||
+      (!selected && !within_(temp,-800,1500)) ||
+      (selected && (!within_(port,1,20) || !within_(channels,1,3) ||
+       !within_(relay,21,33) || !(within_(humidity,0,1000) || humidity === 32767) ||
+       !(within_(temp,-32768,32767)) || (!(channels & 1) && temp !== 32767) ||
+       (!(channels & 2) && humidity !== 32767)))) return text_('ERROR:measurement');
+  const temperature = temp === 32767 ? null : temp/10;
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return text_('ERROR:busy');
   try {
@@ -127,14 +142,17 @@ function doPost(e) {
     const ack = Number(p.relayAck);
     const now = new Date();
     control.getRange('C2:F2').setValues([[
-      ack, now, temp / 10,
+      ack, now, temperature === null ? '' : temperature,
       ack === desired ? 'DEMO - potwierdzony' : 'DEMO - oczekiwanie na potwierdzenie'
     ]]);
     // Bounded history: roughly 25-28 hours at one sample per 10 seconds.
     if (log.getLastRow() >= 10001) log.deleteRows(2, 1000);
-    log.appendRow([now, device, temp / 10, desired, ack, p.nonce]);
+    if (temperature !== null)
+      log.appendRow([now, device, temperature, desired, ack, p.nonce, port]);
     const reply = 'STM32CLOUD1:' + p.nonce + ':' + desired;
-    props.setProperties({ LAST_NONCE: p.nonce, LAST_REPLY: reply, PANEL_MODE: "1" });
+    props.setProperties({ LAST_NONCE: p.nonce, LAST_REPLY: reply, PANEL_MODE: '1',
+      SIMPLE_SENSOR: JSON.stringify(selected ? {port, channels, relay,
+        humidity: humidity === 32767 ? null : humidity/10} : null) });
     return text_(reply);
   } catch (error) {
     // No exception detail in a public endpoint response.
