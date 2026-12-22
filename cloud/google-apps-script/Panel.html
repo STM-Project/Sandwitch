@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<style>
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #e6f2ff;
+  background: #0b1423;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #18334b, transparent 65%);
+}
+main { max-width: 1080px; margin: auto; padding: 32px 20px; }
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+h1 { font-size: 25px; margin: 4px 0; }
+h2 { font-size: 18px; margin: 0 0 20px; }
+p { color: #a5bbcf; line-height: 1.6; }
+.eyebrow {
+  color: #65c8ff;
+  font-size: 12px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.badge {
+  border: 1px solid #3e5770;
+  border-radius: 24px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: #a5bbcf;
+}
+.online { color: #6ce4b0; border-color: #39765f; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.card {
+  background: linear-gradient(145deg, #1a2c40, #122134);
+  border: 1px solid #30465e;
+  border-radius: 20px;
+  padding: 26px;
+  box-shadow: 0 12px 30px #0003;
+}
+.sensor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  min-height: 230px;
+}
+.thermo {
+  position: relative;
+  width: 34px;
+  height: 180px;
+  border: 3px solid #b5c7d8;
+  border-radius: 25px;
+  background: #0a1422;
+  margin-bottom: 20px;
+}
+.fill {
+  position: absolute;
+  bottom: 0;
+  left: 5px;
+  right: 5px;
+  min-height: 4%;
+  border-radius: 15px;
+  background: var(--heat, #65c8ff);
+  transition: height .7s, background .7s;
+}
+.bulb {
+  position: absolute;
+  bottom: -22px;
+  left: -11px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 5px solid #b5c7d8;
+  background: var(--heat, #65c8ff);
+}
+.number {
+  font-size: 64px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -3px;
+}
+.unit { font-size: 25px; color: #a5bbcf; letter-spacing: 0; }
+.small { font-size: 13px; color: #a5bbcf; }
+.relay { text-align: center; padding: 12px 0; }
+.lamp {
+  width: 90px;
+  height: 90px;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  background: #344458;
+  border: 10px solid #24364b;
+  box-shadow: 0 0 0 1px #405770;
+}
+.lamp.on {
+  background: #62e5b0;
+  box-shadow: 0 0 35px #62e5b033;
+}
+.relay strong { font-size: 24px; }
+button, input {
+  font: inherit;
+  border-radius: 10px;
+  padding: 12px 18px;
+  border: 1px solid #4a6884;
+}
+button { background: #213e57; color: #e6f2ff; cursor: pointer; }
+button:hover { background: #315a7b; }
+button:disabled { opacity: .5; cursor: wait; }
+.primary { background: #247dab; border-color: #65c8ff; }
+.buttons {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 18px 0;
+}
+.chart { margin-top: 20px; }
+.chart svg { width: 100%; height: 200px; display: block; }
+.chart text { fill: #a5bbcf; font-size: 12px; }
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.error { color: #ffb5aa; min-height: 24px; }
+input {
+  background: #0b1929;
+  color: white;
+  max-width: 100%;
+  width: 420px;
+}
+#login { max-width: 600px; margin: 50px auto; }
+#login form { display: flex; gap: 12px; flex-wrap: wrap; }
+[hidden] { display: none !important; }
+#portGrid { grid-template-columns: repeat(auto-fit,minmax(230px,1fr)); gap: 14px; }
+#portGrid .card { padding: 18px; min-width: 0; overflow-wrap: anywhere; }
+.portValue { font-size: 1.55rem; margin: .45em 0; }
+#portEditor { background: #162537; color: #fff; border: 1px solid #546478;
+  border-radius: 16px; width: min(460px,calc(100% - 32px)); max-height: 85vh; }
+#portEditor::backdrop { background: #07101cc9; }
+#editorFields label { display: flex; gap: .75rem; align-items: center;
+  justify-content: space-between; margin: .45rem 0; }
+#editorFields input[type=number], #editorFields input[type=time] {
+  color: #161c25; background: #fff; border-radius: 5px; width: 7rem; }
+.days, .schedule { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem 1rem; }
+@media (max-width: 650px) {
+  .grid { grid-template-columns: 1fr; }
+  main { padding: 20px 14px; }
+  .card { padding: 22px; }
+  .number { font-size: 54px; }
+  header { align-items: flex-start; }
+  .sensor { min-height: 210px; }
+}
+</style>
+</head>
+
+<body>
+<main>
+  <header>
+    <div>
+      <div class="eyebrow">Sandwitch · panel zdalny</div>
+      <h1>Odczyty i sterowanie</h1>
+    </div>
+    <span class="badge" id="connection">Nie połączono</span>
+  </header>
+
+  <section id="login" class="card">
+    <h2>Otwórz swój panel</h2>
+    <p>Podaj klucz PANEL_KEY z właściwości projektu Apps Script.</p>
+    <form id="loginForm">
+      <input id="key" type="password" autocomplete="off"
+             required aria-label="Klucz panelu">
+      <button class="primary">Połącz</button>
+    </form>
+    <p class="small">
+      Klucz pozostaje w pamięci tej karty przeglądarki.
+      Nie wpisuj tokenu urządzenia.
+    </p>
+  </section>
+
+  <div id="dashboard" hidden>
+    <section id="fullPanel" hidden>
+      <p class="small" id="commandStatus" role="status"></p>
+      <div class="grid" id="portGrid"></div>
+      <p class="small" id="portsEmpty" hidden>Brak aktywnych portów w odebranych danych.</p>
+    </section>
+    <div class="grid" id="legacyPanel">
+      <section class="card">
+        <h2>Czujnik temperatury · 1</h2>
+        <div class="sensor">
+          <div class="thermo" id="thermo">
+            <div class="fill" id="fill"></div>
+            <div class="bulb"></div>
+          </div>
+          <div>
+            <div class="number">
+              <span id="temperature">—</span><span class="unit"> °C</span>
+            </div>
+            <div class="small">Ostatni pomiar ze STM32</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Przekaźnik · DEMO</h2>
+        <div class="relay">
+          <div class="lamp" id="lamp"></div>
+          <strong id="relay">Brak potwierdzenia</strong>
+          <div class="buttons">
+            <button id="on" type="button">Włącz</button>
+            <button id="off" type="button">Wyłącz</button>
+          </div>
+          <div class="small" id="desired">—</div>
+        </div>
+        <p class="small">
+          DEMO: stan w pamięci STM32, bez sterowania GPIO.
+          Polecenie zostanie odebrane przy następnej wysyłce pomiaru.
+        </p>
+      </section>
+    </div>
+
+    <section class="card chart">
+      <h2>Historia temperatury</h2>
+      <svg id="chart" viewBox="0 0 900 200" role="img"
+           aria-label="Wykres ostatnich 120 pomiarów"></svg>
+      <div class="small">
+        Ostatnie 120 pomiarów · czas lokalny przeglądarki
+      </div>
+    </section>
+
+    <div class="footer small">
+      <span id="updated">Brak danych</span>
+      <span>Panel: co 15 s · STM32: domyślnie co 60 s</span>
+      <button id="logout">Zamknij panel</button>
+    </div>
+  </div>
+
+  <dialog id="portEditor">
+    <h2 id="editorHeading"></h2>
+    <form id="portForm">
+      <div id="editorFields"></div>
+      <p class="small" id="editorError" role="status"></p>
+      <div class="buttons">
+        <button class="primary" type="submit">Wyślij</button>
+        <button id="cancelEditor" type="button">Anuluj</button>
+      </div>
+    </form>
+  </dialog>
+  <p id="error" class="error" role="status"></p>
+</main>
+
+<script>
+'use strict';
+
+let panelKey = '';
+let busy = false;
+let timer = null;
+
+const $ = id => document.getElementById(id);
+
+function fail(error) {
+  busy = false;
+  $('on').disabled = $('off').disabled = false;
+  $('error').textContent =
+    error.message || 'Nie udało się połączyć. Spróbuj ponownie.';
+  $('connection').textContent = 'Błąd połączenia';
+  $('connection').classList.remove('online');
+}
+
+function draw(history) {
+  const svg = $('chart');
+  svg.replaceChildren();
+
+  const ns = 'http://www.w3.org/2000/svg';
+
+  function node(tag, attrs, text) {
+    const n = document.createElementNS(ns, tag);
+    Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+    if (text !== undefined) n.textContent = text;
+    svg.append(n);
+    return n;
+  }
+
+  if (!history.length) {
+    node('text', { x: 40, y: 95 },
+      'Wykres pojawi się po pierwszym pomiarze.');
+    return;
+  }
+
+  const values = history.map(r => r[1]);
+  const lo = Math.min(...values) - 1;
+  const hi = Math.max(...values) + 1;
+  const start = history[0][0];
+  const end = history[history.length - 1][0];
+
+  for (let i = 0; i < 4; i++) {
+    const y = 20 + i * 45;
+    node('line', {
+      x1: 60, x2: 875, y1: y, y2: y, stroke: '#30465e'
+    });
+    node('text', { x: 0, y: y + 4 },
+      (hi - (hi - lo) * i / 3).toFixed(1) + '°');
+  }
+
+  const points = history.map(r => [
+    60 + (r[0] - start) / Math.max(1, end - start) * 815,
+    20 + (hi - r[1]) / (hi - lo) * 135
+  ]);
+
+  node('polyline', {
+    points: points.map(p => p.join(',')).join(' '),
+    fill: 'none',
+    stroke: '#65c8ff',
+    'stroke-width': 3
+  });
+
+  const last = points[points.length - 1];
+
+  node('circle', {
+    cx: last[0], cy: last[1], r: 4, fill: '#65c8ff'
+  });
+
+  node('text', { x: 60, y: 190 },
+    new Date(start).toLocaleTimeString());
+
+  node('text', { x: 875, y: 190, 'text-anchor': 'end' },
+    new Date(end).toLocaleTimeString());
+}
+
+function render(s) {
+  busy = false;
+  $('on').disabled = $('off').disabled = false;
+  $('error').textContent = '';
+  $('login').hidden = true;
+  $('dashboard').hidden = false;
+
+  const updated = s.panel ? s.panel.updated : s.updated;
+  const fresh = updated && Date.now() - updated < 180000;
+  $('legacyPanel').hidden = !!s.panel;
+  $('fullPanel').hidden = !s.panel;
+  if (s.panel) renderPorts(s.panel);
+
+  $('connection').textContent = fresh
+    ? 'STM32 online'
+    : updated
+      ? 'Brak świeżych danych'
+      : 'Oczekiwanie na STM32';
+
+  $('connection').classList.toggle('online', !!fresh);
+
+  $('temperature').textContent =
+    s.temperature === null ? '—' : s.temperature.toFixed(1);
+
+  const ratio = s.temperature === null
+    ? 0
+    : Math.max(0, Math.min(1, (s.temperature + 10) / 60));
+
+  $('fill').style.height = (ratio * 100) + '%';
+  $('thermo').style.setProperty(
+    '--heat', 'hsl(' + (220 * (1 - ratio)) + ',85%,65%)'
+  );
+
+  $('lamp').classList.toggle('on', s.ack === 1);
+
+  $('relay').textContent = s.ack === null
+    ? 'Brak potwierdzenia'
+    : s.ack
+      ? 'Włączony · ON'
+      : 'Wyłączony · OFF';
+
+  $('desired').textContent =
+    'Zadany: ' + (s.desired ? 'ON' : 'OFF') +
+    (s.ack === Number(s.desired)
+      ? ' · potwierdzony'
+      : ' · oczekuje na potwierdzenie STM32');
+
+  $('on').classList.toggle('primary', s.desired);
+  $('off').classList.toggle('primary', !s.desired);
+
+  $('updated').textContent = updated
+    ? 'Ostatni kontakt: ' + new Date(updated).toLocaleString()
+    : 'Brak pomiarów';
+
+  draw(s.history);
+}
+
+function refresh() {
+  if (busy || !panelKey) return;
+  busy = true;
+
+  google.script.run
+    .withSuccessHandler(render)
+    .withFailureHandler(fail)
+    .getPanelState(panelKey);
+}
+
+$('loginForm').addEventListener('submit', e => {
+  e.preventDefault();
+  panelKey = $('key').value.trim();
+  $('key').value = '';
+  refresh();
+
+  if (!timer) timer = setInterval(refresh, 15000);
+});
+
+function relay(enabled) {
+  if (busy) return;
+
+  busy = true;
+  $('on').disabled = $('off').disabled = true;
+
+  google.script.run
+    .withSuccessHandler(render)
+    .withFailureHandler(fail)
+    .setPanelRelay(panelKey, enabled);
+}
+
+$('on').onclick = () => relay(true);
+$('off').onclick = () => relay(false);
+
+$('logout').onclick = () => {
+  panelKey = '';
+  if ($('portEditor').open) $('portEditor').close();
+  clearInterval(timer);
+  timer = null;
+  $('dashboard').hidden = true;
+  $('login').hidden = false;
+  $('connection').textContent = 'Nie połączono';
+  $('connection').classList.remove('online');
+};
+
+const decoder = new TextDecoder('windows-1250');
+const kinds = {0:'Przekaźnik',1:'PWM',2:'Temperatura',3:'Pt1000',4:'Wejście cyfrowe',
+  5:'Napięcie',7:'Licznik',8:'IR',9:'Temperatura i wilgotność',10:'Timer',
+  11:'Termostat',13:'Wejście EOL'};
+const commandMessages = ['Czeka na sterownik', 'Zatwierdzone przez sterownik',
+  'Nieprawidłowa wartość', 'Sterownik zablokował zapis', 'Błąd zapisu w sterowniku',
+  'Upłynął czas oczekiwania'];
+let pending = false;
+let currentEditor = null;
+
+function label(text, input) {
+  const item = document.createElement('label');
+  item.append(text,input);
+  return item;
+}
+
+function el(tag, text, cls) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (cls) element.className = cls;
+  return element;
+}
+
+function decode(hex) {
+  return decoder.decode(Uint8Array.from((hex || '').match(/../g) || [],
+    byte => parseInt(byte,16))).trim();
+}
+
+function quantity(value, divisor, unit, missing = 32767) {
+  return value == null || value === missing ? '—' :
+    (value/divisor).toLocaleString('pl-PL',{maximumFractionDigits:2}) + (unit ? ' ' + unit : '');
+}
+
+function state(value) {
+  return value === 32767 ? '—' : value & 1 ? 'ON' : 'OFF';
+}
+
+function renderPorts(panel) {
+  const now = Date.now();
+  const cmd = panel.command;
+  pending = !!(cmd && cmd.result === 0 && cmd.expires > now);
+  $('commandStatus').textContent = cmd ?
+    'P' + cmd.port + ' · ' + commandMessages[cmd.result || (pending ? 0 : 5)] : '';
+  const grid = $('portGrid');
+  const focused = grid.contains(document.activeElement) ? document.activeElement.dataset.port : '';
+  grid.replaceChildren();
+  for (const row of panel.ports) {
+    const [port,mode,writable,name,second,value,extra] = row;
+    if (!kinds[mode]) continue;
+    const stale = now - row[row.length-1] > 180000;
+    const card = el('article',undefined,'card');
+    card.append(el('div','P'+port+' · '+kinds[mode]+(stale?' · dane sprzed ponad 3 min':''),'small'),
+                el('h2',decode(name)||kinds[mode]));
+    let reading;
+    switch (mode) {
+      case 1: reading = quantity(value,1,'%'); break;
+      case 2: case 3: case 9: reading = quantity(value,10,'°C'); break;
+      case 5: reading = quantity(value,100,'V'); break;
+      case 7: reading = quantity(value,1,'',4294967295); break;
+      default: reading = state(value);
+    }
+    card.append(el('div',reading,'portValue'));
+    if (mode === 9) card.append(el('p',(decode(second)||'Wilgotność')+' · '+quantity(extra,10,'% RH')));
+    if (mode === 5 && decode(row[7])) card.append(el('p',quantity(extra,100,decode(row[7]),-2147483648)));
+    if (mode === 13 && value !== 32767 && value & 2) card.append(el('p','Sabotaż EOL'));
+    if (mode === 7) {
+      const unit = decode(row[12]);
+      if (value !== 4294967295 && row[11] > 0) card.append(el('p',quantity(value*row[10]/row[11],1,unit)));
+      card.append(el('p',['Godzina','Dzień','Tydzień','Miesiąc']
+        .map((text,index) => text+' '+quantity(row[index+6],1,'',4294967295)).join(' · '),'small'));
+    }
+    if ((mode === 0 || mode === 1) && writable || mode === 10 || mode === 11) {
+      const button = el('button',mode === 0 || mode === 1 ? 'Steruj' : 'Ustawienia');
+      button.type = 'button';
+      button.dataset.port = String(port);
+      button.disabled = pending || now-row[row.length-1] > 15*60000;
+      button.onclick = () => openPort(row,panel.ports);
+      card.append(button);
+    }
+    grid.append(card);
+  }
+  $('portsEmpty').hidden = !!grid.childElementCount;
+  if (focused) grid.querySelector('[data-port="'+focused+'"]')?.focus();
+}
+
+function numeric(parent, text, current, low, high, step) {
+  const input = el('input');
+  input.type = 'number';
+  input.required = true;
+  input.min = low;
+  input.max = high;
+  input.step = step;
+  input.value = current;
+  parent.append(label(text,input));
+  return input;
+}
+
+function timerTime(value) {
+  if (!value) return '';
+  const seconds = value % 86400;
+  return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
+    .map(n=>String(n).padStart(2,'0')).join(':');
+}
+
+function openPort(row, ports) {
+  const [port,mode,,,,value,...settings] = row;
+  const fields = $('editorFields');
+  fields.replaceChildren();
+  $('editorError').textContent = '';
+  $('editorHeading').textContent = 'P'+port+' · '+kinds[mode];
+  const operation = {0:1,1:2,11:3,10:4}[mode];
+  let values;
+  if (mode === 0) {
+    const select = el('select');
+    select.append(new Option('Wyłącz','0'), new Option('Włącz','1'));
+    select.value = String(value === 1 ? 1 : 0);
+    fields.append(label('Przekaźnik',select));
+    values = () => [Number(select.value)];
+  } else if (mode === 1) {
+    const pwm = numeric(fields,'Wypełnienie (%)',value,0,100,1);
+    values = () => [pwm.valueAsNumber];
+  } else if (mode === 11) {
+    const [sensor,threshold,hysteresis,delay] = settings;
+    const inputPort = ports.find(p => p[0] === (sensor & 127));
+    if (!inputPort || ![2,3,9].includes(inputPort[1])) {
+      fields.append(el('p','Brak konfiguracji czujnika termostatu. Poczekaj na dane pozostałych portów.'));
+      values = null;
+    } else {
+      const pt = inputPort[1] === 3 && !(sensor & 128);
+      const scale = pt ? 1 : 16;
+      const unit = sensor & 128 ? '% RH' : '°C';
+      fields.append(el('p','Czujnik P'+(sensor & 127),'small'));
+      const target = numeric(fields,'Próg ('+unit+')',threshold/scale,pt?-999:-99.9,pt?999:99.9,'any');
+      const band = numeric(fields,'Histereza ('+unit+')',hysteresis/scale,0,pt?999:99.9,'any');
+      const wait = numeric(fields,'Zwłoka (s)',delay,0,5999,1);
+      values = () => [Math.trunc(target.valueAsNumber*scale),Math.trunc(band.valueAsNumber*scale),wait.valueAsNumber];
+    }
+  } else {
+    const days = el('div',undefined,'days');
+    const chosen = ['Pon','Wt','Śr','Czw','Pt','Sob','Ndz'].map((name,index) => {
+      const input = el('input');
+      input.type = 'checkbox';
+      input.checked = !!(settings[0] & (1<<index));
+      days.append(label(name,input));
+      return input;
+    });
+    fields.append(days,el('p','Puste pole pomija zdarzenie. 00:00:00 oznacza północ.','small'));
+    const times = el('div',undefined,'schedule');
+    const clock = settings.slice(1,9).map((value,index) => {
+      const input = el('input');
+      input.type = 'time';
+      input.step = '1';
+      input.value = timerTime(value);
+      times.append(label((index<4?'ON ':'OFF ')+(index%4+1),input));
+      return input;
+    });
+    fields.append(times);
+    values = () => [chosen.reduce((mask,day,i)=>mask|(day.checked ? 1<<i : 0),0),
+      ...clock.map(input => input.value ? input.value.split(':').reduce((n,v)=>n*60+Number(v),0)||86400 : 0)];
+  }
+  currentEditor = {operation,port,values};
+  $('portForm').querySelector('[type=submit]').disabled = !values;
+  $('portEditor').showModal();
+}
+
+$('cancelEditor').onclick = () => $('portEditor').close();
+$('portForm').onsubmit = event => {
+  event.preventDefault();
+  if (!currentEditor || !currentEditor.values || pending) return;
+  const {operation,port,values} = currentEditor;
+  const submit = $('portForm').querySelector('[type=submit]');
+  submit.disabled = true;
+  google.script.run.withSuccessHandler(() => {
+    pending = true;
+    $('portEditor').close();
+    refresh();
+  }).withFailureHandler(error => {
+    $('editorError').textContent = error.message || 'Błąd wysyłania ustawienia.';
+    submit.disabled = false;
+  }).queuePortCommand(panelKey,operation,port,values());
+};
+</script>
+</body>
+</html>

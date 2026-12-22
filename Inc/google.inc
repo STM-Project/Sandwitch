@@ -7,6 +7,8 @@ extern void SEND_arp_request(unsigned long, unsigned char *);
 extern int scopeBusy(void);
 extern char *googleRedirectBuffer(void);
 #define GOOGLE_TAG 0x474f4f31u
+#define GOOGLE_PANEL 4u
+#define GOOGLE_REPLY_LIMIT 128u
 #define GC Const.google
 #define GENGINE (&workspace.tls.client.eng)
 #define REDIRECT_HOST "script.googleusercontent.com"
@@ -15,6 +17,8 @@ enum GooglePhase { IDLE_GOOGLE, DNS_POST, DNS_GET, READY_POST, POST_GOOGLE, READ
 static struct {
     enum GooglePhase phase;
     uint32_t last, started, dnsTime, address[2], successes;
+    uint32_t commandId;
+    uint8_t commandResult, port, nextPort;
     uint16_t query, line, status, error, previousPort;
     uint8_t retries, sent, chunked, body, remaining, bodySize, location;
     char nonce[33];
@@ -23,7 +27,7 @@ static struct {
 
 static int googleValid(const struct GoogleSettings *cfg)
 {
-    return cfg->tag==GOOGLE_TAG && cfg->flags<=3 && cfg->relay>=28 && cfg->relay<=33 &&
+    return cfg->tag==GOOGLE_TAG && cfg->flags<=7 && cfg->relay>=28 && cfg->relay<=33 &&
            cfg->interval>=10 && cfg->interval<=3600 && cfg->dns &&
            cfg->deployment[0] && cfg->device[0] && !cfg->deployment[111] && !cfg->device[32] &&
            cfg->token[63] && !cfg->token[64];
@@ -73,29 +77,92 @@ static void googleConnect(unsigned redirect)
     mail.sent=mail.progress-2000;
 }
 
+#include "google_panel.inc"
+
+static int googlePanelPost(char *out)
+{
+    enum { capacity = sizeof workspace.tls.output, rowLimit = 256 };
+    unsigned port = cloud.port ? cloud.port : 1;
+    int header = snprintf(out, capacity, "POST /macros/s/%s/exec HTTP/1.1\r\nHost: script.google.com\r\n"
+        "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 0000\r\n"
+        "Connection: close\r\n\r\n", GC.deployment);
+    if(header < 0 || header >= capacity) return 0;
+    char *body = out + header;
+    int length = snprintf(body, capacity-header, "token=%s&device=%s&nonce=%s&v=2&ack=%lu&result=%u&next=00&rows=",
+        GC.token, GC.device, cloud.nonce, (unsigned long)cloud.commandId, cloud.commandResult);
+    if(length < 0 || length >= capacity-header) return 0;
+    char *row = body + length;
+    while(port <= 33 && out + capacity - row > rowLimit) row = googlePanelRow(row, port++);
+    if(row == body + length) return 0;
+    *row=0;
+    cloud.nextPort = port > 33 ? 1 : port;
+    char *next = strstr(body, "&next=") + sizeof "&next=" - 1;
+    next[0] = '0' + cloud.nextPort/10;
+    next[1] = '0' + cloud.nextPort%10;
+    unsigned size = row - body;
+    char *field = strstr(out, "Content-Length: ") + sizeof "Content-Length: " - 1;
+    for(int i=3; i>=0; i--){ field[i] = '0' + size%10; size /= 10; }
+    return row - out;
+}
+
+// Reply: STM32CLOUD2:<nonce>:0 or :id,operation,port,values.
+// IDs are positive integers of at most nine digits. A repeated ID returns
+// the previous result without touching the outputs or Flash again.
+static int googlePanelReply(const char *p, const char *end)
+{
+    if(end-p == 1 && *p == '0') return 1;
+    int32_t fields[12];
+    unsigned count=0;
+    while(p < end && count < sizeof fields/sizeof fields[0]){
+        int negative = *p == '-';
+        if(negative) p++;
+        int32_t value=0;
+        unsigned digits=0;
+        while(p < end && *p >= '0' && *p <= '9' && digits < 9){
+            value = value*10 + (*p++ - '0');
+            digits++;
+        }
+        if(!digits) return 0;
+        fields[count++] = negative ? -value : value;
+        if(p == end) break;
+        if(*p++ != ',' || p == end) return 0;
+    }
+    if(p != end || count < 4 || fields[0] <= 0) return 0;
+    unsigned code = fields[1];
+    if(count != (code == 4 ? 12 : code == 3 ? 6 : 4) || code < 1 || code > 4) return 0;
+    if((uint32_t)fields[0] != cloud.commandId){
+        cloud.commandResult = googlePanelCommand(code, fields[2], fields+3);
+        cloud.commandId = fields[0];
+    }
+    return 1;
+}
+
 static void googleWrite(void)
 {
     if(cloud.sent){write_app();return;}
     char *out=workspace.tls.output;
     int length;
     if(cloud.phase==POST_GOOGLE){
-        int temp=(int16_t)mbMeasurement(33);
-        int i=googleRelay();
-        if(temp < -800 || temp > 1500 || i<0){
-            googleEnd("Sprawdz P1 i przekaznik",0);
-            return;
-        }
         unsigned char random[16];
         br_hmac_drbg_generate(&GENGINE->rng,random,sizeof random);
         for(unsigned j=0;j<16;j++) sprintf(cloud.nonce+2*j,"%02x",random[j]);
-        char *form=out+700;
-        int n=sprintf(form,"token=%s&device=%s&temperature10=%d&relayAck=%u&nonce=%s",
-            GC.token,GC.device,temp,(Const.s_WY[0].val>>i)&1,cloud.nonce);
-        length=snprintf(out,700,"POST /macros/s/%s/exec HTTP/1.1\r\nHost: script.google.com\r\n"
-            "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %d\r\n"
-            "Connection: close\r\n\r\n%s",GC.deployment,n,form);
-        memset(form,0,400);
-        if(length>=700){googleEnd("POST",0);return;}
+        if(GC.flags & GOOGLE_PANEL) length=googlePanelPost(out);
+        else {
+            int temp=(int16_t)mbMeasurement(33);
+            int i=googleRelay();
+            if(temp < -800 || temp > 1500 || i<0){
+                googleEnd("Sprawdz P1 i przekaznik",0);
+                return;
+            }
+            char *form=out+700;
+            int n=sprintf(form,"token=%s&device=%s&temperature10=%d&relayAck=%u&nonce=%s",
+                GC.token,GC.device,temp,(Const.s_WY[0].val>>i)&1,cloud.nonce);
+            length=snprintf(out,700,"POST /macros/s/%s/exec HTTP/1.1\r\nHost: script.google.com\r\n"
+                "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %d\r\n"
+                "Connection: close\r\n\r\n%s",GC.deployment,n,form);
+            memset(form,0,400);
+            if(length>=700){googleEnd("POST",0);return;}
+        }
     }else{
         length=snprintf(out,1100,"GET %s HTTP/1.1\r\nHost: " REDIRECT_HOST "\r\nConnection: close\r\n\r\n",googleRedirectBuffer());
     }
@@ -109,6 +176,17 @@ static void googleWrite(void)
 static void googleApply(void)
 {
     char *s=workspace.tls.output;
+    if(GC.flags & GOOGLE_PANEL){
+        if(cloud.bodySize < 46 || memcmp(s,"STM32CLOUD2:",12) || memcmp(s+12,cloud.nonce,32) ||
+           s[44] != ':' || !googlePanelReply(s+45,s+cloud.bodySize)){
+            googleEnd("Odpowiedz Apps Script",0);
+            return;
+        }
+        cloud.port=cloud.nextPort;
+        cloud.successes++;
+        googleEnd("OK",0);
+        return;
+    }
     if(cloud.bodySize!=46 || memcmp(s,"STM32CLOUD1:",12) || memcmp(s+12,cloud.nonce,32) ||
        s[44]!=':' || (s[45]!='0' && s[45]!='1')){
         googleEnd("Odpowiedz Apps Script",0);
@@ -144,7 +222,7 @@ static int googleHeader(char *line)
             if(!cloud.location) return 0;
             cloud.phase=READY_GET;
         }else if(cloud.chunked && !cloud.remaining) cloud.body=1;
-        else if(!cloud.chunked && cloud.remaining==46) cloud.body=2;
+        else if(!cloud.chunked && cloud.remaining) cloud.body=2;
         else return 0;
     }else if(!strncasecmp(line,"Location:",9)){
         char *url=line+9;
@@ -157,8 +235,12 @@ static int googleHeader(char *line)
         strcpy(googleRedirectBuffer(),path);
         cloud.location=1;
     }else if(cloud.status==200 && !strncasecmp(line,"Content-Length:",15)){
-        if(cloud.remaining || atoi(line+15)!=46) return 0;
-        cloud.remaining=46;
+        const char *start=line+15;
+        char *end;
+        unsigned long length=strtoul(start,&end,10);
+        if(cloud.remaining || end==start || *end || length<46 ||
+           length>((GC.flags & GOOGLE_PANEL) ? GOOGLE_REPLY_LIMIT : 46)) return 0;
+        cloud.remaining=length;
     }else if(cloud.status==200 && !strncasecmp(line,"Transfer-Encoding:",18)){
         char *value=line+18;
         while(*value==' ') value++;
@@ -182,9 +264,9 @@ static void googleRead(const unsigned char *data,size_t size)
             }
             continue;
         }
-        char *line=buf+64;
+        char *line=buf+GOOGLE_REPLY_LIMIT;
         if(c!='\n'){
-            if(cloud.line<1034) line[cloud.line++]=c;
+            if(cloud.line<sizeof workspace.tls.output-GOOGLE_REPLY_LIMIT-1) line[cloud.line++]=c;
             else if(cloud.body || !strncasecmp(line,"Location:",9)) goto bad;
             continue;
         }
@@ -203,7 +285,7 @@ static void googleRead(const unsigned char *data,size_t size)
         }else{
             char *end;
             unsigned long n=strtoul(line,&end,16);
-            if(end==line || *end || n>46u-cloud.bodySize) goto bad;
+            if(end==line || *end || n>((GC.flags & GOOGLE_PANEL) ? GOOGLE_REPLY_LIMIT : 46u)-cloud.bodySize) goto bad;
             cloud.remaining=n;
             cloud.body=n ? 2 : 4;
         }
@@ -289,9 +371,11 @@ static void googlePoll(void)
         if(cloud.result && now-cloud.last<GC.interval*1000u) return;
         if(!IpMyConfig.ip || !IpMyConfig.gateway || smtps_busy || email_enc || http_wstrz || scopeBusy()) return;
         cloud.last=cloud.started=now;
-        int value=(int16_t)mbMeasurement(33);
-        if(value < -800 || value>1500){googleEnd("P1 poza zakresem",0);return;}
-        if(googleRelay()<0){googleEnd("Tryb przekaznika",0);return;}
+        if(!(GC.flags & GOOGLE_PANEL)){
+            int value=(int16_t)mbMeasurement(33);
+            if(value < -800 || value>1500){googleEnd("P1 poza zakresem",0);return;}
+            if(googleRelay()<0){googleEnd("Tryb przekaznika",0);return;}
+        }
         if(arpMatchIp(IpMyConfig.gateway)<0){
             SEND_arp_request(IpMyConfig.gateway,Operation_DATA_SRAM);
         }

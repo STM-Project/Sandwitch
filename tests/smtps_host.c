@@ -14,6 +14,14 @@ struct netEthHeader {unsigned char dummy[14];};
 Workspace workspace;
 int http_wstrz;
 void scope_suspend(void){}
+#define _Size_we 18
+struct __attribute__((packed)) s_termostat {int16_t prog,hist; uint16_t nr_temp,czas_reak; uint8_t akt;};
+struct __attribute__((packed)) s_timer {
+    uint32_t godzON1,godzON2,godzON3,godzON4,godzOF1,godzOF2,godzOF3,godzOF4;
+    uint8_t akt;
+};
+static struct { uint8_t wsk_termost[13]; uint16_t delay_termost[13]; } Var;
+static unsigned char t_we[_Size_we];
 struct s_skrzynki { unsigned char ip[17],nad[41],has[41],odb1[41],odb2[41],odb3[41],odb4[41],odb5[41],odb6[41],odb7[41],odb8[41],port[6]; };
 struct {
     struct s_skrzynki s_Email[1];
@@ -27,7 +35,14 @@ struct {
         char deployment[112],device[33],token[65];
     } google;
     unsigned mbPort;
-    struct {unsigned val;} s_GPIO[33],s_WY[1];
+    struct {unsigned val; unsigned char nazwa[30];} s_GPIO[33];
+    struct {uint16_t val;} s_WY[1];
+    struct {unsigned char nazwa[30];} s_PK[13],s_WE[_Size_we],s_Czujki[36];
+    struct {unsigned duty;} s_PWM[3];
+    struct {unsigned char jm[6];} s_TT[2];
+    struct {unsigned char jedn[6];} s_Imp[4];
+    struct s_timer s_Tim[13];
+    struct s_termostat s_Term[13];
 } Const={.s_Email={{"192.0.2.1","login@test","secret","to@test"}}};
 struct {uint32_t ip,gateway,netmask;} IpMyConfig={0xc0000202};
 int email_enc,adr_flash_read,adr_flash_2,RapAddr,delay_funkc[32],wybor_bitowy,debug_smtp,retremail,wysylka_mail;
@@ -65,21 +80,70 @@ static int scopeBusy(void){return 0;}
 static char *googleRedirectBuffer(void){static char path[820];return path;}
 static unsigned mbGet(const uint8_t *p){return 256*p[0]+p[1];}
 static void mbPut(uint8_t *p,unsigned v){p[0]=v>>8;p[1]=v;}
-static int mbMeasurement(unsigned a){assert(a==33);return 215;}
+static unsigned mbMeasurement(unsigned a){return a==33 ? 215 : 32767;}
 static int panelVisible(unsigned p){return 1;}
-static int mbOutput(unsigned p){return p-28;}
-static int mbWritable(unsigned p){return p==28;}
+static int mbOutput(unsigned p){return p==28 ? 0 : p<21 ? -1 : (p-20)%13;}
+static int mbWritable(unsigned p){return p==28 || p==21;}
+static int WyszukajNrCzujkiDlaPortu(unsigned p){return -1;}
+static int WyszukajNrCzujkiDlaPortu_2(unsigned p){return -1;}
+static void GPIO_PWM(int i){assert(!i);}
 static int GPIO_PK(int i){assert(!i);return 1;}
 void SEND_arp_request(unsigned long ip,unsigned char *frame){assert(0);}
 #define arpMatchIp(addr) 1
 #define udpSend(...)
 #include "google.inc"
 #include "google_web.inc"
-void start_cloud(void){
+void check_google_panel(void){
+    GC.flags=7;
+    strcpy(GC.deployment,"example");
+    strcpy(GC.device,"test");
+    Const.s_GPIO[0].val=3;
+    memcpy(Const.s_GPIO[0].nazwa,"Room",4);
+    Const.s_GPIO[20].val=1;
+    Const.s_GPIO[27].val=0;
+    Const.s_GPIO[28].val=10;
+    Const.s_GPIO[29].val=11;
+    char *frame=workspace.tls.output;
+    for(unsigned port=2; port<=16; ++port)
+        memset(Const.s_GPIO[port-1].nazwa,'A',30);
+    for(unsigned port=1; port<=33; ++port){
+        cloud.port=port;
+        int n=googlePanelPost(frame);
+        char *body=strstr(frame,"\r\n\r\n")+4;
+        assert(n>0 && n<sizeof workspace.tls.output && cloud.nextPort>=1 && cloud.nextPort<=33);
+        assert(atoi(strstr(frame,"Content-Length: ")+16)==n-(body-frame));
+        if(port==1) assert(cloud.nextPort>1 && strstr(body,"&rows=1,3,0,526f6f6d,,215."));
+    }
+    const char *replies[]={"1,1,28,1","2,2,21,75","3,3,30,320,16,5",
+                           "4,4,29,127,86400,0,0,0,3600,0,0,0"};
+    for(unsigned i=0; i<4; i++){
+        const char *reply=replies[i];
+        assert(googlePanelReply(reply,reply+strlen(reply)));
+        assert(cloud.commandId==i+1 && cloud.commandResult==1);
+    }
+    assert(Const.s_WY[0].val==1 && Const.s_PWM[0].duty==75);
+    assert(Const.s_Term[10].prog==320 && Const.s_Term[10].hist==16);
+    assert(Const.s_Tim[9].godzON1==86400 && Const.s_Tim[9].godzOF1==3600);
+    const char *duplicate="2,2,21,0";
+    cloud.commandId=2;
+    assert(googlePanelReply(duplicate,duplicate+strlen(duplicate)));
+    assert(Const.s_PWM[0].duty==75);
+    const char *bad="5,2,21,101", *blocked="6,1,29,0", *truncated="7,4,29,127";
+    assert(googlePanelReply(bad,bad+strlen(bad)) && cloud.commandResult==2);
+    assert(googlePanelReply(blocked,blocked+strlen(blocked)) && cloud.commandResult==3);
+    assert(!googlePanelReply(truncated,truncated+strlen(truncated)));
+    memset(Const.s_GPIO,0,sizeof Const.s_GPIO);
+    Const.s_WY[0].val=0;
+    memset(&cloud,0,sizeof cloud);
+    memset(&GC,0,sizeof GC);
+    memset(&workspace,0,sizeof workspace);
+}
+void start_cloud_mode(unsigned flags){
     now+=61000;
-    const char *request="GET /google/set HTTP/1.1\r\nX-Google: test,dev,"
+    char request[220];
+    snprintf(request,sizeof request,"GET /google/set HTTP/1.1\r\nX-Google: test,dev,"
         "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        ",8.8.8.8,60,28,3\r\n\r\n";
+        ",8.8.8.8,60,28,%u\r\n\r\n",flags);
     assert(strstr(googleHttp(request,0),"400"));
     char *result=googleHttp(request,1);
     assert(strstr(result,"200") && !strstr(result,"0123456789abcdef"));
@@ -100,6 +164,8 @@ void start_cloud(void){
     }
     assert(googleActive && cloud.phase==POST_GOOGLE);
 }
+void start_cloud(void){start_cloud_mode(3);}
+int cloud_ack(void){return cloud.commandId==42 && cloud.commandResult==1;}
 int cloud_state(void){return Const.s_WY[0].val;}
 void follow_google(void){assert(cloud.phase==READY_GET);googlePoll();}
 

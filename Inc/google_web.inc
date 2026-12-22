@@ -8,23 +8,24 @@ static const char googlePage[]=MB_HTTP_OK "Content-Type: text/html; charset=utf-
 "input:not([type=checkbox]){display:block;width:96%}button,a{color:white;background:#126396;border:0;border-radius:9px;padding:10px;font:inherit}</style>"
 "<a href=/main>Menu</a><h2>Arkusze Google · Ethernet</h2><p id=info></p><p id=msg></p><button type=button onclick=loadG(false)>Odczytaj ustawienia</button>"
 "<form id=formG autocomplete=off><fieldset id=fields disabled>"
-"<label><input id=onG type=checkbox> Włącz wysyłanie temperatury P1 i stanu przekaźnika</label>"
+"<label><input id=onG type=checkbox> Włącz połączenie z Google</label>"
 "<label>Adres wdrożenia /exec lub identyfikator<input id=deploy required></label>"
 "<label>DEVICE_ID<input id=deviceG maxlength=32 required pattern='[A-Za-z0-9_\\-]+'></label>"
 "<label>DEVICE_TOKEN<input id=secret type=password autocomplete=new-password pattern='[a-fA-F0-9]{64}'></label>"
 "<label>Serwer DNS (IPv4)<input id=dnsG required></label>"
 "<label>Odstęp między pomiarami i odczytami poleceń (s)<input id=period type=number min=10 max=3600 required></label>"
-"<label>Przekaźnik <select id=relayG></select></label>"
-"<label><input id=controlG type=checkbox> Steruj wyjściem według Sterowanie!B2</label>"
-"<p>Po włączeniu sterowania B2 ustawia fizyczny przekaźnik. C2 pokazuje stan przy kolejnej wysyłce. Zakres skryptu od −80 do 150°C.</p>"
+"<label><input id=panelG type=checkbox> Pełny panel portów (Apps Script v2)</label>"
+"<label>Przekaźnik demonstracyjny <select id=relayG></select></label>"
+"<label><input id=controlG type=checkbox> Zezwól na sterowanie i zapis ustawień z Google</label>"
+"<p>Pełny panel wymaga nowej wersji Apps Script. W trybie demonstracyjnym pole B2 steruje wybranym przekaźnikiem.</p>"
 "<button>Zapisz</button></fieldset></form>"
 "<script>for(let i=28;i<=33;i++)relayG.add(new Option('P'+i,i));"
 "async function loadG(save){for(let attempt=0;attempt<3;attempt++){try{msg.textContent=save?'Zapisywanie...':'Odczyt ustawien...';let h={'X-IR':'1'};if(save){let id=deploy.value.trim().replace(/^https:\\/\\/script\\.google\\.com/,'').replace(/^\\/macros\\/s\\/([\\w-]+)\\/exec$/,'$1');"
 "if(!/^[a-zA-Z0-9_-]{1,111}$/.test(id))throw Error();"
-"h['X-Google']=[id,deviceG.value,secret.value,dnsG.value,period.value,relayG.value,+onG.checked+2*controlG.checked].join(',')}"
+"h['X-Google']=[id,deviceG.value,secret.value,dnsG.value,period.value,relayG.value,+onG.checked+2*controlG.checked+4*panelG.checked].join(',')}"
 "let r=await fetch(save?'/google/set':'/google/data',{headers:h,cache:'no-store',signal:AbortSignal.timeout(6000)});"
 "if(r.status===503){msg.textContent='Trwa TLS. Spróbuj zapisać za chwilę.';return}if(!r.ok)throw Error();let [id,d,dns,t,p,f,s,n,e,v]=await r.json();"
-"deploy.value=id;deviceG.value=d;dnsG.value=dns;period.value=t;relayG.value=p;onG.checked=f&1;controlG.checked=f&2;"
+"deploy.value=id;deviceG.value=d;dnsG.value=dns;period.value=t;relayG.value=p;onG.checked=f&1;controlG.checked=f&2;panelG.checked=f&4;"
 "secret.value='';secret.required=!id;secret.placeholder=id?'Puste pole zachowuje token':'64 znaki';"
 "info.textContent=s+' '+(e||'')+' · Udane wymiany: '+n+' · P'+p+' '+(v<0?'—':v?'ON':'OFF');"
 "fields.disabled=false;msg.textContent=save?'Zapisano':'';return}catch{if(attempt<2){await new Promise(r=>setTimeout(r,1500));continue}msg.textContent='Brak odczytu lub blad zapisu. Sprawdz polaczenie i nacisnij Odczytaj ustawienia.'}}}"
@@ -75,7 +76,7 @@ static int googleParse(const char *p,struct GoogleSettings *cfg)
     cfg->interval=values[0];
     cfg->relay=values[1];
     cfg->flags=values[2];
-    return googleValid(cfg) && (!(cfg->flags&1) ||
+    return googleValid(cfg) && (!(cfg->flags&1) || (cfg->flags & GOOGLE_PANEL) ||
         (panelVisible(cfg->relay) && !Const.s_GPIO[cfg->relay-1].val &&
          (!(cfg->flags&2) || mbWritable(cfg->relay))));
 }
