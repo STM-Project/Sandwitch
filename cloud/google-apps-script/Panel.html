@@ -124,6 +124,10 @@ button:disabled { opacity: .5; cursor: wait; }
 }
 .chart { margin-top: 20px; }
 .chart svg { width: 100%; height: 200px; display: block; }
+.chart-choices { display: flex; flex-wrap: wrap; gap: .55rem 1rem; margin-bottom: 12px; }
+.chart-choices label { display: flex; align-items: center; gap: .4rem; overflow-wrap: anywhere; }
+.chart-choices input { width: 1rem; height: 1rem; padding: 0; margin: 0; flex: none; }
+.chart-key { width: .75rem; height: .75rem; border-radius: 50%; flex: none; }
 .chart text { fill: #a5bbcf; font-size: 12px; }
 .footer {
   display: flex;
@@ -238,11 +242,12 @@ input {
     </div>
 
     <section class="card chart" id="tempHistory">
-      <h2>Historia temperatury</h2>
+      <h2 id="chartTitle">Historia temperatury</h2>
+      <div id="chartChoices" class="chart-choices" hidden></div>
       <svg id="chart" viewBox="0 0 900 200" role="img"
            aria-label="Wykres ostatnich 120 pomiarów"></svg>
       <div class="small">
-        Ostatnie 120 pomiarów · czas lokalny przeglądarki
+        Do 120 pomiarów na przebieg · czas lokalny przeglądarki
       </div>
     </section>
 
@@ -285,7 +290,57 @@ function fail(error) {
   $('connection').classList.remove('online');
 }
 
-function draw(history) {
+const selectedSeries = new Set();
+let chartStarted = false;
+
+function renderChart(state) {
+  const choices = $('chartChoices');
+  choices.hidden = !state.panel;
+  $('chartTitle').textContent = state.panel ? 'Historia czujników' : 'Historia temperatury';
+  if (!state.panel) {
+    draw([{kind:'T', color:'#65c8ff', points:state.history}]);
+    return;
+  }
+  const lines = [];
+  for (const [port,mode,,name,second] of state.panel.ports) {
+    if (![2,3,9].includes(mode)) continue;
+    for (const kind of (mode === 9 ? ['T','H'] : ['T'])) {
+      const key = port+kind;
+      const title = kind === 'T' ? 'Temperatura' : 'Wilgotność';
+      const source = decode(kind === 'T' ? name : second);
+      const color = 'hsl('+Math.round(((port*2+(kind === 'H' ? 1 : 0))*137.508)%360)+', 85%, 68%)';
+      lines.push({key,kind,color,title:'P'+port+' · '+title+(source?' · '+source:''),
+        points:(state.series || {})[key] || (key === '1T' ? state.history : [])});
+    }
+  }
+  if (!chartStarted && lines.length) {
+    selectedSeries.add((lines.find(line => line.points.length) || lines[0]).key);
+    chartStarted = true;
+  }
+  const active = document.activeElement?.dataset.series;
+  const update = () => draw(lines.filter(line => selectedSeries.has(line.key)));
+  choices.replaceChildren();
+  for (const line of lines) {
+    const input = el('input');
+    input.type = 'checkbox';
+    input.dataset.series = line.key;
+    input.checked = selectedSeries.has(line.key);
+    input.onchange = () => {
+      if (input.checked) selectedSeries.add(line.key);
+      else selectedSeries.delete(line.key);
+      update();
+    };
+    const dot = el('span',undefined,'chart-key');
+    dot.style.backgroundColor = line.color;
+    const item = el('label');
+    item.append(input,dot,line.title);
+    choices.append(item);
+    if (active === line.key) input.focus({preventScroll:true});
+  }
+  update();
+}
+
+function draw(lines) {
   const svg = $('chart');
   svg.replaceChildren();
 
@@ -299,44 +354,39 @@ function draw(history) {
     return n;
   }
 
-  if (!history.length) {
-    node('text', { x: 40, y: 95 },
-      'Wykres pojawi się po pierwszym pomiarze.');
+  const visible = lines.filter(line => line.points.length);
+  if (!visible.length) {
+    node('text', { x: 40, y: 95 }, lines.length ?
+      'Wykres pojawi się po pierwszym pomiarze.' : 'Wybierz przebiegi nad wykresem.');
     return;
   }
 
-  const values = history.map(r => r[1]);
-  const lo = Math.min(...values) - 1;
-  const hi = Math.max(...values) + 1;
-  const start = history[0][0];
-  const end = history[history.length - 1][0];
+  const time = visible.flatMap(line => line.points.map(point => point[0]));
+  const start = Math.min(...time);
+  const end = Math.max(...time);
+  const temperature = visible.filter(line => line.kind === 'T').flatMap(line => line.points.map(p => p[1]));
+  const lo = temperature.length ? Math.min(...temperature)-1 : 0;
+  const hi = temperature.length ? Math.max(...temperature)+1 : 100;
+  const humidity = visible.some(line => line.kind === 'H');
+  const left = 65, right = 830;
 
-  for (let i = 0; i < 4; i++) {
-    const y = 20 + i * 45;
-    node('line', {
-      x1: 60, x2: 875, y1: y, y2: y, stroke: '#30465e'
-    });
-    node('text', { x: 0, y: y + 4 },
-      (hi - (hi - lo) * i / 3).toFixed(1) + '°');
+  for (let i = 0; i <= 4; i++) {
+    const y = 20 + i * 36;
+    node('line',{x1:left,x2:right,y1:y,y2:y,stroke:'#30465e'});
+    if (temperature.length) node('text',{x:left-8,y:y+4,'text-anchor':'end'},
+      (hi-(hi-lo)*i/4).toFixed(1)+' °C');
+    if (humidity) node('text',{x:right+8,y:y+4},(100-25*i)+' % RH');
   }
-
-  const points = history.map(r => [
-    60 + (r[0] - start) / Math.max(1, end - start) * 815,
-    20 + (hi - r[1]) / (hi - lo) * 135
-  ]);
-
-  node('polyline', {
-    points: points.map(p => p.join(',')).join(' '),
-    fill: 'none',
-    stroke: '#65c8ff',
-    'stroke-width': 3
-  });
-
-  const last = points[points.length - 1];
-
-  node('circle', {
-    cx: last[0], cy: last[1], r: 4, fill: '#65c8ff'
-  });
+  for (const {kind,color,points} of visible) {
+    const coordinates = points.map(([t,v]) => [
+      left+(t-start)/Math.max(1,end-start)*(right-left),
+      20+(kind === 'H' ? (100-v)/100 : (hi-v)/(hi-lo))*144
+    ]);
+    node('polyline',{points:coordinates.map(p=>p.join(',')).join(' '),
+      fill:'none',stroke:color,'stroke-width':3});
+    const [cx,cy] = coordinates[coordinates.length-1];
+    node('circle',{cx,cy,r:4,fill:color});
+  }
 
   node('text', { x: 60, y: 190 },
     new Date(start).toLocaleTimeString());
@@ -405,7 +455,7 @@ function render(s) {
     ? 'Ostatni kontakt: ' + new Date(updated).toLocaleString()
     : 'Brak pomiarów';
 
-  draw(s.history);
+  renderChart(s);
 }
 
 function refresh() {

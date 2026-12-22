@@ -8,19 +8,31 @@ const props = {
   getProperty(key) { return this[key] || null; },
   setProperties(values) { Object.assign(this, values); },
 };
-const history = [];
+const history = [], portHistory = [];
+let hasPortHistory = false;
+const log = rows => ({
+  getLastRow: () => rows.length,
+  appendRow: row => rows.push(row),
+  getRange: (start, column, count, width) => ({
+    getValues: () => rows.slice(start-1,start-1+count).map(row => row.slice(column-1,column-1+width)),
+  }),
+});
+const fakeSpreadsheet = {
+  insertSheet() { hasPortHistory = true; return log(portHistory); },
+  getSheetByName(name) {
+    if (name === 'Historia portów') return hasPortHistory ? log(portHistory) : null;
+    if (name !== 'Sterowanie') return log(history);
+    return {getRange: cell => ({
+      getValue: () => cell === 'A2' ? 'sandwitch' : false,
+      setValues: () => {},
+    })};
+  },
+};
 const context = vm.createContext({
   PropertiesService: { getScriptProperties: () => props },
   ContentService: { createTextOutput: text => ({ setMimeType: () => text }), MimeType: { TEXT: 0 } },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
-  SpreadsheetApp: { openById: () => ({ getSheetByName: name => name === 'Sterowanie' ? {
-    getRange: cell => ({
-      getValue: () => cell === 'A2' ? 'sandwitch' : false,
-      setValues: () => {},
-    }),
-  } : ({
-    getLastRow: () => history.length+1, appendRow: row => history.push(row),
-  }) }) },
+  SpreadsheetApp: {openById: () => fakeSpreadsheet},
 });
 vm.runInContext(fs.readFileSync('cloud/google-apps-script/Code.gs','utf8'),context);
 const message = (nonce, rows, next, ack = 0, result = 0, token = props.DEVICE_TOKEN) =>
@@ -35,9 +47,10 @@ assert.equal(history.length,0);
 
 assert.equal(message('a','1,3,0,526f6f6d,,215.',2,0,0,'wrong'),'ERROR:request');
 assert.equal(message('a','1,3,0,zz,,215.',2),'ERROR:panel');
-assert.match(message('a','1,3,0,526f6f6d,,215.',2),/:0$/);
-assert.match(message('a','1,3,0,526f6f6d,,215.',2),/:0$/);
-assert.equal(history.length,1);
+assert.match(message('a','1,3,0,526f6f6d,,215.2,9,0,444854,5248,234,564.',3),/:0$/);
+assert.match(message('a','1,3,0,526f6f6d,,215.2,9,0,444854,5248,234,564.',3),/:0$/);
+assert.equal(portHistory.length,2);
+assert.equal(context.readSeries_(fakeSpreadsheet)['2H'][0][1],56.4);
 assert.match(message('b','21,1,1,46616e,,25.22,0,1,4c616d70,,0.23,10,0,,,0,1,86400,0,0,0,3600,0,0,0.24,11,0,,,0,1,22,1,5.',25),/:0$/);
 
 (async () => {
@@ -46,7 +59,7 @@ assert.match(message('b','21,1,1,46616e,,25.22,0,1,4c616d70,,0.23,10,0,,,0,1,864
     const page = await browser.newPage();
     await page.exposeFunction('remote', (method,args) => {
       if (method === 'queuePortCommand') return context.queuePortCommand(...args);
-      return { history:[], temperature:null, ack:null, panel:context.readDashboard_(props) };
+      return { history:[], temperature:null, ack:null, panel:context.readDashboard_(props), series:context.readSeries_(fakeSpreadsheet) };
     });
     await page.addInitScript(() => {
       globalThis.google = {script:{get run(){
@@ -66,6 +79,14 @@ assert.match(message('b','21,1,1,46616e,,25.22,0,1,4c616d70,,0.23,10,0,,,0,1,864
     await page.locator('#key').fill('test');
     await page.getByRole('button',{name:'Połącz'}).click();
     await page.getByRole('heading',{name:'Room'}).waitFor();
+    await page.getByRole('checkbox',{name:'P2 · Temperatura · DHT'}).check();
+    await page.getByRole('checkbox',{name:'P2 · Wilgotność · RH'}).check();
+    const strokes = await page.locator('#chart polyline').evaluateAll(lines => lines.map(line => line.getAttribute('stroke')));
+    assert.equal(strokes.length,3);
+    assert.equal(new Set(strokes).size,3);
+    assert.equal(await page.locator('#chart').getByText('100 % RH',{exact:true}).count(),1);
+    await page.getByRole('checkbox',{name:'P2 · Temperatura · DHT'}).uncheck();
+    assert.equal(await page.locator('#chart polyline').count(),2);
     await page.getByRole('article').filter({hasText:'P21'}).getByRole('button',{name:'Steruj'}).click();
     await page.getByLabel('Wypełnienie (%)').fill('75');
     await page.getByRole('button',{name:'Wyślij'}).click();

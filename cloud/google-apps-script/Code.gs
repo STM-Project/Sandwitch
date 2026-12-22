@@ -79,7 +79,7 @@ function getPanelState(key) {
     updated: v[3] instanceof Date ? v[3].getTime() : null,
     temperature: v[3] instanceof Date && typeof v[4] === 'number' && Number.isFinite(v[4]) ? v[4] : null,
     history: history,
-    panel: panel, sensor: sensor
+    panel: panel, sensor: sensor, series: panel ? readSeries_(ss) : {}
   };
 }
 
@@ -207,6 +207,23 @@ function parseRows_(data, next) {
   return (rows[rows.length-1][0] % 33)+1 === next ? rows : null;
 }
 
+function readSeries_(ss) {
+  const log = ss.getSheetByName('Historia portów');
+  const count = log ? Math.min(480, Math.max(0, log.getLastRow()-1)) : 0;
+  const series = {};
+  if (!count) return series;
+  const rows = log.getRange(log.getLastRow()-count+1,1,count,2).getValues();
+  for (const [time, packed] of rows) {
+    if (!(time instanceof Date) || !packed) continue;
+    for (const [key,value] of Object.entries(JSON.parse(packed))) {
+      if (!series[key]) series[key] = [];
+      series[key].push([time.getTime(),value]);
+    }
+  }
+  for (const key of Object.keys(series)) series[key] = series[key].slice(-120);
+  return series;
+}
+
 function updateDashboard_(props, p) {
   const rows = parseRows_(p.rows,Number(p.next));
   const ack = Number(p.ack), result = Number(p.result);
@@ -234,14 +251,21 @@ function updateDashboard_(props, p) {
       else payload = [command.id, command.operation, command.port, ...command.values].join(',');
     }
 
-    const p1 = rows.find(row => row[0] === 1 && [2,3,9].includes(row[1]));
-    if (p1 && p1[5] !== 32767) {
+    const samples = {};
+    for (const [port,mode,,,,temp,humidity] of rows) {
+      if (![2,3,9].includes(mode)) continue;
+      if (temp !== 32767) samples[port+'T'] = temp/10;
+      if (mode === 9 && humidity !== 32767) samples[port+'H'] = humidity/10;
+    }
+    if (Object.keys(samples).length) {
       const ss = SpreadsheetApp.openById(props.getProperty('SHEET_ID'));
-      const log = ss.getSheetByName('Pomiary');
-      if (log) {
-        if (log.getLastRow() >= 10001) log.deleteRows(2,1000);
-        log.appendRow([new Date(now),p.device,p1[5]/10,'','',p.nonce]);
+      let log = ss.getSheetByName('Historia portów');
+      if (!log) {
+        log = ss.insertSheet('Historia portów');
+        log.appendRow(['Czas serwera', 'Pomiary', 'Id pomiaru']);
       }
+      if (log.getLastRow() >= 10001) log.deleteRows(2,1000);
+      log.appendRow([new Date(now),JSON.stringify(samples),p.nonce]);
     }
     const reply = 'STM32CLOUD2:' + p.nonce + ':' + payload;
     props.setProperties({
