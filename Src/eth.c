@@ -3413,6 +3413,7 @@ for(i=0;i<_Size_imp;i++)
 
 
 						//sprintf(&Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN + ((packet->tcp.headlen>>4)*4) + iterix], "00:00:30 &nbsp;00/01/01--1000000010 0010000110 +11.10 11A0 +22.20 22A0 +33.31 33A1 +44.40 44A0 +55.50 55A0 +66.60 66A0 +77.70 77A0 +88.80 88A0 +99.90 99A1 +00.00 00A1     98.1  0+ 98.2   0   98.3  1   98.4  0   98.5  0   98.6  0   98.7  0   98.8  0   98.9  1   99.0  1 V     V     V     V     Pa    V     V     V     Twoja MPa   ");
+sprintf(pkh,"|PWM:%03u,%03u,%03u",Const.s_PWM[0].duty,Const.s_PWM[1].duty,Const.s_PWM[2].duty);
 						iterix += strlen(&Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN + ((packet->tcp.headlen>>4)*4) + iterix]);
 						//iterix += j;
 						packet->tcp.flags=0x19;

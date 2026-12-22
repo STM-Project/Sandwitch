@@ -2276,6 +2276,8 @@ int HttpDynTME()  //TME.txt
 												      }
 												  }
 
+  if(buf_TME+sizeof buf_TME-pkh>17)
+      pkh+=sprintf(pkh,"|PWM:%03u,%03u,%03u",Const.s_PWM[0].duty,Const.s_PWM[1].duty,Const.s_PWM[2].duty);
   if(pkh - buf_TME >= _Size_buf_TME) dbg3("\r\nPRZEKROCZONE buf_TME !!!!");
   return pkh - buf_TME;
 }

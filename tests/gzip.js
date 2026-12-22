@@ -103,6 +103,19 @@ assert.equal(assets.size,4)
      }
      await panel.close()
    }
+   const pwmPanel=await b.newPage()
+   pwmPanel.setDefaultTimeout(4000)
+   await pwmPanel.goto(url)
+   let duty='004'
+   await pwmPanel.route('**/TME.txt',r=>r.fulfill({body:'0'.repeat(844)+'|PWM:001,002,'+duty}))
+   await pwmPanel.setContent('<link rel=icon><i id=tu_zgr></i><i id=tu_gsm></i><script id=ports type=text/plain data-page=6 data-refresh=80>23,1,-1,-1,-1,-1,-1,-1,-1,-1,2,17,50574d</script>')
+   await pwmPanel.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
+   for(duty of ['004','075','100','000']){
+     await pwmPanel.waitForFunction(value=>
+       document.querySelector('input[type=range]')?.value===value &&
+       document.querySelector('.pwm-value')?.textContent===value,String(Number(duty)))
+   }
+   await pwmPanel.close()
    console.log('Relay/IR button colors OK')
    const logic=await b.newPage()
    const gates=[8,8,8,8,4,4,2].map(n=>'G,1,1,1'+',1,1'.repeat(n))
