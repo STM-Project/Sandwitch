@@ -95,6 +95,8 @@ typedef int GPIO_TypeDef;
 #define GPIO_PIN_SET 1
 #define GPIO_PIN_RESET 0
 static int restored[34];
+static uint8_t buf_p[7];
+static int oblicz_dzien(void) { return 1; }
 static void NrPortuNaPortZewn(unsigned n, GPIO_TypeDef **gpio, uint16_t *pin) {
     *pin = n;
     *gpio = restored;
@@ -118,7 +120,9 @@ static int RotCzasNext, NrRot, RotDoby, rtc_writes;
     'Src/flash_in.c', 'void Flash_xxx_read(', 'void Flash_upload_read'
 ) + part('Src/flash_in.c', 'void FlashWsadPrg(') + part(
     'Src/main.c', 'void RstGpioKonfig()', 'uint32_t Mediana_tt('
-) + part('Src/gpio.c', 'void GPIO_PK_start(int p)') + save_translation + r'''
+) + part('Src/gpio.c', 'static int timerState(', 'void ObslugaTimer()') + part(
+    'Src/gpio.c', 'void GPIO_PK_start(int p)'
+) + save_translation + r'''
 static void prepare(unsigned error) {
     assert(!unlocked);
     memset(IMAGE, 0xa5, sizeof mock_flash);
@@ -266,11 +270,17 @@ int main(void) {
     for (unsigned val=0; val<=15; val++) for (int bit=0; bit<2; bit++) {
         memset(restored, -1, sizeof restored);
         Const.s_WY[0].val = bit ? 0x1555 : 0xaaa;
+        buf_p[4] = bit ? 3 : 1;
         for (int p=0; p<13; p++) {
             Const.s_GPIO[t_wy[p]-1].val = val;
+            Const.s_Tim[p].akt = 1;
+            Const.s_Tim[p].godzON1 = 60;
+            Const.s_Tim[p].godzOF1 = 7200;
+            int stored = (Const.s_WY[0].val >> p) & 1;
             GPIO_PK_start(p);
-            int state = (Const.s_WY[0].val >> p) & 1;
-            assert(restored[t_wy[p]] == ((val==0 || val==10 || val==11) ? state : -1));
+            int expected = val == 10 ? !bit : stored;
+            assert(restored[t_wy[p]] == ((val==0 || val==10 || val==11) ? expected : -1));
+            assert(((Const.s_WY[0].val >> p) & 1) == expected);
         }
     }
     puts("Power: 12248 B settings round-trip, 6 pages, failures, partial saves, factory reset and 13 output states OK");

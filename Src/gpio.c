@@ -465,54 +465,65 @@ void ObslugaTimerRejZda()
 
 }
 
+// Calendar events use the weekday on which they occur, including OFF.
+static int timerState(const struct s_timer *timer, int day, uint32_t now)
+{
+    if(day < 1 || day > 7 || now >= 86400 || !(timer->akt & 0x7f)) return 0;
+    const uint32_t times[] = {timer->godzON1, timer->godzON2,
+        timer->godzON3, timer->godzON4, timer->godzOF1, timer->godzOF2,
+        timer->godzOF3, timer->godzOF4};
+    // Include the same weekday one week earlier for events still ahead today.
+    for(unsigned back=0; back<=7; ++back){
+        if(timer->akt & (1u << ((day+6-back)%7))){
+            int latest=-1, on=0;
+            for(unsigned slot=0; slot<8; ++slot){
+                if(!times[slot] || times[slot]>86400) continue;
+                int second=times[slot]==86400 ? 0 : (int)times[slot];
+                if((back || (uint32_t)second<=now) && second>=latest){
+                    latest=second;
+                    on=slot<4; // OFF is visited last and wins a tie.
+                }
+            }
+            if(latest>=0) return on;
+        }
+    }
+    return 0;
+}
+
+static uint32_t timerSeconds(void)
+{
+    if(buf_p[4]>=24 || buf_p[5]>=60 || buf_p[6]>=60) return 86400;
+    return 3600u*buf_p[4]+60u*buf_p[5]+buf_p[6];
+}
+
+static int applyTimerState(int index, int day, uint32_t now)
+{
+    unsigned mask=1u<<(index%16);
+    unsigned logic=1u<<(t_wy[index]-21);
+    int before=!!(Const.s_WY[index/16].val & mask);
+    int on=timerState(&Const.s_Tim[index],day,now);
+    if(on){
+        Const.s_WY[index/16].val|=mask;
+        Var.logicTi|=logic;
+    }else{
+        Const.s_WY[index/16].val&=~mask;
+        Var.logicTi&=~logic;
+    }
+    return before!=on;
+}
+
 void ObslugaTimer()
 {
-	unsigned long k;  int i,j,dzien;
-
-	dzien=oblicz_dzien();
-	k= 3600*buf_p[4]+60*buf_p[5]+buf_p[6];
-
-	for(i=0;i<_Size_port;i++)
-	{
-	  //if((Const.s_Tim[i].akt&0x80)>0)
-	  if(Const.s_GPIO[i].val==10)
-	  {
-
-
-		  for(j=0;j<_Size_wy;j++)
-		  {
-			  if((i+1)==t_wy[j]) break;
-		  }
-		  if(j==_Size_wy) goto end_wy111;
-
-
-
-
-		 if(dzien>0)
-	     {
-		   if(((Const.s_Tim[j].akt>>(dzien-1))&0x01)>0)
-		   {
-		      if((Const.s_Tim[j].godzON1==k)||(Const.s_Tim[j].godzON2==k)||(Const.s_Tim[j].godzON3==k)||(Const.s_Tim[j].godzON4==k))
-	          {
-		    	  Const.s_WY[j/16].val|=(1<<(j-16*(j/16)));
-		    	  if((Var.tim_wsk_on[j/16]&(1<<(j-16*(j/16))))==0){ ZapisZdarzenia(_ZdaTimer,_TimON,j); Var.tim_wsk_on[j/16]|=(1<<(j-16*(j/16)));      Var.logicTi|=(1<<(t_wy[j]-20-1));    FlashWsadPrg( &Const.s_WY[0].val, (2)*(1+(_Size_wy-1)/16) );   GPIO_PK(j); }
-
-	          }
-		      else Var.tim_wsk_on[j/16]&=~(1<<(j-16*(j/16)));
-
-	          if((Const.s_Tim[j].godzOF1==k)||(Const.s_Tim[j].godzOF2==k)||(Const.s_Tim[j].godzOF3==k)||(Const.s_Tim[j].godzOF4==k))
-	          {
-	        	  Const.s_WY[j/16].val&=~(1<<(j-16*(j/16)));
-	        	  if((Var.tim_wsk_of[j/16]&(1<<(j-16*(j/16))))==0){ ZapisZdarzenia(_ZdaTimer,_TimOFF,j); Var.tim_wsk_of[j/16]|=(1<<(j-16*(j/16)));     Var.logicTi&=~(1<<(t_wy[j]-20-1));   FlashWsadPrg( &Const.s_WY[0].val, (2)*(1+(_Size_wy-1)/16) );  GPIO_PK(j);  }
-
-	          }
-	          else Var.tim_wsk_of[j/16]&=~(1<<(j-16*(j/16)));
-		   }
-	     }
-	   }
-	  end_wy111:
-	  asm("nop");
-	}
+    int dzien=oblicz_dzien();
+    uint32_t k=timerSeconds();
+    for(int j=0; j<_Size_wy; ++j){
+        if(Const.s_GPIO[t_wy[j]-1].val!=10) continue;
+        if(applyTimerState(j,dzien,k)){
+            GPIO_PK(j);
+            ZapisZdarzenia(_ZdaTimer,
+                (Const.s_WY[j/16].val & (1u<<(j%16))) ? _TimON : _TimOFF,j);
+        }
+    }
 
 
 	if(dzien==7)  //wysylanie sms`a do siebie w celu zsynchronizacji czasu
@@ -545,7 +556,10 @@ void Mrug(int czas)
 
 void GPIO_PK_start(int p)
 {
-    int rr;
+    if(Const.s_GPIO[t_wy[p]-1].val==10){
+        int day=oblicz_dzien();
+        applyTimerState(p,day,timerSeconds());
+    }
 	GPIO_TypeDef* GPIOx;
     uint16_t GPIO_Pin;
 

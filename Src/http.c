@@ -11,6 +11,31 @@
 #include "stm32f1xx_hal.h"
 #include "../IR/ir_scope.h"
 #include <string.h>
+static void timerFormat(char *out,uint32_t time)
+{
+    if(!time || time>86400){ strcpy(out,"--:--:--"); return; }
+    if(time==86400) time=0;
+    sprintf(out,"%02u:%02u:%02u",(unsigned)(time/3600),
+        (unsigned)(time/60%60),(unsigned)(time%60));
+}
+
+static int timerParse(const unsigned char *text)
+{
+    while(*text==' ') ++text;
+    if(!*text || !strcmp((const char *)text,"--:--:--")) return 0;
+    unsigned parts[3]={0};
+    for(unsigned i=0;i<3;i++){
+        if(*text<'0' || *text>'9') return -1;
+        parts[i]=*text++-'0';
+        if(*text>='0' && *text<='9') parts[i]=10*parts[i]+*text++-'0';
+        if(i<2 && *text++!=':') return -1;
+    }
+    while(*text==' ') ++text;
+    if(*text || parts[0]>23 || parts[1]>59 || parts[2]>59) return -1;
+    unsigned time=3600*parts[0]+60*parts[1]+parts[2];
+    return time ? time : 86400;
+}
+
 
 #include "http.h"
 #include "http_assets.inc"
@@ -3271,15 +3296,15 @@ else if(strstr(var,"s_Czas_tyg")){ WyznaczDzienTygodnia(); snprintf(var2, sizeof
 else if(strstr(var,"s_RR_godzON1")){ sprintf(var2,"%02d:%02d",Const.s_Rap[0].godzON1/60,  Const.s_Rap[0].godzON1 - 60*(Const.s_Rap[0].godzON1/60) ); }
 
 //------------------------------- Timer ------------------------------------------------------
-else if(strstr(var,"s_Tim_godzON1")){ sprintf(var2,"%02d:%02d:%02d",Const.s_Tim[nr-1].godzON1/3600,  (Const.s_Tim[nr-1].godzON1 - 3600*(Const.s_Tim[nr-1].godzON1/3600))/60,      Const.s_Tim[nr-1].godzON1 -3600*(Const.s_Tim[nr-1].godzON1/3600) - 60*((Const.s_Tim[nr-1].godzON1-3600*(Const.s_Tim[nr-1].godzON1/3600))/60)         ); }
-else if(strstr(var,"s_Tim_godzON2")){ sprintf(var2,"%02d:%02d:%02d",Const.s_Tim[nr-1].godzON2/3600,  (Const.s_Tim[nr-1].godzON2 - 3600*(Const.s_Tim[nr-1].godzON2/3600))/60,      Const.s_Tim[nr-1].godzON2 -3600*(Const.s_Tim[nr-1].godzON2/3600) - 60*((Const.s_Tim[nr-1].godzON2-3600*(Const.s_Tim[nr-1].godzON2/3600))/60)          ); }
-else if(strstr(var,"s_Tim_godzON3")){ sprintf(var2,"%02d:%02d:%02d",Const.s_Tim[nr-1].godzON3/3600,  (Const.s_Tim[nr-1].godzON3 - 3600*(Const.s_Tim[nr-1].godzON3/3600))/60,      Const.s_Tim[nr-1].godzON3 -3600*(Const.s_Tim[nr-1].godzON3/3600) - 60*((Const.s_Tim[nr-1].godzON3-3600*(Const.s_Tim[nr-1].godzON3/3600))/60)          ); }
-else if(strstr(var,"s_Tim_godzON4")){ sprintf(var2,"%02d:%02d:%02d",Const.s_Tim[nr-1].godzON4/3600,  (Const.s_Tim[nr-1].godzON4 - 3600*(Const.s_Tim[nr-1].godzON4/3600))/60,      Const.s_Tim[nr-1].godzON4 -3600*(Const.s_Tim[nr-1].godzON4/3600) - 60*((Const.s_Tim[nr-1].godzON4-3600*(Const.s_Tim[nr-1].godzON4/3600))/60)          ); }
+else if(strstr(var,"s_Tim_godzON1")) timerFormat(var2,Const.s_Tim[nr-1].godzON1);
+else if(strstr(var,"s_Tim_godzON2")) timerFormat(var2,Const.s_Tim[nr-1].godzON2);
+else if(strstr(var,"s_Tim_godzON3")) timerFormat(var2,Const.s_Tim[nr-1].godzON3);
+else if(strstr(var,"s_Tim_godzON4")) timerFormat(var2,Const.s_Tim[nr-1].godzON4);
 
-else if(strstr(var,"s_Tim_godzOF1")){ sprintf(var2,"%02d:%02d:%02d",Const.s_Tim[nr-1].godzOF1/3600,  (Const.s_Tim[nr-1].godzOF1 - 3600*(Const.s_Tim[nr-1].godzOF1/3600))/60,      Const.s_Tim[nr-1].godzOF1 -3600*(Const.s_Tim[nr-1].godzOF1/3600) - 60*((Const.s_Tim[nr-1].godzOF1-3600*(Const.s_Tim[nr-1].godzOF1/3600))/60)          ); }
-else if(strstr(var,"s_Tim_godzOF2")){ sprintf(var2,"%02d:%02d:%02d",Const.s_Tim[nr-1].godzOF2/3600,  (Const.s_Tim[nr-1].godzOF2 - 3600*(Const.s_Tim[nr-1].godzOF2/3600))/60,      Const.s_Tim[nr-1].godzOF2 -3600*(Const.s_Tim[nr-1].godzOF2/3600) - 60*((Const.s_Tim[nr-1].godzOF2-3600*(Const.s_Tim[nr-1].godzOF2/3600))/60)          ); }
-else if(strstr(var,"s_Tim_godzOF3")){ sprintf(var2,"%02d:%02d:%02d",Const.s_Tim[nr-1].godzOF3/3600,  (Const.s_Tim[nr-1].godzOF3 - 3600*(Const.s_Tim[nr-1].godzOF3/3600))/60,      Const.s_Tim[nr-1].godzOF3 -3600*(Const.s_Tim[nr-1].godzOF3/3600) - 60*((Const.s_Tim[nr-1].godzOF3-3600*(Const.s_Tim[nr-1].godzOF3/3600))/60)          ); }
-else if(strstr(var,"s_Tim_godzOF4")){ sprintf(var2,"%02d:%02d:%02d",Const.s_Tim[nr-1].godzOF4/3600,  (Const.s_Tim[nr-1].godzOF4 - 3600*(Const.s_Tim[nr-1].godzOF4/3600))/60,      Const.s_Tim[nr-1].godzOF4 -3600*(Const.s_Tim[nr-1].godzOF4/3600) - 60*((Const.s_Tim[nr-1].godzOF4-3600*(Const.s_Tim[nr-1].godzOF4/3600))/60)          ); }
+else if(strstr(var,"s_Tim_godzOF1")) timerFormat(var2,Const.s_Tim[nr-1].godzOF1);
+else if(strstr(var,"s_Tim_godzOF2")) timerFormat(var2,Const.s_Tim[nr-1].godzOF2);
+else if(strstr(var,"s_Tim_godzOF3")) timerFormat(var2,Const.s_Tim[nr-1].godzOF3);
+else if(strstr(var,"s_Tim_godzOF4")) timerFormat(var2,Const.s_Tim[nr-1].godzOF4);
 
 else if(strstr(var,"s_Tim_akt1")||strstr(var,"s_Tim_akt2")||strstr(var,"s_Tim_akt3")||strstr(var,"s_Tim_akt4")||strstr(var,"s_Tim_akt5")||strstr(var,"s_Tim_akt6")||strstr(var,"s_Tim_akt7"))
 {
@@ -4955,15 +4980,15 @@ else if(ptr=strstr(var,"s_Wykr_sze"))
 	     else if(ptr=strstr(var,"s_RR_godzON1")){ nr=Cgi_liczba(ptr); wzor_wpisu_minsec(buf_p);  Const.s_Rap[0].godzON1 = 60*buf_p[0] + buf_p[1]; }
 
 	     //------------------------------- Timery ------------------------------------------------------
-	     else if(ptr=strstr(var,"s_Tim_godzON1")){ nr=Cgi_liczba(ptr); wzor_wpisu_godzminsec(buf_p);  Const.s_Tim[nr-1].godzON1 = 3600*buf_p[0] + 60*buf_p[1] + buf_p[2]; }
-	     else if(ptr=strstr(var,"s_Tim_godzON2")){ nr=Cgi_liczba(ptr); wzor_wpisu_godzminsec(buf_p);  Const.s_Tim[nr-1].godzON2 = 3600*buf_p[0] + 60*buf_p[1] + buf_p[2]; }
-	     else if(ptr=strstr(var,"s_Tim_godzON3")){ nr=Cgi_liczba(ptr); wzor_wpisu_godzminsec(buf_p);  Const.s_Tim[nr-1].godzON3 = 3600*buf_p[0] + 60*buf_p[1] + buf_p[2]; }
-	     else if(ptr=strstr(var,"s_Tim_godzON4")){ nr=Cgi_liczba(ptr); wzor_wpisu_godzminsec(buf_p);  Const.s_Tim[nr-1].godzON4 = 3600*buf_p[0] + 60*buf_p[1] + buf_p[2]; }
+	     else if(ptr=strstr(var,"s_Tim_godzON1")){ nr=Cgi_liczba(ptr); int time=timerParse(buf_p); if(time>=0) Const.s_Tim[nr-1].godzON1=time; }
+	     else if(ptr=strstr(var,"s_Tim_godzON2")){ nr=Cgi_liczba(ptr); int time=timerParse(buf_p); if(time>=0) Const.s_Tim[nr-1].godzON2=time; }
+	     else if(ptr=strstr(var,"s_Tim_godzON3")){ nr=Cgi_liczba(ptr); int time=timerParse(buf_p); if(time>=0) Const.s_Tim[nr-1].godzON3=time; }
+	     else if(ptr=strstr(var,"s_Tim_godzON4")){ nr=Cgi_liczba(ptr); int time=timerParse(buf_p); if(time>=0) Const.s_Tim[nr-1].godzON4=time; }
 
-	     else if(ptr=strstr(var,"s_Tim_godzOF1")){ nr=Cgi_liczba(ptr); wzor_wpisu_godzminsec(buf_p);  Const.s_Tim[nr-1].godzOF1 = 3600*buf_p[0] + 60*buf_p[1] + buf_p[2]; }
-	     else if(ptr=strstr(var,"s_Tim_godzOF2")){ nr=Cgi_liczba(ptr); wzor_wpisu_godzminsec(buf_p);  Const.s_Tim[nr-1].godzOF2 = 3600*buf_p[0] + 60*buf_p[1] + buf_p[2]; }
-	     else if(ptr=strstr(var,"s_Tim_godzOF3")){ nr=Cgi_liczba(ptr); wzor_wpisu_godzminsec(buf_p);  Const.s_Tim[nr-1].godzOF3 = 3600*buf_p[0] + 60*buf_p[1] + buf_p[2]; }
-	     else if(ptr=strstr(var,"s_Tim_godzOF4")){ nr=Cgi_liczba(ptr); wzor_wpisu_godzminsec(buf_p);  Const.s_Tim[nr-1].godzOF4 = 3600*buf_p[0] + 60*buf_p[1] + buf_p[2]; Const.s_Tim[nr-1].akt&=~0x7F; }
+	     else if(ptr=strstr(var,"s_Tim_godzOF1")){ nr=Cgi_liczba(ptr); int time=timerParse(buf_p); if(time>=0) Const.s_Tim[nr-1].godzOF1=time; }
+	     else if(ptr=strstr(var,"s_Tim_godzOF2")){ nr=Cgi_liczba(ptr); int time=timerParse(buf_p); if(time>=0) Const.s_Tim[nr-1].godzOF2=time; }
+	     else if(ptr=strstr(var,"s_Tim_godzOF3")){ nr=Cgi_liczba(ptr); int time=timerParse(buf_p); if(time>=0) Const.s_Tim[nr-1].godzOF3=time; }
+	     else if(ptr=strstr(var,"s_Tim_godzOF4")){ nr=Cgi_liczba(ptr); int time=timerParse(buf_p); if(time>=0) Const.s_Tim[nr-1].godzOF4=time; Const.s_Tim[nr-1].akt&=~0x7F; }
 
 	     else if(ptr=strstr(var,"s_Tim_akt1")){ nr=Cgi_liczba(ptr);   Const.s_Tim[nr-1].akt|=0x01;  }
 	     else if(ptr=strstr(var,"s_Tim_akt2")){ nr=Cgi_liczba(ptr);   Const.s_Tim[nr-1].akt|=0x02;   }

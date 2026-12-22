@@ -72,12 +72,12 @@ static void initPorts(void) {
     'int WyszukajNrCzujkiDlaPortu(int port)\n{', 'int HttpMobilePK'
 ) + part('Src/main.c', 'uint8_t computeDayOfWeek(', 'void UstawCzas(') + modem(
     'int podaj_dzien(int rok,', 'void WgrajMacENC()'
-) + part('Src/gpio.c', 'void ObslugaTimer()', 'void Led(int i)') + part(
+) + part('Src/gpio.c', 'static int timerState(', 'void Led(int i)') + part(
     'Src/ds18b20.c', 'void ObslugaTermostatu(void)', 'void SysTick__prg_temp'
 ) + part('Src/ds18b20.c', 'void wartTemp_odwrotnie (', 'void korekta_lcd(') + part(
     'Src/ds18b20.c', 'void wartTemp_odwrotnie_Pt (', 'void start_DS18B20('
 ) + modem('void Wyslij_SMS_Termostat(int nr_T)', 'void Wyslij_SMS_WE(') + modem(
-    'static void smsTimerTime(', '/*\nint strncmp_moj('
+    'static int smsTimerParse(', '/*\nint strncmp_moj('
 ) + r'''
 static void clear(void) {
     memset(&Var, 0, sizeof Var);
@@ -151,12 +151,42 @@ static void testTimers(void) {
             clockData[6]=s;
             ObslugaTimer();
             ObslugaTimer(); // repeated processing must not repeat writes
-            assert(calls==s && events==s && writes==s && last==i);
+            assert(calls==s && events==s && writes==0 && last==i);
             assert(Const.s_WY[0].val == ((s&1)<<i));
             assert(Var.logicTi == (uint32_t)((s&1)<<(t_wy[i]-21)));
         }
     }
 }
+static void testTimerRecovery(void) {
+    clear();
+    Const.s_GPIO[t_wy[0]-1].val=10;
+    struct s_timer *timer=&Const.s_Tim[0];
+    *timer=(struct s_timer){.godzON1=23*3600,.godzOF1=3600,.akt=1};
+    assert(timerState(timer,1,23*3600+2));
+    assert(timerState(timer,2,3600+2)); // Tuesday is not enabled.
+    timer->akt=3;
+    assert(timerState(timer,2,1800));
+    assert(!timerState(timer,2,3602));
+    assert(!timerState(timer,0,1800));
+    timer->godzON1=86400;
+    timer->godzOF1=86400;
+    assert(!timerState(timer,1,0)); // OFF wins, no transient ON.
+    timer->godzOF1=2;
+    assert(timerState(timer,1,0));
+    assert(!timerState(timer,1,3));
+    timer->godzON1=0;
+    assert(!timerState(timer,1,0));
+    timer->godzON1=1;
+    clockData[0]=26;clockData[1]=12;clockData[2]=21;
+    clockData[6]=1;ObslugaTimer();
+    clockData[6]=4;ObslugaTimer();
+    assert(calls==2 && events==2 && !writes && !Const.s_WY[0].val);
+    assert(smsTimerParse("ON1: 1439:59","ON1:")==86399);
+    assert(smsTimerParse("ON1: 00:00","ON1:")==86400);
+    assert(smsTimerParse("ON1: --:--","ON1:")==0);
+    assert(smsTimerParse("ON1: 15:99","ON1:")==-1);
+}
+
 static void testThermostats(void) {
     clear();
     const int i=5, m=t_wy[i]-1;
@@ -206,7 +236,7 @@ static void testSMS(void) {
     clear();
     Const.s_Tim[0].godzON1=3599;
     Wyslij_SMS_Timer(1);
-    assert(strstr((char *)buf_sms, "ON1: 59:59\r\nON2: 00:00"));
+    assert(strstr((char *)buf_sms, "ON1: 59:59\r\nON2: --:--"));
     memset(&Const.s_PK[0], 'T', sizeof Const.s_PK[0]);
     Const.s_Tim[0]=(struct s_timer){86399,86398,86397,86396,86395,86394,86393,86392,127};
     Wyslij_SMS_Timer(1);
@@ -227,6 +257,7 @@ int main(void) {
     testDates();
     testPortMapping();
     testTimers();
+    testTimerRecovery();
     testThermostats();
     testSMS();
     puts("OK: 2010-2099, 13 timer channels, thermostat hysteresis/delay, sensor loss, port mapping, SMS");

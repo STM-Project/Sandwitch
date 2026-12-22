@@ -866,10 +866,35 @@ void Wyslij_SMS_WY(int nr_T)
     send_SMS(tel_nr);
 }
 
+// Timer SMS accepts minutes:seconds, including values above 59 minutes.
+static int smsTimerParse(const char *text, const char *label)
+{
+    const char *field=strstr(text,label);
+    if(!field) return -1;
+    field+=strlen(label);
+    while(*field==' ') ++field;
+    if(!strncmp(field,"--:--",5) && (!field[5] || field[5]<=' ')) return 0;
+    unsigned minutes=0, seconds=0, digits=0;
+    while(*field>='0' && *field<='9' && digits<4){
+        minutes=minutes*10+(*field++-'0');
+        ++digits;
+    }
+    if(!digits || *field++!=':') return -1;
+    digits=0;
+    while(*field>='0' && *field<='9' && digits<2){
+        seconds=seconds*10+(*field++-'0');
+        ++digits;
+    }
+    if(!digits || *field>' ' || minutes>1439 || seconds>59) return -1;
+    unsigned time=minutes*60+seconds;
+    return time ? time : 86400;
+}
+
 static void smsTimerTime(unsigned char *dst, uint32_t seconds)
 {
     // Keep the SMS minutes:seconds convention, including up to 1439 minutes.
-    if(seconds >= 86400) strcpy((char *)dst, "--:--");
+    if(seconds == 86400) strcpy((char *)dst, "00:00");
+    else if(!seconds || seconds > 86400) strcpy((char *)dst, "--:--");
     else sprintf((char *)dst, "%02u:%02u", (unsigned)(seconds/60), (unsigned)(seconds%60));
 }
 
@@ -1182,14 +1207,20 @@ void sprawdz_SMS(char *ptr)  //sms    //AT+CUSD=1,"*101#",15  stan konta
             	   	 strstr(ptr1,"Ni ")&&
             	   	 strstr(ptr1,"Akt:")    )
             	  {
-            		  wpis_sms_minsec("ON1:",ptr1);  Const.s_Tim[i].godzON1 = 60*buf_p[0] + buf_p[1];
-            		  wpis_sms_minsec("ON2:",ptr1);  Const.s_Tim[i].godzON2 = 60*buf_p[0] + buf_p[1];
-            		  wpis_sms_minsec("ON3:",ptr1);  Const.s_Tim[i].godzON3 = 60*buf_p[0] + buf_p[1];
-            		  wpis_sms_minsec("ON4:",ptr1);  Const.s_Tim[i].godzON4 = 60*buf_p[0] + buf_p[1];
-            		    wpis_sms_minsec("OFF1:",ptr1);  Const.s_Tim[i].godzOF1 = 60*buf_p[0] + buf_p[1];
-            		    wpis_sms_minsec("OFF2:",ptr1);  Const.s_Tim[i].godzOF2 = 60*buf_p[0] + buf_p[1];
-            		    wpis_sms_minsec("OFF3:",ptr1);  Const.s_Tim[i].godzOF3 = 60*buf_p[0] + buf_p[1];
-            		    wpis_sms_minsec("OFF4:",ptr1);  Const.s_Tim[i].godzOF4 = 60*buf_p[0] + buf_p[1];
+                  static const char *const labels[]={ "ON1:", "ON2:", "ON3:", "ON4:", "OFF1:", "OFF2:", "OFF3:", "OFF4:" };
+                  int time[8];
+                  for(unsigned slot=0;slot<8;++slot){
+                      time[slot]=smsTimerParse(ptr1,labels[slot]);
+                      if(time[slot]<0) goto endSms;
+                  }
+                  Const.s_Tim[i].godzON1=time[0];
+                  Const.s_Tim[i].godzON2=time[1];
+                  Const.s_Tim[i].godzON3=time[2];
+                  Const.s_Tim[i].godzON4=time[3];
+                  Const.s_Tim[i].godzOF1=time[4];
+                  Const.s_Tim[i].godzOF2=time[5];
+                  Const.s_Tim[i].godzOF3=time[6];
+                  Const.s_Tim[i].godzOF4=time[7];
             		    wpis_sms_2x("Po ",ptr1);     if(buf_p[0]==1) Const.s_Tim[i].akt|=0x01; else Const.s_Tim[i].akt&=~0x01;
             		    wpis_sms_2x("Wt ",ptr1);     if(buf_p[0]==1) Const.s_Tim[i].akt|=0x02; else Const.s_Tim[i].akt&=~0x02;
             		    wpis_sms_2x("Sr ",ptr1);     if(buf_p[0]==1) Const.s_Tim[i].akt|=0x04; else Const.s_Tim[i].akt&=~0x04;
