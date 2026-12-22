@@ -1,4 +1,4 @@
-// The Apps Script receives bounded batches of port rows in physical port order.
+// The Apps Script receives port rows in physical port order.
 // Values use the same units and missing-data markers as the Modbus input registers.
 static unsigned googlePanelHex(char *out, const unsigned char *name, unsigned maxBytes)
 {

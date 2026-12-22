@@ -13,7 +13,7 @@ static const char googlePage[]=MB_HTTP_OK "Content-Type: text/html; charset=utf-
 "<label>DEVICE_ID<input id=deviceG maxlength=32 required pattern='[A-Za-z0-9_\\-]+'></label>"
 "<label>DEVICE_TOKEN<input id=secret type=password autocomplete=new-password pattern='[a-fA-F0-9]{64}'></label>"
 "<label>Serwer DNS (IPv4)<input id=dnsG required></label>"
-"<label>Odstęp między pomiarami i odczytami poleceń (s)<input id=period type=number min=10 max=3600 required></label>"
+"<label>Odstęp między pomiarami i odczytami poleceń (s)<input id=period type=number min=1 max=3600 required></label>"
 "<label><input id=panelG type=checkbox> Pełny panel portów (Apps Script v2)</label>"
 "<label>Port pomiarowy <select id=sensorG></select></label>"
 "<label>Odczyt <select id=channelG></select></label>"

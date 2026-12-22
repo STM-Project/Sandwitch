@@ -155,10 +155,14 @@ def google_exchange(host, response):
         except ssl.SSLWantReadError:
             pass
         if data and not replied and b'\r\n\r\n' in data:
-            reply=response(data)
-            server.write(reply[:15])
-            server.write(reply[15:])
-            replied=True
+            headers, body = data.split(b'\r\n\r\n', 1)
+            lengths = [int(line.split(b':',1)[1]) for line in headers.split(b'\r\n')
+                       if line.lower().startswith(b'content-length:')]
+            if len(body) >= (lengths[0] if lengths else 0):
+                reply=response(data)
+                server.write(reply[:15])
+                server.write(reply[15:])
+                replied=True
         incoming+=tx.read()
         if incoming:
             part=incoming[:83]
@@ -197,7 +201,10 @@ lib.check_google_panel()
 def panel_post(data):
     global nonce
     headers, body = data.split(b'\r\n\r\n', 1)
-    assert b'&v=2&ack=0&result=0&next=' in body and b'&rows=1,' in body
+    assert b'&v=2&ack=0&result=0&next=1&full=1&rows=' in body
+    rows = body.split(b'&rows=',1)[1]
+    assert len(rows)==33*192
+    assert [int(rows[start:start+192].split(b',',1)[0]) for start in range(0,len(rows),192)] == list(range(1,34))
     nonce = body.split(b'&nonce=')[1].split(b'&')[0]
     assert len(nonce) == 32
     assert int(headers.split(b'Content-Length: ')[1].split(b'\r\n')[0]) == len(body)

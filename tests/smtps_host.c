@@ -107,14 +107,20 @@ void check_google_panel(void){
     char *frame=workspace.tls.output;
     for(unsigned port=2; port<=16; ++port)
         memset(Const.s_GPIO[port-1].nazwa,'A',30);
-    for(unsigned port=1; port<=33; ++port){
-        cloud.port=port;
-        int n=googlePanelPost(frame);
-        char *body=strstr(frame,"\r\n\r\n")+4;
-        assert(n>0 && n<sizeof workspace.tls.output && cloud.nextPort>=1 && cloud.nextPort<=33);
-        assert(atoi(strstr(frame,"Content-Length: ")+16)==n-(body-frame));
-        if(port==1) assert(cloud.nextPort>1 && strstr(body,"&rows=1,3,0,526f6f6d,,215."));
+    int n=googlePanelPost(frame);
+    char *body=strstr(frame,"\r\n\r\n")+4;
+    assert(n>0 && strstr(body,"&full=1&rows="));
+    assert(atoi(strstr(frame,"Content-Length: ")+16)==n-(body-frame)+33*192);
+    unsigned port=1;
+    while(cloud.port<=33){
+        unsigned bytes=googlePanelBody(frame);
+        assert(bytes && bytes<sizeof workspace.tls.output && bytes%192==0);
+        for(unsigned offset=0; offset<bytes; offset+=192,port++){
+            assert((unsigned)atoi(frame+offset)==port);
+            assert(memchr(frame+offset,'.',192));
+        }
     }
+    assert(port==34);
     const char *replies[]={"1,1,28,1","2,2,21,75","3,3,30,320,16,5",
                            "4,4,29,127,86400,0,0,0,3600,0,0,0"};
     for(unsigned i=0; i<4; i++){
@@ -137,8 +143,8 @@ void check_google_panel(void){
     Const.s_GPIO[1].val=9;
     Const.s_GPIO[20].val=0;
     assert(googleParse("test,dev,0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-                       ",8.8.8.8,60,21,3,2,3\r", &simple));
-    assert(simple.relay==21 && simple.reserved[0]==2 && simple.reserved[1]==3);
+                       ",8.8.8.8,1,21,3,2,3\r", &simple));
+    assert(simple.interval==1 && simple.relay==21 && simple.reserved[0]==2 && simple.reserved[1]==3);
     Const.s_GPIO[1].val=3;
     assert(!googleParse("test,dev,0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                         ",8.8.8.8,60,21,3,2,3\r", &simple));

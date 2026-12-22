@@ -178,8 +178,8 @@ function within_(value, low, high) {
 
 // Rows are dot-terminated, with consecutive physical port numbers even for
 // ports absent from the current hardware profile. Names use Windows-1250 hex.
-function parseRows_(data, next) {
-  if (typeof data !== 'string' || data.length > 1000 ||
+function parseRows_(data, next, full) {
+  if (typeof data !== 'string' || data.length > (full ? 33*192 : 1000) ||
       !/^[0-9a-f,.-]+\.$/.test(data) || !within_(next,1,33)) return null;
   const rows = [];
   for (const raw of data.slice(0,-1).split('.')) {
@@ -225,7 +225,16 @@ function readSeries_(ss) {
 }
 
 function updateDashboard_(props, p) {
-  const rows = parseRows_(p.rows,Number(p.next));
+  const full = p.full === '1';
+  let data = p.rows;
+  if (full) {
+    if (typeof data !== 'string' || data.length !== 33*192) return text_('ERROR:panel');
+    const slots = data.match(/.{192}/g);
+    if (!slots || !slots.every(row => /^[0-9a-f,-]+\.~*$/.test(row))) return text_('ERROR:panel');
+    data = slots.map(row => row.replace(/~+$/,'')).join('');
+  }
+  const rows = parseRows_(data,Number(p.next),full);
+  if (full && (!rows || rows.length !== 33)) return text_('ERROR:panel');
   const ack = Number(p.ack), result = Number(p.result);
   if (!rows || !/^\d{1,9}$/.test(p.ack) || !/^[0-4]$/.test(p.result) ||
       (ack === 0) !== (result === 0)) return text_('ERROR:panel');
@@ -238,7 +247,7 @@ function updateDashboard_(props, p) {
     const now = Date.now();
     const snapshot = JSON.parse(props.getProperty('PORT_SNAPSHOT') || '{}');
     snapshot.updated = now;
-    if (!snapshot.ports) snapshot.ports = {};
+    if (full || !snapshot.ports) snapshot.ports = {};
     for (const row of rows) {
       if (row[1] < 0) delete snapshot.ports[row[0]];
       else snapshot.ports[row[0]] = [...row,now];

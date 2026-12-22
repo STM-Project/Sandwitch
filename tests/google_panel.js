@@ -141,6 +141,13 @@ assert.match(message('b','21,1,1,46616e,,25.22,0,1,4c616d70,,0.23,10,0,,,0,1,864
     assert.equal(await page.getByLabel('Próg (°C)').inputValue(),'27');
     assert.equal(await page.getByLabel('Histereza (°C)').inputValue(),'2');
     assert.equal(await page.getByLabel('Zwłoka (s)').inputValue(),'18');
+    const rows = Array.from({length:33},(_,i) =>
+      (i === 4 ? '5,9,0,444854,5248,234,564.' : (i+1)+',-1.').padEnd(192,'~')).join('');
+    const complete = {v:'2',device:'sandwitch',token:props.DEVICE_TOKEN,nonce:'3'.repeat(32),
+      rows,next:'1',full:'1',ack:'0',result:'0'};
+    assert.equal(context.doPost({parameter:{...complete,rows:rows.slice(192)}}),'ERROR:panel');
+    assert.match(context.doPost({parameter:complete}),/:0$/);
+    assert.deepEqual(Array.from(context.readDashboard_(props).ports, row => row[0]),[5]);
   } finally {
     await browser.close();
   }

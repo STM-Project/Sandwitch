@@ -18,7 +18,7 @@ static struct {
     enum GooglePhase phase;
     uint32_t last, started, dnsTime, address[2], successes;
     uint32_t commandId;
-    uint8_t commandResult, port, nextPort;
+    uint8_t commandResult, port;
     uint16_t query, line, status, error, previousPort;
     uint8_t retries, sent, chunked, body, remaining, bodySize, location;
     char nonce[33];
@@ -28,7 +28,7 @@ static struct {
 static int googleValid(const struct GoogleSettings *cfg)
 {
     return cfg->tag==GOOGLE_TAG && cfg->flags<=7 && cfg->relay>=21 && cfg->relay<=33 &&
-           cfg->interval>=10 && cfg->interval<=3600 && cfg->dns &&
+           cfg->interval>=1 && cfg->interval<=3600 && cfg->dns &&
            cfg->deployment[0] && cfg->device[0] && !cfg->deployment[111] && !cfg->device[32] &&
            cfg->token[63] && !cfg->token[64];
 }
@@ -86,30 +86,40 @@ static void googleConnect(unsigned redirect)
 
 #include "google_panel.inc"
 
+// A fixed wire width gives Content-Length before any measurements are read.
+// The unused part of each row is padded after its terminating dot.
+enum { GOOGLE_ROW_WIDTH = 192, GOOGLE_PANEL_PORTS = 33 };
+
 static int googlePanelPost(char *out)
 {
-    enum { capacity = sizeof workspace.tls.output, rowLimit = 256 };
-    unsigned port = cloud.port ? cloud.port : 1;
+    enum { capacity = sizeof workspace.tls.output };
     int header = snprintf(out, capacity, "POST /macros/s/%s/exec HTTP/1.1\r\nHost: script.google.com\r\n"
         "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 0000\r\n"
         "Connection: close\r\n\r\n", GC.deployment);
     if(header < 0 || header >= capacity) return 0;
-    char *body = out + header;
-    int length = snprintf(body, capacity-header, "token=%s&device=%s&nonce=%s&v=2&ack=%lu&result=%u&next=00&rows=",
+    int length = snprintf(out+header, capacity-header, "token=%s&device=%s&nonce=%s&v=2&ack=%lu&result=%u&next=1&full=1&rows=",
         GC.token, GC.device, cloud.nonce, (unsigned long)cloud.commandId, cloud.commandResult);
     if(length < 0 || length >= capacity-header) return 0;
-    char *row = body + length;
-    while(port <= 33 && out + capacity - row > rowLimit) row = googlePanelRow(row, port++);
-    if(row == body + length) return 0;
-    *row=0;
-    cloud.nextPort = port > 33 ? 1 : port;
-    char *next = strstr(body, "&next=") + sizeof "&next=" - 1;
-    next[0] = '0' + cloud.nextPort/10;
-    next[1] = '0' + cloud.nextPort%10;
-    unsigned size = row - body;
+    unsigned size = length + GOOGLE_ROW_WIDTH*GOOGLE_PANEL_PORTS;
     char *field = strstr(out, "Content-Length: ") + sizeof "Content-Length: " - 1;
     for(int i=3; i>=0; i--){ field[i] = '0' + size%10; size /= 10; }
-    return row - out;
+    cloud.port=1;
+    return header+length;
+}
+
+static unsigned googlePanelBody(char *out)
+{
+    // At most 120 characters of encoded names, or one name and the timer
+    // fields (eight uint32 values) or counter fields. Each row fits in 192 B.
+    unsigned used=0;
+    while(cloud.port <= GOOGLE_PANEL_PORTS && used+GOOGLE_ROW_WIDTH < sizeof workspace.tls.output){
+        char *end=googlePanelRow(out+used,cloud.port++);
+        unsigned width=end-(out+used);
+        if(width > GOOGLE_ROW_WIDTH) return 0;
+        memset(end,'~',GOOGLE_ROW_WIDTH-width);
+        used+=GOOGLE_ROW_WIDTH;
+    }
+    return used;
 }
 
 // Reply: STM32CLOUD2:<nonce>:0 or :id,operation,port,values.
@@ -146,7 +156,17 @@ static int googlePanelReply(const char *p, const char *end)
 
 static void googleWrite(void)
 {
-    if(cloud.sent){write_app();return;}
+    if(cloud.sent){
+        if(cloud.phase==POST_GOOGLE && (GC.flags & GOOGLE_PANEL) &&
+           mail.pos==mail.length && cloud.port<=GOOGLE_PANEL_PORTS){
+            unsigned length=googlePanelBody(workspace.tls.output);
+            if(!length){googleEnd("Dane panelu",0);return;}
+            mail.pos=0;
+            mail.length=length;
+        }
+        write_app();
+        return;
+    }
     char *out=workspace.tls.output;
     int length;
     if(cloud.phase==POST_GOOGLE){
@@ -195,7 +215,6 @@ static void googleApply(void)
             googleEnd("Odpowiedz Apps Script",0);
             return;
         }
-        cloud.port=cloud.nextPort;
         cloud.successes++;
         googleEnd("OK",0);
         return;
@@ -268,7 +287,8 @@ static void googleRead(const unsigned char *data,size_t size)
     char *buf=workspace.tls.output;
     while(size-- && googleActive && cloud.phase!=READY_GET){
         unsigned c=*data++;
-        if(!cloud.sent || mail.pos!=mail.length || !c) goto bad;
+        if(!cloud.sent || mail.pos!=mail.length || !c ||
+           (cloud.phase==POST_GOOGLE && (GC.flags & GOOGLE_PANEL) && cloud.port<=GOOGLE_PANEL_PORTS)) goto bad;
         if(cloud.body==2){
             buf[cloud.bodySize++]=c;
             if(!--cloud.remaining){
