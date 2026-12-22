@@ -1,5 +1,7 @@
 // The Apps Script receives port rows in physical port order.
 // Values use the same units and missing-data markers as the Modbus input registers.
+extern char KolorTemp(int);
+
 static unsigned googlePanelHex(char *out, const unsigned char *name, unsigned maxBytes)
 {
     static const char digits[] = "0123456789abcdef";
@@ -19,6 +21,7 @@ static char *googlePanelRow(char *out, unsigned port)
     int output = mbOutput(port);
     const unsigned char *name = Const.s_GPIO[port-1].nazwa;
     const unsigned char *second = NULL;
+    int sensor = -1, humidity = -1;
     if(output >= 0 && (mode == 0 || mode == 8 || mode == 10 || mode == 11))
         name = Const.s_PK[output].nazwa;
     if(mode == 4 || mode == 13){
@@ -26,11 +29,11 @@ static char *googlePanelRow(char *out, unsigned port)
             if(t_we[i] == port) name = Const.s_WE[i].nazwa;
     }
     if(mode == 2 || mode == 3 || mode == 9){
-        int sensor = WyszukajNrCzujkiDlaPortu(port);
+        sensor = WyszukajNrCzujkiDlaPortu(port);
         if(sensor >= 0) name = Const.s_Czujki[sensor].nazwa;
         if(mode == 9){
-            sensor = WyszukajNrCzujkiDlaPortu_2(port);
-            if(sensor >= 0) second = Const.s_Czujki[sensor].nazwa;
+            humidity = WyszukajNrCzujkiDlaPortu_2(port);
+            if(humidity >= 0) second = Const.s_Czujki[humidity].nazwa;
         }
     }
 
@@ -42,6 +45,8 @@ static char *googlePanelRow(char *out, unsigned port)
     case 2: case 3: case 9:
         out += sprintf(out, ",%d", (int16_t)mbMeasurement(32+port));
         if(mode == 9) out += sprintf(out, ",%u", mbMeasurement(65+port));
+        out += sprintf(out, ",%c", sensor >= 0 ? KolorTemp(sensor) : '0');
+        if(mode == 9) out += sprintf(out, ",%c", humidity >= 0 ? KolorTemp(humidity) : '0');
         break;
     case 4: case 13: case 0: case 8: case 10: case 11:
         out += sprintf(out, ",%u", mbMeasurement(98+port));
@@ -107,7 +112,7 @@ static int googlePanelSave(void *dst, const void *value, void *previous, unsigne
 
 // Command codes: 1 relay, 2 PWM, 3 thermostat, 4 timer.
 // Results: 1 applied, 2 invalid, 3 blocked, 4 write failed.
-static unsigned googlePanelCommand(unsigned code, unsigned port, const int32_t *v)
+static unsigned googlePanelCommand(unsigned code, unsigned port, const int32_t *v, int validate)
 {
     if(port < 21 || port > 33 || !panelVisible(port) || !(GC.flags & 2)) return 3;
     int i = mbOutput(port);
@@ -117,6 +122,7 @@ static unsigned googlePanelCommand(unsigned code, unsigned port, const int32_t *
     case 1:
         if(mode != 0 || !mbWritable(port)) return 3;
         if(v[0] < 0 || v[0] > 1) return 2;
+        if(validate) return 1;
         unsigned old = Const.s_WY[0].val;
         unsigned bit = 1u << i;
         unsigned next = v[0] ? old | bit : old & ~bit;
@@ -131,6 +137,7 @@ static unsigned googlePanelCommand(unsigned code, unsigned port, const int32_t *
     case 2:
         if(mode != 1 || port > 23 || !mbWritable(port)) return 3;
         if(v[0] < 0 || v[0] > 100) return 2;
+        if(validate) return 1;
         if(Const.s_PWM[port-21].duty != v[0]){
             Const.s_PWM[port-21].duty = v[0];
             GPIO_PWM(port-21);
@@ -141,6 +148,7 @@ static unsigned googlePanelCommand(unsigned code, unsigned port, const int32_t *
         struct s_termostat next = Const.s_Term[i], previous;
         if(v[0] < -32768 || v[0] > 32766 || v[1] < 0 || v[1] > 32766 ||
            v[2] < 0 || v[2] > 5999) return 2;
+        if(validate) return 1;
         next.prog = v[0];
         next.hist = v[1];
         next.czas_reak = v[2];
@@ -154,6 +162,7 @@ static unsigned googlePanelCommand(unsigned code, unsigned port, const int32_t *
         if(mode != 10) return 3;
         if(v[0] < 0 || v[0] > 127) return 2;
         for(unsigned j=1; j<=8; j++) if(v[j] < 0 || v[j] > 86400) return 2;
+        if(validate) return 1;
         struct s_timer next = {v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],
                                (Const.s_Tim[i].akt & 128u) | (unsigned)v[0]};
         struct s_timer previous;

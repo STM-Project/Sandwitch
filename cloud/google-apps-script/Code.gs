@@ -166,7 +166,7 @@ function readDashboard_(props) {
   if (props.getProperty('PANEL_MODE') !== '2') return null;
   const snapshot = JSON.parse(props.getProperty('PORT_SNAPSHOT') || '{}');
   return {
-    updated: snapshot.updated || 0,
+    updated: snapshot.updated || 0, batch: !!snapshot.batch,
     ports: Object.values(snapshot.ports || {}).sort((a,b) => a[0] - b[0]),
     command: JSON.parse(props.getProperty('PORT_COMMAND') || 'null')
   };
@@ -195,7 +195,10 @@ function parseRows_(data, next, full) {
         !/^(?:[a-f0-9]{2}){0,30}$/.test(name) ||
         !/^(?:[a-f0-9]{2}){0,30}$/.test(second)) return null;
     const count = ({0:1,1:1,2:1,3:1,4:1,5:3,7:8,8:1,9:2,10:10,11:5,13:1})[m] || 0;
-    if (values.length !== count) return null;
+    const alarmCount = m === 9 ? 2 : (m === 2 || m === 3 ? 1 : 0);
+    if (values.length !== count &&
+        (values.length !== count+alarmCount || !values.slice(count).every(value => /^[012]$/.test(value))))
+      return null;
     const extra = values.map((value,i) =>
       (m === 5 || m === 7) && i === count-1
         ? /^(?:[a-f0-9]{2}){0,6}$/.test(value) ? value : null
@@ -247,6 +250,7 @@ function updateDashboard_(props, p) {
     const now = Date.now();
     const snapshot = JSON.parse(props.getProperty('PORT_SNAPSHOT') || '{}');
     snapshot.updated = now;
+    snapshot.batch = p.batch === '1';
     if (full || !snapshot.ports) snapshot.ports = {};
     for (const row of rows) {
       if (row[1] < 0) delete snapshot.ports[row[0]];
@@ -255,9 +259,17 @@ function updateDashboard_(props, p) {
     const command = JSON.parse(props.getProperty('PORT_COMMAND') || 'null');
     let payload = '0';
     if (command && command.result === 0) {
-      if (ack === command.id) command.result = result;
-      else if (command.expires <= now) command.result = 5;
-      else payload = [command.id, command.operation, command.port, ...command.values].join(',');
+      if (ack === command.id) {
+        command.result = result;
+        if (result !== 1 && within_(Number(p.failed),21,33)) command.port = Number(p.failed);
+      } else if (command.expires <= now) command.result = 5;
+      else {
+        const commands = [command,...(command.remaining || [])];
+        const encode = item => [command.id,item.operation,item.port,...item.values].join(',');
+        if (commands.length === 1) payload = encode(command);
+        else if (snapshot.batch) payload = 'B;' + commands.map(encode).join(';');
+        else command.result = 3;
+      }
     }
 
     const samples = {};
@@ -290,8 +302,7 @@ function updateDashboard_(props, p) {
   }
 }
 
-function queuePortCommand(key, operation, port, values) {
-  panelSheet_(key);
+function validatePortCommand_({operation,port,values}) {
   if (!within_(port,21,33) || !within_(operation,1,4) || !Array.isArray(values))
     throw new Error('Nieprawidłowe polecenie.');
   const valid = operation === 1 ? values.length === 1 && within_(values[0],0,1)
@@ -302,20 +313,39 @@ function queuePortCommand(key, operation, port, values) {
       values.slice(1).every(v => within_(v,0,86400));
   if (!valid) throw new Error('Nieprawidłowa wartość ustawienia.');
 
+}
+
+function queuePortCommand(key, operation, port, values) {
+  return queuePortCommands(key,[{operation,port,values}]);
+}
+
+function queuePortCommands(key, changes) {
+  panelSheet_(key);
+  if (!Array.isArray(changes) || changes.length < 1 || changes.length > 13 ||
+      changes.some(change => !change || typeof change !== 'object') ||
+      new Set(changes.map(change => change.port)).size !== changes.length)
+    throw new Error('Nieprawidłowy zestaw poleceń.');
+  changes.forEach(validatePortCommand_);
   const props = PropertiesService.getScriptProperties();
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) throw new Error('Serwer zajęty. Spróbuj ponownie.');
   try {
     const dashboard = readDashboard_(props);
-    const row = dashboard && dashboard.ports.find(candidate => candidate[0] === port);
     const now = Date.now();
-    if (!row || now-row[row.length-1] > 15*60000 || row[1] !== [null,0,1,11,10][operation] ||
-        (operation <= 2 && !row[2])) throw new Error('Port niedostępny w tym trybie.');
-    const current = dashboard.command;
+    const current = dashboard && dashboard.command;
     if (current && !current.result && current.expires > now)
       throw new Error('Poprzednie polecenie czeka jeszcze na odpowiedź.');
+    if (changes.length > 1 && !(dashboard && dashboard.batch))
+      throw new Error('Zbiorczy zapis wymaga aktualnego firmware Sandwitcha.');
     const id = Number(props.getProperty('PORT_COMMAND_ID') || 0) % 999999999 + 1;
-    const command = {id, operation, port, values, result: 0, expires: now+15*60000};
+    const commands = changes.map(({operation,port,values}) => {
+      const row = dashboard && dashboard.ports.find(candidate => candidate[0] === port);
+      if (!row || now-row[row.length-1] > 15*60000 || row[1] !== [null,0,1,11,10][operation] ||
+          (operation <= 2 && !row[2])) throw new Error('Port P'+port+' jest niedostępny w tym trybie.');
+      return {id,operation,port,values};
+    });
+    const first = commands.shift();
+    const command = {...first, remaining:commands, result:0, expires:now+15*60000};
     props.setProperties({PORT_COMMAND_ID:String(id), PORT_COMMAND:JSON.stringify(command)});
     return command;
   } finally {

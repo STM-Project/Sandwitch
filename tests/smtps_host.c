@@ -85,6 +85,7 @@ static unsigned mbMeasurement(unsigned a){return a==33 ? 215 : 32767;}
 static int panelVisible(unsigned p){return 1;}
 static int mbOutput(unsigned p){return p==28 ? 0 : p<21 ? -1 : (p-20)%13;}
 static int mbWritable(unsigned p){return p==28 || p==21;}
+char KolorTemp(int i){assert(i>=0);return '1';}
 static int WyszukajNrCzujkiDlaPortu(unsigned p){return -1;}
 static int WyszukajNrCzujkiDlaPortu_2(unsigned p){return -1;}
 static void GPIO_PWM(int i){assert(!i);}
@@ -109,7 +110,7 @@ void check_google_panel(void){
         memset(Const.s_GPIO[port-1].nazwa,'A',30);
     int n=googlePanelPost(frame);
     char *body=strstr(frame,"\r\n\r\n")+4;
-    assert(n>0 && strstr(body,"&full=1&rows="));
+    assert(n>0 && strstr(body,"&full=1&batch=1&rows="));
     assert(atoi(strstr(frame,"Content-Length: ")+16)==n-(body-frame)+33*192);
     unsigned port=1;
     while(cloud.port<=33){
@@ -131,10 +132,19 @@ void check_google_panel(void){
     assert(Const.s_WY[0].val==1 && Const.s_PWM[0].duty==75);
     assert(Const.s_Term[10].prog==320 && Const.s_Term[10].hist==16);
     assert(Const.s_Tim[9].godzON1==86400 && Const.s_Tim[9].godzOF1==3600);
+    const char *batch="B;42,2,21,60;42,1,28,0;42,3,30,432,32,18;42,4,29,127,86400,1,2,3,3600,4,5,6";
+    assert(googlePanelReply(batch,batch+strlen(batch)));
+    assert(cloud.commandId==42 && cloud.commandResult==1 && cloud.failedPort==0);
+    assert(!Const.s_WY[0].val && Const.s_PWM[0].duty==60);
+    assert(Const.s_Term[10].prog==432 && Const.s_Term[10].czas_reak==18);
+    assert(Const.s_Tim[9].godzON2==1 && Const.s_Tim[9].godzOF4==6);
+    const char *invalid="B;43,2,21,90;43,1,29,1";
+    assert(googlePanelReply(invalid,invalid+strlen(invalid)));
+    assert(cloud.commandResult==3 && cloud.failedPort==29 && Const.s_PWM[0].duty==60);
     const char *duplicate="2,2,21,0";
     cloud.commandId=2;
     assert(googlePanelReply(duplicate,duplicate+strlen(duplicate)));
-    assert(Const.s_PWM[0].duty==75);
+    assert(Const.s_PWM[0].duty==60);
     const char *bad="5,2,21,101", *blocked="6,1,29,0", *truncated="7,4,29,127";
     assert(googlePanelReply(bad,bad+strlen(bad)) && cloud.commandResult==2);
     assert(googlePanelReply(blocked,blocked+strlen(blocked)) && cloud.commandResult==3);
@@ -181,6 +191,15 @@ void start_cloud_mode(unsigned flags){
     assert(googleActive && cloud.phase==POST_GOOGLE);
 }
 void start_cloud(void){start_cloud_mode(3);}
+void prepare_tls_batch(void){
+    for(unsigned port=29;port<=32;port++) Const.s_GPIO[port-1].val=10;
+}
+void check_tls_batch(void){
+    for(unsigned port=29;port<=32;port++){
+        const struct s_timer *timer=&Const.s_Tim[mbOutput(port)];
+        assert(timer->godzON1==86400 && timer->godzOF4==21600);
+    }
+}
 int cloud_ack(void){return cloud.commandId==42 && cloud.commandResult==1;}
 int cloud_state(void){return Const.s_WY[0].val;}
 void follow_google(void){assert(cloud.phase==READY_GET);googlePoll();}

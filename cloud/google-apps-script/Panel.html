@@ -146,12 +146,46 @@ input {
 #login { max-width: 600px; margin: 50px auto; }
 #login form { display: flex; gap: 12px; flex-wrap: wrap; }
 [hidden] { display: none !important; }
-#portGrid { grid-template-columns: repeat(auto-fit,minmax(230px,1fr)); gap: 14px; }
-#portGrid .card { padding: 18px; min-width: 0; overflow-wrap: anywhere; }
+#portGrid { grid-template-columns: repeat(auto-fill,minmax(min(100%,310px),1fr)); gap: 14px; }
+#portGrid .port-tile {
+  min-width: 0; padding: 10px; text-align: center; font: 20px Arial,sans-serif;
+  background: #505050; color: #eee; border: 4px solid gray; border-radius: 20px;
+}
+.tile-meta { color: #eee; font-size: 12px; line-height: 16px; }
+.tile-readings, .tile-captions { display: grid; align-items: center; gap: 12px; }
+.tile-readings { min-height: 64px; }
+.tile-captions { min-height: 45px; }
+.climate-tile .tile-readings, .climate-tile .tile-captions {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+.climate-tile .tile-readings { align-items: end; padding-bottom: 4px; }
+.climate-tile .tile-captions { padding-top: 6px; align-items: start; }
+.tile-caption { color: #caff38; font-weight: bold; overflow-wrap: anywhere; }
+.climate-tile .tile-caption { font-size: 14px; line-height: 15px; }
+.climate-tile .portValue { white-space: nowrap; padding-inline: 8px; }
+.port-tile .portValue {
+  justify-self: center; max-width: 100%; padding: 5px 12px; border-radius: 9px;
+  background: #2c3032; font-size: 26px; line-height: 1.2; overflow-wrap: anywhere;
+}
+.port-tile .alarm-high { color: #d00; }
+.port-tile .alarm-low { color: #00d; }
+.port-tile .output-state { background: #216396; color: #fff; }
+.port-tile .pwm-reading { width: 100%; display: grid; justify-items: center; gap: 4px; }
+.port-tile .pwm-reading .portValue { background: transparent; padding: 0; }
+.port-tile meter { width: 100%; height: 12px; }
+.port-tile p { margin: 4px 0; color: #eee; font-size: 15px; }
+@media (max-width: 420px) {
+  .port-tile .portValue { font-size: clamp(16px,5.1vw,26px); padding-inline: 8px; }
+}
 .command-status { color: #ff8585; font-weight: 600; }
 .portValue { font-size: 1.55rem; margin: .45em 0; }
+#portGrid .portValue { margin: 0; }
 #portEditor { background: #162537; color: #fff; border: 1px solid #546478;
-  border-radius: 16px; width: min(460px,calc(100% - 32px)); max-height: 85vh; }
+  border-radius: 16px; width: min(1040px,calc(100% - 24px)); max-width: none; max-height: 92vh; }
+.panel-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 16px; }
+#editorFields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,285px),1fr)); gap: .8rem; }
+#editorFields fieldset { min-width: 0; border: 1px solid #546478; border-radius: 10px; padding: .75rem; }
+#editorFields legend { max-width: 100%; overflow-wrap: anywhere; }
 #portEditor::backdrop { background: #07101cc9; }
 #editorFields label { display: flex; gap: .75rem; align-items: center;
   justify-content: space-between; margin: .45rem 0; }
@@ -201,6 +235,11 @@ input {
 
   <div id="dashboard" hidden>
     <section id="fullPanel" hidden>
+      <div class="panel-controls">
+        <button id="openEditor" type="button">Steruj</button>
+        <span class="command-status" id="batchStatus" role="status"></span>
+        <span class="small" id="staleStatus" role="status" hidden>Dane sprzed ponad 3 min</span>
+      </div>
       <div class="grid" id="portGrid"></div>
       <p class="small" id="portsEmpty" hidden>Brak aktywnych portów w odebranych danych.</p>
     </section>
@@ -512,7 +551,7 @@ const commandMessages = ['Oczekuje na potwierdzenie', '',
   'Upłynął czas oczekiwania'];
 let pending = false;
 let lastPanel;
-let currentEditor = null;
+let currentEditors = [];
 
 function label(text, input) {
   const item = document.createElement('label');
@@ -546,52 +585,68 @@ function renderPorts(panel) {
   const now = Date.now();
   const cmd = panel.command;
   pending = !!(cmd && cmd.result === 0 && cmd.expires > now);
-  const status = cmd ? commandMessages[cmd.result || (pending ? 0 : 5)] : '';
+  const status = cmd ? commandMessages[cmd.result || 5] : '';
+  $('batchStatus').textContent = pending ? 'Oczekuje na zapis' : status ? 'P'+cmd.port+' · '+status : '';
+  $('openEditor').disabled = pending || !panel.ports.some(row => editablePort(row,now));
   const grid = $('portGrid');
-  const focused = grid.contains(document.activeElement) ? document.activeElement.dataset.port : '';
   grid.replaceChildren();
-  for (const row of panel.ports) {
-    const [port,mode,writable,name,second,value,extra] = row;
-    if (!kinds[mode]) continue;
-    const stale = now - row[row.length-1] > 180000;
-    const card = el('article',undefined,'card');
-    card.append(el('div','P'+port+' · '+kinds[mode]+(stale?' · dane sprzed ponad 3 min':''),'small'),
-                el('h2',decode(name)||kinds[mode]));
+  const order = [2,9,7,4,13,5,3,1,0,8,10,11];
+  const rows = panel.ports.filter(row => order.includes(row[1]))
+    .sort((a,b) => order.indexOf(a[1])-order.indexOf(b[1]) || a[0]-b[0]);
+  $('staleStatus').hidden = !rows.some(row => now-row[row.length-1] > 180000);
+  for (const row of rows) {
+    const [port,mode,,name,second,value,extra] = row;
+    const card = el('article',undefined,'port-tile'+(mode===9?' climate-tile':''));
+    card.dataset.port = port;
+    card.title = 'P'+port+' · '+kinds[mode];
+    card.setAttribute('aria-label',card.title);
+    const readings = el('div',undefined,'tile-readings');
+    const captions = el('div',undefined,'tile-captions');
+    const caption = decode(name) || (mode === 9 ? 'Temperatura' : 'P'+port+' · '+kinds[mode]);
+    captions.append(el('div',caption,'tile-caption'));
     let reading;
     switch (mode) {
       case 1: reading = quantity(value,1,'%'); break;
       case 2: case 3: case 9: reading = quantity(value,10,'°C'); break;
-      case 5: reading = quantity(value,100,'V'); break;
+      case 5: reading = decode(row[7]) ? quantity(extra,100,decode(row[7]),-2147483648) : quantity(value,100,'V'); break;
       case 7: reading = quantity(value,1,'',4294967295); break;
+      case 13: reading = value !== 32767 && value & 2 ? 'Sabotaż EOL' : state(value); break;
       default: reading = state(value);
     }
-    card.append(el('div',reading,'portValue'));
-    if (mode === 9) card.append(el('p',(decode(second)||'Wilgotność')+' · '+quantity(extra,10,'% RH')));
-    if (mode === 5 && decode(row[7])) card.append(el('p',quantity(extra,100,decode(row[7]),-2147483648)));
-    if (mode === 13 && value !== 32767 && value & 2) card.append(el('p','Sabotaż EOL'));
+    const indicator = el('div',reading,'portValue'+([0,8,10,11].includes(mode)?' output-state':''));
+    const alarmStyle = ['', 'alarm-high', 'alarm-low'];
+    if ([2,3,9].includes(mode)) {
+      const expectedLength = mode === 9 ? 10 : 8;
+      const alarm = alarmStyle[row.length === expectedLength ? row[mode === 9 ? 7 : 6] : 0];
+      if (value !== 32767 && alarm) indicator.classList.add(alarm);
+    }
+    if (mode === 1) {
+      const meter = el('meter');
+      meter.min = 0;
+      meter.max = 100;
+      meter.value = value === 32767 ? 0 : value;
+      meter.setAttribute('aria-label','Wypełnienie PWM');
+      const pwm = el('div',undefined,'pwm-reading');
+      pwm.append(indicator,meter);
+      readings.append(pwm);
+    } else readings.append(indicator);
+    if (mode === 9) {
+      const humidity = el('div',quantity(extra,10,'% RH'),'portValue');
+      const alarm = alarmStyle[row.length === 10 ? row[8] : 0];
+      if (extra !== 32767 && alarm) humidity.classList.add(alarm);
+      readings.append(humidity);
+      captions.append(el('div',decode(second)||'Wilgotność','tile-caption'));
+    }
+    card.append(el('div',card.title,'tile-meta'),readings,captions);
     if (mode === 7) {
       const unit = decode(row[12]);
       if (value !== 4294967295 && row[11] > 0) card.append(el('p',quantity(value*row[10]/row[11],1,unit)));
-      card.append(el('p',['Godzina','Dzień','Tydzień','Miesiąc']
-        .map((text,index) => text+' '+quantity(row[index+6],1,'',4294967295)).join(' · '),'small'));
-    }
-    if ((mode === 0 || mode === 1) && writable || mode === 10 || mode === 11) {
-      const button = el('button',mode === 0 || mode === 1 ? 'Steruj' : 'Ustawienia');
-      button.type = 'button';
-      button.dataset.port = String(port);
-      button.disabled = pending || now-row[row.length-1] > 15*60000;
-      button.onclick = () => openPort(row,panel.ports);
-      card.append(button);
-    }
-    if (status && cmd.port === port) {
-      const note = el('p',status,'small command-status');
-      note.setAttribute('role','status');
-      card.append(note);
+      ['Godzinny','Dobowy','Tygodniowy','Miesięczny'].forEach((label,index) =>
+        card.append(el('p',label+' '+quantity(row[index+6],1,'',4294967295))));
     }
     grid.append(card);
   }
   $('portsEmpty').hidden = !!grid.childElementCount;
-  if (focused) grid.querySelector('[data-port="'+focused+'"]')?.focus();
 }
 
 function numeric(parent, text, current, low, high, step) {
@@ -613,12 +668,15 @@ function timerTime(value) {
     .map(n=>String(n).padStart(2,'0')).join(':');
 }
 
-function openPort(row, ports) {
-  const [port,mode,,,,value,...settings] = row;
-  const fields = $('editorFields');
-  fields.replaceChildren();
-  $('editorError').textContent = '';
-  $('editorHeading').textContent = 'P'+port+' · '+kinds[mode];
+function editablePort(row, now) {
+  const [,mode,writable] = row;
+  return now-row[row.length-1] <= 15*60000 &&
+    (((mode === 0 || mode === 1) && writable) || mode === 10 || mode === 11);
+}
+
+function portFields(row, ports, fields) {
+  const [port,mode,,name,,value,...settings] = row;
+  fields.append(el('legend','P'+port+' · '+kinds[mode]+(name?' · '+decode(name):'')));
   const operation = {0:1,1:2,11:3,10:4}[mode];
   let values;
   if (mode === 0) {
@@ -669,26 +727,49 @@ function openPort(row, ports) {
     values = () => [chosen.reduce((mask,day,i)=>mask|(day.checked ? 1<<i : 0),0),
       ...clock.map(input => input.value ? input.value.split(':').reduce((n,v)=>n*60+Number(v),0)||86400 : 0)];
   }
-  currentEditor = {operation,port,values};
-  $('portForm').querySelector('[type=submit]').disabled = !values;
-  $('portEditor').showModal();
+  return values && {port,operation,values,initial:values()};
 }
+
+$('openEditor').onclick = () => {
+  const fields = $('editorFields');
+  fields.replaceChildren();
+  $('editorError').textContent = '';
+  $('editorHeading').textContent = 'Sterowanie i ustawienia portów';
+  const now = Date.now();
+  currentEditors = lastPanel.ports.filter(row => editablePort(row,now)).map(row => {
+    const group = el('fieldset');
+    fields.append(group);
+    return portFields(row,lastPanel.ports,group);
+  }).filter(Boolean);
+  $('portForm').querySelector('[type=submit]').disabled = !currentEditors.length;
+  $('portEditor').showModal();
+};
 
 $('cancelEditor').onclick = () => $('portEditor').close();
 $('portForm').onsubmit = event => {
   event.preventDefault();
-  if (!currentEditor || !currentEditor.values || pending) return;
-  const {operation,port,values} = currentEditor;
+  if (pending) return;
+  const changes = currentEditors.flatMap(({port,operation,values,initial}) => {
+    const next = values();
+    return next.some((value,index) => value !== initial[index]) ? [{port,operation,values:next}] : [];
+  });
+  if (!changes.length) {
+    $('editorError').textContent = 'Brak zmian do wysłania.';
+    return;
+  }
   const submit = $('portForm').querySelector('[type=submit]');
   submit.disabled = true;
+  const key = panelKey;
   google.script.run.withSuccessHandler(command => {
+    if (panelKey !== key) return;
     renderPorts({...lastPanel,command});
     $('portEditor').close();
     refresh();
   }).withFailureHandler(error => {
+    if (panelKey !== key) return;
     $('editorError').textContent = error.message || 'Błąd wysyłania ustawienia.';
     submit.disabled = false;
-  }).queuePortCommand(panelKey,operation,port,values());
+  }).queuePortCommands(key,changes);
 };
 </script>
 </body>

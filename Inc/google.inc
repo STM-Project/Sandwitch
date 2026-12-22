@@ -8,7 +8,7 @@ extern int scopeBusy(void);
 extern char *googleRedirectBuffer(void);
 #define GOOGLE_TAG 0x474f4f31u
 #define GOOGLE_PANEL 4u
-#define GOOGLE_REPLY_LIMIT 128u
+#define GOOGLE_REPLY_LIMIT 1024u
 #define GC Const.google
 #define GENGINE (&workspace.tls.client.eng)
 #define REDIRECT_HOST "script.googleusercontent.com"
@@ -18,9 +18,10 @@ static struct {
     enum GooglePhase phase;
     uint32_t last, started, dnsTime, address[2], successes;
     uint32_t commandId;
-    uint8_t commandResult, port;
+    uint8_t commandResult, port, failedPort;
     uint16_t query, line, status, error, previousPort;
-    uint8_t retries, sent, chunked, body, remaining, bodySize, location;
+    uint16_t remaining, bodySize;
+    uint8_t retries, sent, chunked, body, location;
     char nonce[33];
     const char *result;
 } cloud;
@@ -97,8 +98,8 @@ static int googlePanelPost(char *out)
         "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 0000\r\n"
         "Connection: close\r\n\r\n", GC.deployment);
     if(header < 0 || header >= capacity) return 0;
-    int length = snprintf(out+header, capacity-header, "token=%s&device=%s&nonce=%s&v=2&ack=%lu&result=%u&next=1&full=1&rows=",
-        GC.token, GC.device, cloud.nonce, (unsigned long)cloud.commandId, cloud.commandResult);
+    int length = snprintf(out+header, capacity-header, "token=%s&device=%s&nonce=%s&v=2&ack=%lu&result=%u&failed=%u&next=1&full=1&batch=1&rows=",
+        GC.token, GC.device, cloud.nonce, (unsigned long)cloud.commandId, cloud.commandResult, cloud.failedPort);
     if(length < 0 || length >= capacity-header) return 0;
     unsigned size = length + GOOGLE_ROW_WIDTH*GOOGLE_PANEL_PORTS;
     char *field = strstr(out, "Content-Length: ") + sizeof "Content-Length: " - 1;
@@ -125,12 +126,10 @@ static unsigned googlePanelBody(char *out)
 // Reply: STM32CLOUD2:<nonce>:0 or :id,operation,port,values.
 // IDs are positive integers of at most nine digits. A repeated ID returns
 // the previous result without touching the outputs or Flash again.
-static int googlePanelReply(const char *p, const char *end)
+static int googleCommandFields(const char *p, const char *end, int32_t *fields)
 {
-    if(end-p == 1 && *p == '0') return 1;
-    int32_t fields[12];
     unsigned count=0;
-    while(p < end && count < sizeof fields/sizeof fields[0]){
+    while(p < end && count < 12){
         int negative = *p == '-';
         if(negative) p++;
         int32_t value=0;
@@ -146,10 +145,43 @@ static int googlePanelReply(const char *p, const char *end)
     }
     if(p != end || count < 4 || fields[0] <= 0) return 0;
     unsigned code = fields[1];
-    if(count != (code == 4 ? 12 : code == 3 ? 6 : 4) || code < 1 || code > 4) return 0;
-    if((uint32_t)fields[0] != cloud.commandId){
-        cloud.commandResult = googlePanelCommand(code, fields[2], fields+3);
-        cloud.commandId = fields[0];
+    return code >= 1 && code <= 4 && count == (code == 4 ? 12 : code == 3 ? 6 : 4);
+}
+
+static int googlePanelReply(const char *p, const char *end)
+{
+    if(end-p == 1 && *p == '0') return 1;
+    int batch=end-p > 2 && p[0]=='B' && p[1]==';';
+    if(batch) p+=2;
+    uint32_t id=0;
+    unsigned result=1, failed=0;
+    for(unsigned apply=0; apply<2; apply++){
+        unsigned seen=0;
+        const char *part=p;
+        while(part<end){
+            const char *stop=memchr(part,';',end-part);
+            if(!stop) stop=end;
+            else if(!batch || stop+1==end) return 0;
+            int32_t fields[12];
+            if(!googleCommandFields(part,stop,fields) || (id && (uint32_t)fields[0]!=id) ||
+               fields[2]<21 || fields[2]>33) return 0;
+            id=fields[0];
+            unsigned port=fields[2], mask=1u<<(port-21);
+            if(seen & mask) return 0;
+            seen|=mask;
+            if(id != cloud.commandId && result==1){
+                result=googlePanelCommand(fields[1],port,fields+3,!apply);
+                if(result!=1) failed=port;
+            }
+            part=stop==end ? end : stop+1;
+        }
+        if(!id) return 0;
+        if(result!=1 || id==cloud.commandId) break;
+    }
+    if(id!=cloud.commandId){
+        cloud.commandId=id;
+        cloud.commandResult=result;
+        cloud.failedPort=failed;
     }
     return 1;
 }
@@ -297,9 +329,10 @@ static void googleRead(const unsigned char *data,size_t size)
             }
             continue;
         }
-        char *line=buf+GOOGLE_REPLY_LIMIT;
+        unsigned offset=cloud.body ? GOOGLE_REPLY_LIMIT : 128u;
+        char *line=buf+offset;
         if(c!='\n'){
-            if(cloud.line<sizeof workspace.tls.output-GOOGLE_REPLY_LIMIT-1) line[cloud.line++]=c;
+            if(cloud.line<sizeof workspace.tls.output-offset-1) line[cloud.line++]=c;
             else if(cloud.body || !strncasecmp(line,"Location:",9)) goto bad;
             continue;
         }

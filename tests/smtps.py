@@ -201,7 +201,7 @@ lib.check_google_panel()
 def panel_post(data):
     global nonce
     headers, body = data.split(b'\r\n\r\n', 1)
-    assert b'&v=2&ack=0&result=0&next=1&full=1&rows=' in body
+    assert b'&v=2&ack=0&result=0&failed=0&next=1&full=1&batch=1&rows=' in body
     rows = body.split(b'&rows=',1)[1]
     assert len(rows)==33*192
     assert [int(rows[start:start+192].split(b',',1)[0]) for start in range(0,len(rows),192)] == list(range(1,34))
@@ -212,12 +212,18 @@ def panel_post(data):
 
 def panel_redirect(data):
     assert data.startswith(b'GET /macros/echo?abc ') and b'token' not in data
-    body = b'STM32CLOUD2:' + nonce + b':42,1,28,1'
+    entries = [b'42,1,28,1'] + [
+        b'42,4,%d,127,86400,3600,7200,10800,14400,18000,19800,21600' % port
+        for port in range(29,33)]
+    body = b'STM32CLOUD2:' + nonce + b':B;' + b';'.join(entries)
+    assert len(body) > 128
     return b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n' % len(body) + body
 
 lib.start_cloud_mode(7)
+lib.prepare_tls_batch()
 google_exchange('script.google.com', panel_post)
 lib.follow_google()
 google_exchange('script.googleusercontent.com', panel_redirect)
 assert not busy.value and lib.cloud_state()==1 and lib.cloud_ack()
+lib.check_tls_batch()
 print('Google DNS, TLS, POST, redirect, nonce and GPIO OK')
