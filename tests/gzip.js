@@ -11,10 +11,11 @@ for(const m of fw.toString('latin1').matchAll(/Content-Encoding: gzip\r\nContent
  assert.equal(new Set(gz).size,256)
  if(old)assert(old.includes(body))
  const name=body.includes('<title>Analizator IR')?'/ir':body.includes('<title>Klimatyzacja IR')?'/ir/klima':
+   body.includes('<title>Firebase')?'/firebase':body.includes('<title>Modbus TCP')?'/modbus':
    body.includes("getElementById('plots')")?'/charts.js':'/ui.js'
  assets.set(name,{response:fw.subarray(start,end),body})
 }
-assert.equal(assets.size,4)
+assert.equal(assets.size,6)
 ;(async()=>{
  const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
  let chunk=1480
@@ -40,6 +41,31 @@ assert.equal(assets.size,4)
        assert(Buffer.from(bytes).equals(a.body),name)
      }
    }
+   const compactForms=await b.newPage()
+   await compactForms.goto(url)
+   await compactForms.setContent(`<link rel=icon><form>
+     <script type=text/plain class=cfg>timer,13,133,00:00:00,07:30:01,--:--:--,--:--:--,08:15:02,--:--:--,--:--:--,--:--:--</script>
+     <script type=text/plain class=cfg>thermostat,7,24,+025 ,+002 ,01:03
+130,2,130,5</script>
+     <i id=cfgEnd></i></form>`)
+   await compactForms.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
+   await compactForms.waitForSelector('[name=n_s_Term_prog_007]')
+   const outputSettings=await compactForms.locator('form').evaluate(form=>Object.fromEntries(new FormData(form)))
+   assert.equal(outputSettings.n_s_Tim_godzON1_013,'00:00:00')
+   assert.equal(outputSettings.n_s_Tim_godzON2_013,'07:30:01')
+   assert.equal(outputSettings.n_s_Tim_godzON3_013,'--:--:--')
+   assert.equal(outputSettings.n_s_Tim_godzOF1_013,'08:15:02')
+   assert.equal(outputSettings.n_s_Tim_akt1_013,'on')
+   assert.equal(outputSettings.n_s_Tim_akt2_013,undefined)
+   assert.equal(outputSettings.n_s_Tim_akt3_013,'on')
+   assert.equal(outputSettings.n_s_Tim_akt8_013,'tak')
+   assert.equal(outputSettings.n_s_Term_seltempwilg_007,'W02')
+   assert.equal(outputSettings.n_s_Term_prog_007,'+025 ')
+   assert.equal(outputSettings.n_s_Term_hist_007,'+002 ')
+   assert.equal(outputSettings.n_s_Term_czas_reak_007,'01:03')
+   assert.equal(await compactForms.textContent('#n_s_Term_nr_wy_007'),'24')
+   console.log('Compact timer and thermostat forms OK')
+   await compactForms.close()
    for(const recording of [0,1]){
      const panel=await b.newPage()
      panel.setDefaultTimeout(4000)

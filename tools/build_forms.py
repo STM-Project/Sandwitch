@@ -7,7 +7,8 @@ import re
 from pathlib import Path
 
 inc = Path(__file__).resolve().parents[1] / 'Inc'
-source = re.sub(r'\\[ \t]*\r?\n', '', (inc/'http.h').read_bytes().decode('latin1'))
+source = (inc/'http.h').read_bytes() + b'\n' + Path(__file__).with_name('output_forms.inc').read_bytes()
+source = re.sub(r'\\[ \t]*\r?\n', '', source.decode('latin1'))
 templates = {}
 for key, value in re.findall(r'static const char (Http\w+)\[\]\s*=\s*("(?:[^"\\]|\\.)*")\s*;', source):
     if key not in templates or key == 'HttpRejestr':
@@ -18,7 +19,7 @@ HttpUstawGSM HttpKomendyGSM HttpLora HttpCzujki HttpWeCyfr HttpWeEOL HttpWyCyfr
 HttpTimer HttpTermost HttpEtr Http_zapisz Http_zapisz_przeszuk Http_zapisz_przeszuk_ENC""".split()
 forms = {key: templates[key] for key in names + ['HttpScriptLogic_'+str(i) for i in range(1,5)]}
 packed = gzip.compress(json.dumps(forms).encode(), mtime=0)
-data = '#ifdef FORM\n' + ''.join('FORM('+k+')\n' for k in names)
+data = '#ifdef FORM\n' + ''.join('FORM('+k+')\n' for k in names if k not in ('HttpTimer', 'HttpTermost'))
 data += '#else\n"' + base64.b64encode(packed).decode() + '"\n#endif\n'
 (inc/'forms_data.inc').write_text(data, encoding='ascii')
 js = Path(__file__).with_name('forms.js').read_text(encoding='ascii')

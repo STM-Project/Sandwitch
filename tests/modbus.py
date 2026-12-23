@@ -1,5 +1,6 @@
 """Exercise the firmware Modbus endpoint with real packet and settings layouts."""
 from pathlib import Path
+import gzip
 import tempfile
 import subprocess
 
@@ -48,6 +49,7 @@ void nicSend(unsigned n,uint8_t *frame){
     assert(!memcmp(frame,"client",6));
     frames++;
 }
+#include "http_assets.inc"
 #include "mb_server.inc"
 #define dbg3(...)
 #define ipGetConfig() (&IpMyConfig)
@@ -140,17 +142,20 @@ int main(void){
     q[9]=103;assert(mbAnswer(q,out)==9 && out[8]==2);
     q[7]=6;q[9]=0;assert(mbAnswer(q,out)==9 && out[8]==3 && pwm==1);
     tick+=61000;mbService();assert(!mb.port);
-    puts(mbPage);
-    puts("Modbus TCP: settings, measurements, output permissions, fragmentation, duplicate, retry and idle OK");
+    const char *response=mbHttp("GET /modbus HTTP/1.1",0);
+    fwrite(response,1,HttpGzipLength(response),stdout);
+    fputs("Modbus TCP: settings, measurements, output permissions, fragmentation, duplicate, retry and idle OK\n",stderr);
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp)/'modbus'
     subprocess.run(['gcc','-std=c11','-I',root/'Inc','-fsanitize=address,undefined','-no-pie',
                     '-fno-sanitize-recover=all','-x','c','-','-o',exe],input=code.encode(),check=True)
-    response = subprocess.check_output([exe]).decode()
-    html, message = response.split('\r\n\r\n')[1].split('</script>')
-    print(message.strip())
+    headers, body = subprocess.check_output([exe]).split(b'\r\n\r\n', 1)
+    assert b'Content-Encoding: gzip' in headers
+    assert b'Content-Length: %d' % len(body) in headers
+    html = gzip.decompress(body)
+    assert html == (root/'tools/modbus.html').read_bytes().rstrip(b'\n')
     subprocess.run(['node','-e',r"""
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 (async()=>{
@@ -177,4 +182,4 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  console.log('Modbus web form OK');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
-"""],input=(html+'</script>').encode(),check=True)
+"""],input=html,check=True)

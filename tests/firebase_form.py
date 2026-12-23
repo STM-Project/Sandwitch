@@ -1,11 +1,8 @@
 """Verify Firebase setup is saved through the local HTTP form."""
-import ast
-import re
 import subprocess
 from pathlib import Path
 
-source = Path('Inc/firebase_web.inc').read_text().split('static int firebaseField')[0]
-html = ''.join(ast.literal_eval(s) for s in re.findall(r'"(?:[^"\\]|\\.)*"', source))
+html = Path('tools/firebase.html').read_text()
 subprocess.run(['node', '-e', r'''
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');

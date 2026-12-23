@@ -92,6 +92,7 @@ void SEND_arp_request(unsigned long ip,unsigned char *frame){assert(0);}
 #define arpMatchIp(addr) 1
 #define udpSend(...)
 #include "firebase.inc"
+#include "http_assets.inc"
 #include "firebase_web.inc"
 void firebase_dns(void){
     googlePoll();

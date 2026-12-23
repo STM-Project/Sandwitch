@@ -10,7 +10,10 @@ Wykresy i obie strony IR pochodzą bezpośrednio z `tools/plots.js`,
 `IR/ir_ui.js` i `IR/ir_ac.html`. Przy zmianie skryptów przechowywanych
 długoterminowo w cache zwiększ HTTP_UI_VERSION w Inc/http.h.
 
-Te cztery odpowiedzi wymagają klienta obsługującego gzip. Dynamiczne
+Strony konfiguracji Firebase i Modbus pochodzą z `tools/firebase.html` i
+`tools/modbus.html`.
+
+Te odpowiedzi wymagają klienta obsługującego gzip. Dynamiczne
 odpowiedzi i API pozostają tekstowe. Przy użyciu curl dodaj --compressed.
 
 Testy z katalogu projektu

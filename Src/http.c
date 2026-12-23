@@ -571,7 +571,7 @@ void load_page(int page)
 		   HttpPagesBuffer[0]=HttpStyle;
 		   HttpPagesBuffer[1]=(char *)HttpMenu;
 
-           HttpPagesBuffer[2]=HttpTimer;   HttpCountOffset[0]=page-600-1;
+           HttpPagesBuffer[2]="";   HttpCountOffset[0]=page-600-1;
 
            HttpPagesBuffer[3]=HttpWyCyfr;
            HttpPagesBuffer[4]=Http_zapisz;
@@ -584,7 +584,7 @@ void load_page(int page)
 		   HttpPagesBuffer[0]=HttpStyle;
 		   HttpPagesBuffer[1]=(char *)HttpMenu;
 
-           HttpPagesBuffer[2]=HttpTermost;   HttpCountOffset[0]=page-700-1;
+           HttpPagesBuffer[2]="";   HttpCountOffset[0]=page-700-1;
 
            HttpPagesBuffer[3]=HttpWyCyfr;
            HttpPagesBuffer[4]=Http_zapisz;
@@ -1720,39 +1720,19 @@ static void sendChanges(const char *key, const char *source, char *html, int nr)
         }
     }
     if(html[i]) goto fallback;
-    // Encode the available relay/sensor IDs instead of formatting options.
-    if(source == HttpWeCyfr || source == HttpTermost)
+    if(source == HttpWeCyfr)
     {
-        if(limit-p < 12 + 5*(_Size_port+2*_Size_te))
-            goto fallback;
-        if(source == HttpWeCyfr)
-        {
-            p += sprintf(p, "\n%d", Const.s_WE[nr-1].pk);
-            for(i=0; i<_Size_port; ++i)
-                if((panelVisible(i+1) || Const.s_WE[nr-1].pk==i+1) && Const.s_GPIO[i].val == 0) p += sprintf(p,",%d",i+1);
-        }
-        else
-        {
-            p += sprintf(p, "\n%d", Const.s_Term[nr-1].nr_temp);
-            for(i=1; i<_Size_port; ++i)
-            {
-                if(!panelVisible(i) && (Const.s_Term[nr-1].nr_temp&127)!=i) continue;
-                int humidity=0;
-                for(int j=0; j<2*_Size_te; ++j)
-                    if(Const.s_Czujki[j].addr_DS[8] == i)
-                    {
-                        p += sprintf(p,",%d",i|humidity);
-                        humidity=128;
-                    }
-            }
-        }
+        if(limit-p < 12 + 5*_Size_port) goto fallback;
+        p += sprintf(p, "\n%d", Const.s_WE[nr-1].pk);
+        for(i=0; i<_Size_port; ++i)
+            if((panelVisible(i+1) || Const.s_WE[nr-1].pk==i+1) && Const.s_GPIO[i].val == 0) p += sprintf(p,",%d",i+1);
     }
     strcpy(p, CFG_CLOSE);
     strcpy(html, delta);
     return;
 fallback:
     // These lists exist only in the browser. Never submit an incomplete list.
-    if(source == HttpWeCyfr || source == HttpTermost)
+    if(source == HttpWeCyfr)
         strcpy(html, CFG_OPEN "error" CFG_CLOSE);
 }
 
@@ -1762,7 +1742,48 @@ char *HttpFormData(int page, int fragment)
 {
     char *start = &buf_rx2[_Size_BufWifi], *p = start;
     int i, k;
-    if(page >= 31 && page <= 34 && fragment == 3)
+    if(fragment == 2 && page > 600 && page <= 600 + _Size_wy)
+    {
+        int n = page - 601;
+        const struct s_timer *timer = &Const.s_Tim[n];
+        const uint32_t times[] = {timer->godzON1, timer->godzON2, timer->godzON3, timer->godzON4,
+                                  timer->godzOF1, timer->godzOF2, timer->godzOF3, timer->godzOF4};
+        p += sprintf(p, CFG_OPEN "timer,%d,%u", n+1, timer->akt);
+        for(i=0; i<8; ++i)
+        {
+            *p++ = ',';
+            timerFormat(p, times[i]);
+            p += 8;
+        }
+    }
+    else if(fragment == 2 && page > 700 && page <= 700 + _Size_wy)
+    {
+        int n = page - 701;
+        const struct s_termostat *term = &Const.s_Term[n];
+        unsigned selected = term->nr_temp;
+        unsigned char threshold[8], hysteresis[8];
+        if(thermostatUsesPt(selected)){
+            wartTemp_odwrotnie_Pt_http(threshold, term->prog);
+            wartTemp_odwrotnie_Pt_http(hysteresis, term->hist);
+        }else{
+            wartTemp_odwrotnie(threshold, term->prog);
+            wartTemp_odwrotnie(hysteresis, term->hist);
+        }
+        p += sprintf(p, CFG_OPEN "thermostat,%d,%d,%s,%s,%02u:%02u\n%u",
+            n+1, t_wy[n], threshold, hysteresis, term->czas_reak/60u, term->czas_reak%60u, selected);
+        for(i=1; i<_Size_port; ++i)
+        {
+            if(!panelVisible(i) && (selected&127)!=i) continue;
+            int humidity=0;
+            for(int j=0; j<2*_Size_te; ++j)
+                if(Const.s_Czujki[j].addr_DS[8] == i)
+                {
+                    p += sprintf(p,",%d",i|humidity);
+                    humidity=128;
+                }
+        }
+    }
+    else if(page >= 31 && page <= 34 && fragment == 3)
     {
         int n = page - 31;
         char a[16], b[16];
@@ -3244,42 +3265,8 @@ else if(strstr(var,"s_Poz_refr"))
 else if(strstr(var,"s_log")){  readSetting(var2, Const.s_Log[0].login, sizeof Const.s_Log[0].login);    dopelnij_nazwy(var2,30);}
 else if(strstr(var,"s_has")){  readSetting(var2, Const.s_Log[0].haslo, sizeof Const.s_Log[0].haslo);    dopelnij_nazwy(var2,30);}
 
-//------------------------------- Termostat ------------------------------------------------------
-else if(strstr(var,"s_Term_prog")){ if(thermostatUsesPt(Const.s_Term[nr-1].nr_temp)) wartTemp_odwrotnie_Pt_http(var2,Const.s_Term[nr-1].prog); else wartTemp_odwrotnie(var2,Const.s_Term[nr-1].prog); }
-else if(strstr(var,"s_Term_hist")){ if(thermostatUsesPt(Const.s_Term[nr-1].nr_temp)) wartTemp_odwrotnie_Pt_http(var2,Const.s_Term[nr-1].hist); else wartTemp_odwrotnie(var2,Const.s_Term[nr-1].hist); }
-else if(strstr(var,"s_Term_czas_reak"))
-{  sprintf(var2,"%02d:%02d",Const.s_Term[nr-1].czas_reak/60,  Const.s_Term[nr-1].czas_reak - 60*(Const.s_Term[nr-1].czas_reak/60) );
-}
-/*else if(strstr(var,"s_Term_akt")) //SELECT
-{
-	ile_option=2;
-	m1= Const.s_Term[nr-1].akt&0x01;
-
-    for(m=0;m<ile_option;m++)
-    {
-	   if(ptr1=strstr(ptr,"value=\""))
-	   {
-          if(m==m1) sprintf(var2,"selected");
-          else      sprintf(var2,"        ");
-		  j=strlen(var2);
-		  for(i=0;i<j;i++)  *(ptr1+7+5+i)=var2[i];
-	   }
-	   ptr=ptr1+7;
-    }
-    goto omin_spr;
-}*/
-else if(strstr(var,"s_Term_nr_wy"))
-{
-	if(ptr1=strstr(ptr,"s_Term_nr_wy"));
-	i= 10*(bufff[1]&0x0f)+(bufff[2]&0x0f)-1;
-	sprintf(buf_p,"%02d",t_wy[i]);
-	*(ptr1+18)=buf_p[0];   *(ptr1+19)=buf_p[1];
-	ptr=ptr1+7;
-	goto omin_spr;
-}
-//else if(strstr(var,"s_Term_nr_temp"))  sprintf(var2,"%02d",Const.s_Term[nr-1].nr_temp);
-
-
+//------------------------------- Raport o godz ------------------------------------------------------
+else if(strstr(var,"s_RR_godzON1")){ sprintf(var2,"%02d:%02d",Const.s_Rap[0].godzON1/60,  Const.s_Rap[0].godzON1 - 60*(Const.s_Rap[0].godzON1/60) ); }
 
 //------------------------------- Czas ------------------------------------------------------
 else if(strstr(var,"s_Czas_godz")){ if(delay_funkc[7]>0){  buf_p[0]=czas[0];buf_p[1]=czas[1];buf_p[2]=czas[2];buf_p[4]=czas[4];buf_p[5]=czas[5];buf_p[6]=czas[6]; } else  PobierzCzas(buf_p); sprintf(var2,"%02d",buf_p[4]); }
@@ -3295,62 +3282,6 @@ else if(strstr(var,"s_Czas_tyg")){ WyznaczDzienTygodnia(); snprintf(var2, sizeof
 //------------------------------- Raport o godz ------------------------------------------------------
 else if(strstr(var,"s_RR_godzON1")){ sprintf(var2,"%02d:%02d",Const.s_Rap[0].godzON1/60,  Const.s_Rap[0].godzON1 - 60*(Const.s_Rap[0].godzON1/60) ); }
 
-//------------------------------- Timer ------------------------------------------------------
-else if(strstr(var,"s_Tim_godzON1")) timerFormat(var2,Const.s_Tim[nr-1].godzON1);
-else if(strstr(var,"s_Tim_godzON2")) timerFormat(var2,Const.s_Tim[nr-1].godzON2);
-else if(strstr(var,"s_Tim_godzON3")) timerFormat(var2,Const.s_Tim[nr-1].godzON3);
-else if(strstr(var,"s_Tim_godzON4")) timerFormat(var2,Const.s_Tim[nr-1].godzON4);
-
-else if(strstr(var,"s_Tim_godzOF1")) timerFormat(var2,Const.s_Tim[nr-1].godzOF1);
-else if(strstr(var,"s_Tim_godzOF2")) timerFormat(var2,Const.s_Tim[nr-1].godzOF2);
-else if(strstr(var,"s_Tim_godzOF3")) timerFormat(var2,Const.s_Tim[nr-1].godzOF3);
-else if(strstr(var,"s_Tim_godzOF4")) timerFormat(var2,Const.s_Tim[nr-1].godzOF4);
-
-else if(strstr(var,"s_Tim_akt1")||strstr(var,"s_Tim_akt2")||strstr(var,"s_Tim_akt3")||strstr(var,"s_Tim_akt4")||strstr(var,"s_Tim_akt5")||strstr(var,"s_Tim_akt6")||strstr(var,"s_Tim_akt7"))
-{
-	     if(strstr(var,"s_Tim_akt1")) i=0;
-	else if(strstr(var,"s_Tim_akt2")) i=1;
-	else if(strstr(var,"s_Tim_akt3")) i=2;
-	else if(strstr(var,"s_Tim_akt4")) i=3;
-	else if(strstr(var,"s_Tim_akt5")) i=4;
-	else if(strstr(var,"s_Tim_akt6")) i=5;
-	else if(strstr(var,"s_Tim_akt7")) i=6;
-
-	       if(ptr1=strstr(ptr,"regular-checkbox checkbox"))
-		   {
-			  if(((Const.s_Tim[nr-1].akt>>i)&0x01)>0) sprintf(var2,"checked");
-	          else                                    sprintf(var2,"       ");
-			  j=strlen(var2);
-			  for(i=0;i<j;i++)  *(ptr1+27+i)=var2[i];
-		   }
-		   ptr=ptr1+7;
-		   goto omin_spr;
-}
-
-else if(strstr(var,"s_Tim_akt8")) //SELECT
-{
-	ile_option=2;
-	m1= (Const.s_Tim[nr-1].akt>>7)&0x01;
-
-    for(m=0;m<ile_option;m++)
-    {
-	   if(ptr1=strstr(ptr,"value=\""))
-	   {
-          if(m==m1) sprintf(var2,"selected");
-          else      sprintf(var2,"        ");
-		  j=strlen(var2);
-		  for(i=0;i<j;i++)  *(ptr1+7+5+i)=var2[i];
-	   }
-	   ptr=ptr1+7;
-    }
-    goto omin_spr;
-}
-/*
-else if(strstr(var,"n_s_checkbox1")||strstr(var,"n_s_checkbox2")||strstr(var,"n_s_checkbox3")||strstr(var,"n_s_checkbox4")||strstr(var,"n_s_checkbox5")||strstr(var,"n_s_checkbox6")||strstr(var,"n_s_checkbox7"))
-{
-	ptr=ptr1+7;
-	goto omin_spr;
-}*/
 //------------------------------- Nazwa Portów ------------------------------------------------------
 else if(strstr(var,"s_Port_nazwa"))
 {

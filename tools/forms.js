@@ -256,11 +256,50 @@
    return decoder.decode(bytes(templates.HttpScriptLogic_1)).replace('<div id="tu_selWy">',
     `<div id="logicResult" style="position:absolute;left:1598px;top:602px;width:272px;color:white;font:15px Arial;overflow-wrap:anywhere">${outputName}</div><div id="tu_selWy">`);
   }
+  function outputForm(key, number){
+   const fragment=document.createElement('template');
+   const name=key==='timer'?'HttpTimer':'HttpTermost';
+   fragment.innerHTML=decoder.decode(bytes(templates[name])).replace(/_000\b/g,'_'+pad(number));
+   return fragment.content;
+  }
+  function timerFields(fragment, number, mask, times){
+   times.forEach((value,i)=>{
+    const part=i<4?'ON':'OF';
+    fragment.querySelector(`[name=n_s_Tim_godz${part}${i%4+1}_${pad(number)}]`).defaultValue=value;
+   });
+   for(let day=1;day<=7;day++){
+    fragment.querySelector(`[name=n_s_Tim_akt${day}_${pad(number)}]`).defaultChecked=Boolean(mask>>>(day-1)&1);
+   }
+   fragment.querySelector(`[name=n_s_Tim_akt8_${pad(number)}]`).value=mask&128?'tak':'nie';
+  }
+  function thermostatFields(fragment, [number,port,threshold,hysteresis,delay], [selected,...ports]){
+   const field=name=>fragment.querySelector(`[name=n_s_Term_${name}_${pad(number)}]`);
+   fragment.querySelector(`#n_s_Term_nr_wy_${pad(number)}`).textContent=String(port).padStart(2,'0');
+   field('prog').defaultValue=threshold;
+   field('hist').defaultValue=hysteresis;
+   field('czas_reak').defaultValue=delay;
+   const sensor=field('seltempwilg');
+   sensor.replaceChildren(...[0,...ports.map(Number)].map(code=>{
+    const port=code&127;
+    const prefix=code&128?'W':'T';
+    const label=code&128?'Wilgot. port ':'Temp. port ';
+    return new Option(port?label+port:' ---- ',prefix+String(port).padStart(2,'0'),+selected===code,+selected===code);
+   }));
+  }
   let draw=false,matrix;
   for(const node of nodes){
    const [header,...rows]=node.textContent.split('\n').map(line=>line.split(','));
    const [key,...changes]=header;
    let html;
+   if(key==='timer'||key==='thermostat'){
+    const [number, ...settings]=changes;
+    const fragment=outputForm(key,number);
+    if(key==='timer') timerFields(fragment,number,Number(settings[0]),settings.slice(1));
+    else thermostatFields(fragment,changes,rows[0]);
+    node.before(fragment);
+    node.remove();
+    continue;
+   }
    if(key==='limits') html=limits(header,rows);
    else if(key==='rotation'){rotationSave(rows);matrix=rotation(rows);html=classicRotation(rows);}
    else if(key==='logic'){html=logic(header[1],rows);draw=true}
@@ -271,16 +310,11 @@
      data.set(hex(value),+offset);
     }
     html=decoder.decode(data);
-    if(key==='HttpWeCyfr'||key==='HttpTermost'){
-     const relay=key==='HttpWeCyfr';
+    if(key==='HttpWeCyfr'){
      const [selected,...ports]=rows[0].map(Number);
-     const options=[0,...ports].map(code=>{
-      const port=code&127;
-      const prefix=relay?'P':code&128?'W':'T';
-      const label=relay?'port ':code&128?'Wilgot. port ':'Temp. port ';
-      return `<option value="${prefix}${pad(port).slice(-2)}" ${selected===code?'selected':''}>${port?label+port:' ---- '}</option>`;
-     });
-     html=html.replace(relay?'v_selautowe':'v_seltempwilg',options.join(''));
+     const options=[0,...ports].map(port=>
+      `<option value="P${pad(port).slice(-2)}" ${selected===port?'selected':''}>${port?'port '+port:' ---- '}</option>`);
+     html=html.replace('v_selautowe',options.join(''));
     }
    }
    node.insertAdjacentHTML('beforebegin',html);
