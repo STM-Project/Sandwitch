@@ -124,7 +124,7 @@ lib.check_released()
 print('SMTPS offline OK')
 
 # Exercise the Firebase sign-in, command and telemetry exchanges.
-def firebase_exchange(host, response):
+def firebase_exchange(host, *responses, next_cycles=(), close_idle=False):
     run(f'openssl req -new -key smtp.test.key -subj /CN={host} -out req')
     run('openssl x509 -req -in req -CA ca.pem -CAkey ca.key -CAcreateserial -out cert -days 1')
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -133,7 +133,8 @@ def firebase_exchange(host, response):
     server = ctx.wrap_bio(rx, tx, server_side=True)
     pkt = c.create_string_buffer(1500)
     seq, incoming, data = 100, b'', b''
-    replied = False
+    replied = 0
+    connections = 0
     for _ in range(500):
         n = lib.poll_wire(pkt)
         if not busy.value:
@@ -142,6 +143,7 @@ def firebase_exchange(host, response):
             sent = struct.unpack_from('!I',pkt.raw,4)[0]
             assert pkt.raw[2:4] == b'\x01\xbb'
             if pkt.raw[13]==2:
+                connections += 1
                 ack = sent+1
                 seq = lib.receive(seq,ack,18,b'',0)
             elif n>20:
@@ -154,26 +156,35 @@ def firebase_exchange(host, response):
             data+=server.read(2048)
         except ssl.SSLWantReadError:
             pass
-        if data and not replied and b'\r\n\r\n' in data:
+        if data and replied < len(responses) and b'\r\n\r\n' in data:
             headers, body = data.split(b'\r\n\r\n', 1)
             lengths = [int(line.split(b':',1)[1]) for line in headers.split(b'\r\n')
                        if line.lower().startswith(b'content-length:')]
             if len(body) >= (lengths[0] if lengths else 0):
-                reply=response(data)
+                reply=responses[replied](data)
+                data=b''
                 server.write(reply[:15])
                 server.write(reply[15:])
-                replied=True
+                replied+=1
         incoming+=tx.read()
         if incoming:
             part=incoming[:83]
             nxt=lib.receive(seq,ack,24,part,len(part))
             incoming=incoming[nxt-seq:]
             seq=nxt
-        if replied and not incoming:
+        if replied and not incoming and (replied in next_cycles or replied == len(responses)):
             for i in range(4):
                 lib.poll_wire(pkt)
-            break
-    assert replied
+            if replied == len(responses):
+                if close_idle:
+                    assert busy.value
+                    lib.receive(seq,ack,17,b'',0)
+                    assert not busy.value
+                break
+            lib.next_firebase_cycle()
+            next_cycles=tuple(index for index in next_cycles if index != replied)
+    assert replied == len(responses)
+    assert connections == 1
 
 def http_reply(status, body=b''):
     return b'HTTP/1.1 '+status+b'\r\nContent-Length: %d\r\n\r\n'%len(body)+body
@@ -194,9 +205,10 @@ def command_get(data):
     wire = f'E{deadline};B;42,1,28,1;42,2,21,75;42,3,30,432,32,18;42,4,29,127,86400,1,2,3,3600,4,5,21600'
     return http_reply(b'200 OK',json.dumps(wire).encode())
 
-def state_put(data):
+def state_put(data, connection=b"keep-alive"):
     headers, body=data.split(b'\r\n\r\n',1)
     assert headers.startswith(b'PUT /devices/SANDWITCH001/state.json?print=silent&auth='+token+b' HTTP/1.1')
+    assert b'Connection: '+connection in headers
     state=json.loads(body)
     assert state['ack']==42 and state['result']==1
     assert state['ts']=={'.sv':'timestamp'}
@@ -209,9 +221,17 @@ def state_put(data):
 lib.start_firebase()
 firebase_exchange('identitytoolkit.googleapis.com',login_post)
 lib.firebase_dns()
-firebase_exchange('test.firebaseio.com',command_get)
+firebase_exchange('test.firebaseio.com',command_get,state_put,command_get,state_put,
+                  next_cycles=(2,),close_idle=True)
+lib.check_firebase(2)
+lib.restart_firebase_cycle(4)
+
+def command_close(data):
+    return command_get(data).replace(b'Content-Length:', b'Connection: close\r\nContent-Length:', 1)
+
+firebase_exchange('test.firebaseio.com',command_close)
 lib.firebase_dns()
-firebase_exchange('test.firebaseio.com',state_put)
-lib.check_firebase()
+firebase_exchange('test.firebaseio.com',lambda data: state_put(data, b'close'))
+lib.check_firebase(3)
 assert not busy.value
-print('Firebase: DNS, TLS login, multi-port command, telemetry and acknowledgement OK')
+print('Firebase: two cycles on one TLS connection, idle FIN recovery and normal closing OK')

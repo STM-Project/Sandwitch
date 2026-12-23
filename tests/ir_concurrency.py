@@ -14,6 +14,7 @@ typedef struct { unsigned Pin, Mode, Pull; } GPIO_InitTypeDef;
 static GPIO_TypeDef dev;
 static unsigned ms, primask, exti_active;
 static int smtps_busy;
+static void firebaseYieldIdle(void){}
 static GPIO_TypeDef *clock_read(void){ dev.CYCCNT++; return &dev; }
 #define DWT clock_read()
 #define EXTI (&dev)

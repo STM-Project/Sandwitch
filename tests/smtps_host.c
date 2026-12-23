@@ -110,9 +110,12 @@ void firebase_dns(void){
     assert(googleActive && cloud.phase==FB_TRANSFER);
 }
 void start_firebase(void){
+    // The host fixture does not run the modem dispatcher after SMTP tests.
+    delay_funkc[14]=delay_funkc[17]=0;
+    wybor_bitowy&=~0x0800;
     now+=61000;
     const char request[]="GET /firebase/set HTTP/1.1\r\nX-Firebase: test.firebaseio.com,SANDWITCH001,"
-        "api-key,device@example.com,local-fixture,8.8.8.8,1,3\r\n\r\n";
+        "api-key,device@example.com,local-fixture,8.8.8.8,3,3\r\n\r\n";
     assert(strstr(firebaseHttp(request,0),"400"));
     char *result=firebaseHttp(request,1);
     assert(strstr(result,"200") && !strstr(result,"local-fixture"));
@@ -126,8 +129,22 @@ void start_firebase(void){
     firebase_dns();
 }
 uint32_t firebase_expiry(void){return tlsUtc+900;}
-void check_firebase(void){
-    assert(cloud.successes==1 && cloud.commandId==42 && cloud.commandResult==1 && !cloud.failedPort);
+void next_firebase_cycle(void){
+    assert(cloud.phase==FB_KEEP);
+    now=cloud.last+GC.interval*1000u-1;
+    googlePoll();
+    assert(cloud.phase==FB_KEEP);
+    now++;
+    googlePoll();
+    assert(cloud.phase==FB_TRANSFER && cloud.reused);
+}
+void restart_firebase_cycle(unsigned interval){
+    GC.interval=interval;
+    now+=interval*1000u;
+    firebase_dns();
+}
+void check_firebase(unsigned reports){
+    assert(cloud.successes==reports && cloud.commandId==42 && cloud.commandResult==1 && !cloud.failedPort);
     assert(Const.s_WY[0].val==1 && Const.s_PWM[0].duty==75);
     assert(Const.s_Term[10].prog==432 && Const.s_Term[10].czas_reak==18);
     assert(Const.s_Tim[9].godzON1==86400 && Const.s_Tim[9].godzOF4==21600);

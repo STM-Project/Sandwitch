@@ -109,7 +109,7 @@ char *firebaseHttp(const char *request,int header)
         "[\"%s\",\"%s\",\"%s\",\"%s\",\"%u.%u.%u.%u\",%u,%u,\"%s\",%lu,%u]",
         valid?GC.host:"",valid?GC.device:"SANDWITCH001",valid?GC.apiKey:"",valid?GC.email:"",
         ip>>24,(ip>>16)&255,(ip>>8)&255,ip&255,valid?GC.interval:1,valid?GC.flags:0,
-        cloud.phase?"Wymiana":cloud.result?cloud.result:"OFF",(unsigned long)cloud.successes,cloud.error);
+        (cloud.phase && cloud.phase!=FB_KEEP)?"Wymiana":cloud.result?cloud.result:"OFF",(unsigned long)cloud.successes,cloud.error);
     return data;
 }
 #pragma GCC pop_options

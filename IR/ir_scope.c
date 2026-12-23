@@ -352,9 +352,12 @@ char *ir_request(const char *r)
     if(!strncmp(r,"GET /firebase",13) || !strncmp(r,"GET /modbus",11)){
         const char *key=strstr(r,"\r\nX-IR: 1\r\n");
         if(!key) key=strstr(r,"\r\nx-ir: 1\r\n");
+        if(key && key<stop && (!strncmp(r,"GET /firebase/set ",18) || !strncmp(r,"GET /modbus?set=",16)))
+            firebaseYieldIdle();
         if(r[5]=='f') return firebaseHttp(r,key && key<stop);
         return mbHttp(r,key && key<stop);
     }
+    firebaseYieldIdle();
     if(smtps_busy) return "HTTP/1.0 503 Busy\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nTrwa SMTPS";
     if(!strncmp(r,"GET /ir/klima ",14)) return (char *)HttpClimate;
     if(!strncmp(r,"GET /ir ",8)) return (char *)HttpScope;

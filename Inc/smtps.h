@@ -7,3 +7,4 @@ void smtps_poll(void);
 extern int smtps_busy;
 extern char smtps_log[512];
 int smtp_hostname(const char *);
+void firebaseYieldIdle(void);

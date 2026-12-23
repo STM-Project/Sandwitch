@@ -37,12 +37,12 @@ int smtps_busy;
 #ifdef GOOGLE_CLIENT
 static int googleActive;
 static uint32_t tlsUtc;
-static void googleEnd(const char *,unsigned);
+static void firebaseTransportEnd(const char *,unsigned);
 static void googleRead(const unsigned char *,size_t);
 static void googleWrite(void);
 #else
 #define googleActive 0
-#define googleEnd(a,b) ((void)0)
+#define firebaseTransportEnd(a,b) ((void)0)
 #define googleRead(a,b) ((void)0)
 #define googleWrite() ((void)0)
 #endif
@@ -64,7 +64,7 @@ static struct {
     // TCP window <= 65535, pending <= 512, SMTP codes <= 999.
     uint16_t pending, window, code, pos, length;
     uint8_t connected, accepted, stage, digits, multi;
-    uint8_t body, last, newline, stuffed;
+    uint8_t body, last, newline, stuffed, peerFin;
     char user[41], pass[41], recipient[41], title[40];
 } mail;
 _Static_assert(sizeof workspace.tls.output <= UINT16_MAX, "Check SMTP output counters");
@@ -81,7 +81,7 @@ static void note(const char *what,unsigned n)
 }
 static void finish_mail(const char *reason,unsigned n)
 {
-    if(googleActive){googleEnd(reason,n);return;}
+    if(googleActive){firebaseTransportEnd(reason,n);return;}
     if(mail.accepted){
         if(!strncmp(mail.title,"Pomi",4)){Const.s_Rap[0].start_po=adr_flash_read; delay_funkc[6]=1;}
         if(!strncmp(mail.title,"RejZ",4)){Const.s_Rap[0].start_zd=RapAddr>adr_flash_2?adr_flash_2:RapAddr; delay_funkc[6]=1;}
@@ -274,7 +274,10 @@ static void smtp_input(unsigned len,tcpip_hdr *p)
         mail.progress=HAL_GetTick();
     }
     segment(16,NULL,0);
-    if((flags&1)&&skip==n && !(googleActive && (br_ssl_engine_current_state(engine)&BR_SSL_RECVAPP))) finish_mail("TCP FIN",0);
+    if((flags&1) && skip==n){
+        if(googleActive && (br_ssl_engine_current_state(engine)&BR_SSL_RECVAPP)) mail.peerFin=1;
+        else finish_mail("TCP FIN",0);
+    }
 }
 static void body_part(void)
 {
@@ -397,6 +400,10 @@ void smtps_poll(void)
         finish_mail(err==BR_ERR_X509_BAD_SERVER_NAME?"BearSSL nazwa serwera":
                     err==BR_ERR_X509_EXPIRED?"Certyfikat lub data RTC":
                     err==BR_ERR_X509_NOT_TRUSTED?"Nieznane CA":"BearSSL",err);
+        return;
+    }
+    if(mail.peerFin && !(state&BR_SSL_RECVAPP)){
+        finish_mail("TCP FIN",0);
         return;
     }
     if(now-mail.progress>=30000){

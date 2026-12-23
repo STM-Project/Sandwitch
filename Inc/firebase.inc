@@ -8,7 +8,7 @@ extern int scopeBusy(void);
 #define FB_TAG 0x46423131u
 #define GC Const.google
 _Static_assert(sizeof GC==224, "Preserve the UI42 settings layout");
-enum { FB_IDLE, FB_DNS, FB_READY, FB_TRANSFER };
+enum { FB_IDLE, FB_DNS, FB_READY, FB_TRANSFER, FB_KEEP };
 enum { FB_LOGIN, FB_COMMAND, FB_STATE };
 enum { FB_ROW = 192, FB_REPLY = 1024, FB_PORTS = 33 };
 static struct {
@@ -16,6 +16,7 @@ static struct {
     uint16_t query, line, status, error, previousPort, bodySize, tokenLength;
     uint32_t remaining;
     uint8_t phase, operation, retries, part, chunked, body, port, commandResult, failedPort, tokenState, suffix;
+    uint8_t responseClose, reused;
     const char *result;
 } cloud;
 // ID token stays in RAM only; no service credentials or token are sent to the browser.
@@ -43,6 +44,19 @@ static void firebaseClose(void)
     googleActive=smtps_busy=0;
 }
 
+void firebaseYieldIdle(void)
+{
+    if(cloud.phase!=FB_KEEP) return;
+    // Closing TLS sends a TCP reset using the Ethernet packet buffer.
+    unsigned char header[54];
+    unsigned char *frame=Operation_DATA_SRAM+_Net_stack_start;
+    memcpy(header,frame,sizeof header);
+    firebaseClose();
+    memcpy(frame,header,sizeof header);
+    cloud.phase=FB_IDLE;
+    cloud.last=HAL_GetTick();
+}
+
 static void googleEnd(const char *reason,unsigned error)
 {
     if(cloud.operation==FB_LOGIN || error==401 || error==403) cloud.tokenLength=0;
@@ -59,6 +73,25 @@ static void firebaseResolve(unsigned operation)
     cloud.retries=0;
 }
 
+static void firebaseTransportEnd(const char *reason,unsigned error)
+{
+    if(cloud.reused){
+        firebaseClose();
+        cloud.reused=0;
+        firebaseResolve(cloud.operation);
+    }else googleEnd(reason,error);
+}
+
+static void firebaseResetHttp(void)
+{
+    cloud.line=cloud.status=cloud.remaining=cloud.bodySize=0;
+    cloud.chunked=cloud.body=cloud.part=cloud.tokenState=0;
+    cloud.port=1;
+    cloud.suffix=0;
+    cloud.responseClose=0;
+    mail.pos=mail.length=0;
+}
+
 static void firebaseConnect(void)
 {
     cloud.previousPort=PORT_MAIL_S;
@@ -67,10 +100,8 @@ static void firebaseConnect(void)
     memset(&workspace,0,sizeof workspace);
     memset(&mail,0,sizeof mail);
     cloud.phase=FB_TRANSFER;
-    cloud.line=cloud.status=cloud.remaining=cloud.bodySize=0;
-    cloud.chunked=cloud.body=cloud.part=cloud.tokenState=0;
-    cloud.port=1;
-    cloud.suffix=0;
+    cloud.reused=0;
+    firebaseResetHttp();
     mail.peer=cloud.address;
     if(!init_tls(firebaseHost())){
         googleEnd("Sprawdz RTC",0);
@@ -177,6 +208,7 @@ static unsigned firebaseRows(char *out)
 
 static void googleWrite(void)
 {
+    if(cloud.phase==FB_KEEP) return;
     if(mail.pos!=mail.length){write_app();return;}
     char *out=workspace.tls.output;
     unsigned n=0;
@@ -206,9 +238,9 @@ static void googleWrite(void)
             unsigned prefixLen=firebasePrefix(prefix);
             // 33 two-digit keys, minus nine single-digit keys and the first comma.
             unsigned bodyLen=prefixLen+FB_PORTS*(FB_ROW+9)-10+2;
-            n=sprintf(out," HTTP/1.1\r\nHost: %s\r\nConnection: close\r\nContent-Type: application/json\r\n"
-                "Content-Length: %u\r\n\r\n%s",GC.host,bodyLen,prefix);
-        }else n=sprintf(out," HTTP/1.1\r\nHost: %s\r\nConnection: close\r\nAccept: application/json\r\n\r\n",GC.host);
+            n=sprintf(out," HTTP/1.1\r\nHost: %s\r\nConnection: %s\r\nContent-Type: application/json\r\n"
+                "Content-Length: %u\r\n\r\n%s",GC.host,GC.interval<=3?"keep-alive":"close",bodyLen,prefix);
+        }else n=sprintf(out," HTTP/1.1\r\nHost: %s\r\nConnection: keep-alive\r\nAccept: application/json\r\n\r\n",GC.host);
     }else if(cloud.operation==FB_STATE && !cloud.suffix){
         n=firebaseRows(out);
     }else return;
@@ -271,7 +303,17 @@ static void firebaseApply(void)
     }
     if(operation==FB_STATE){
         cloud.successes++;
-        googleEnd("OK",0);
+        if(GC.interval<=3 && !cloud.responseClose && !mail.peerFin){
+            cloud.phase=FB_KEEP;
+            cloud.reused=0;
+            cloud.result="OK";
+            cloud.error=0;
+        }else googleEnd("OK",0);
+    }else if(operation==FB_COMMAND && !cloud.responseClose && !mail.peerFin){
+        // The entire GET response has been consumed. Keep TCP and TLS state.
+        cloud.operation=FB_STATE;
+        cloud.reused=1;
+        firebaseResetHttp();
     }else{
         firebaseClose();
         firebaseResolve(operation==FB_LOGIN && (GC.flags&2) ? FB_COMMAND : FB_STATE);
@@ -280,6 +322,7 @@ static void firebaseApply(void)
 
 static void googleRead(const unsigned char *data,size_t size)
 {
+    if(cloud.phase==FB_KEEP){googleEnd("HTTP Firebase",0);return;}
     char *buf=workspace.tls.output;
     while(size && googleActive){
         size--;
@@ -309,6 +352,7 @@ static void googleRead(const unsigned char *data,size_t size)
         if(!cloud.body){
             if(!cloud.status){
                 if(strncmp(line,"HTTP/1.1 ",9) && strncmp(line,"HTTP/1.0 ",9)) goto bad;
+                cloud.responseClose=line[7]=='0';
                 cloud.status=atoi(line+9);
                 if(cloud.status!=200 && cloud.status!=204) goto bad;
             }else if(!*line){
@@ -319,6 +363,14 @@ static void googleRead(const unsigned char *data,size_t size)
                 if(cloud.chunked) cloud.body=1;
                 else if(cloud.remaining) cloud.body=2;
                 else goto bad;
+            }else if(!strncasecmp(line,"Connection:",11)){
+                const char *value=line+11;
+                while(*value){
+                    value+=strspn(value," ,\t");
+                    unsigned len=strcspn(value," ,\t");
+                    if(len==5 && !strncasecmp(value,"close",5)) cloud.responseClose=1;
+                    value+=len;
+                }
             }else if(!strncasecmp(line,"Content-Length:",15)){
                 cloud.remaining=strtoul(line+15,NULL,10);
                 if(cloud.remaining>8192) goto bad;
@@ -418,6 +470,24 @@ static void googlePoll(void)
 {
     if(!firebaseValid(&GC) || !(GC.flags&1)) return;
     uint32_t now=HAL_GetTick();
+    if(cloud.phase==FB_KEEP){
+        if(delay_funkc[14] || delay_funkc[17] || (wybor_bitowy&0x0800)){
+            firebaseYieldIdle();
+            return;
+        }
+        if(now-cloud.last<GC.interval*1000u || http_wstrz) return;
+        if(now-cloud.authorized<3300000 && IpMyConfig.ip && IpMyConfig.gateway){
+            cloud.last=cloud.started=now;
+            cloud.phase=FB_TRANSFER;
+            cloud.operation=(GC.flags&2) ? FB_COMMAND : FB_STATE;
+            cloud.reused=1;
+            firebaseResetHttp();
+            return;
+        }
+        // The next cycle must use a fresh login or wait for Ethernet.
+        firebaseClose();
+        cloud.phase=FB_IDLE;
+    }
     if(cloud.phase==FB_IDLE){
         if(cloud.result && now-cloud.last<GC.interval*1000u) return;
         if(!IpMyConfig.ip || !IpMyConfig.gateway || smtps_busy || email_enc || http_wstrz || scopeBusy()) return;

@@ -3236,6 +3236,7 @@ int WyslijDane(char *data, int size)
 
 int Wyslij_email_ENC()
 {
+    firebaseYieldIdle();
     if(smtps_busy) return 0;
     if(smtp_port()==465) return smtps_start();
     if(!smtp_port()) return 0;
