@@ -2404,7 +2404,7 @@ static void cancelWaiting(unsigned int slot)
 static int isPageRequest(const unsigned char *data, unsigned int size)
 {
     static const char *const pages[] = {
-        "/ ", "/main ", "/3main ", "/lan ", "/google ", "/google/data ", "/modbus ", "/modbus/data ", "/wifi ", "/czas ", "/gsm ",
+        "/ ", "/main ", "/3main ", "/lan ", "/firebase ", "/firebase/data ", "/modbus ", "/modbus/data ", "/wifi ", "/czas ", "/gsm ",
         "/maskisms ", "/maskimail ", "/logic ", "/rej ", "/Rot ", "/pomiar ", "/wykres1 ", "/plot/", "/ir ", "/ir/klima ", "/ir/r", "/ir/start ", "/ir/ports ", PLOT_JS_PATH " ", HTTP_JS_PATH " "
     };
     static const char *const detail[] = {
@@ -2533,8 +2533,8 @@ static void serviceHttpRetry(void)
 #define GOOGLE_CLIENT
 #include "../TLS/smtps.inc"
 #include "mb_server.inc"
-#include "google.inc"
-#include "google_web.inc"
+#include "firebase.inc"
+#include "firebase_web.inc"
 
 // Reuse the handler's scratch array. Two 30-byte fields need 62 bytes
 // including ':' and NUL, then 85 bytes for the separate Base64 result.

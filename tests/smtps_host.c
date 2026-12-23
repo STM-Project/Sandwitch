@@ -31,9 +31,8 @@ struct {
     struct GoogleSettings {
         uint32_t tag,dns;
         uint16_t interval;
-        uint8_t relay,flags;
-        char deployment[112],device[33],token[65];
-        uint8_t reserved[2];
+        uint8_t flags;
+        char host[64],device[24],apiKey[40],email[39],password[46];
     } google;
     unsigned mbPort;
     struct {unsigned val; unsigned char nazwa[30];} s_GPIO[33];
@@ -78,7 +77,6 @@ void FlashWsadPrg(int addr,int len){
     for(unsigned i=0;i<sizeof Const;i++) flashImage[i^3]=((uint8_t*)&Const)[i];
 }
 static int scopeBusy(void){return 0;}
-static char *googleRedirectBuffer(void){static char path[820];return path;}
 static unsigned mbGet(const uint8_t *p){return 256*p[0]+p[1];}
 static void mbPut(uint8_t *p,unsigned v){p[0]=v>>8;p[1]=v;}
 static unsigned mbMeasurement(unsigned a){return a==33 ? 215 : 32767;}
@@ -93,116 +91,47 @@ static int GPIO_PK(int i){assert(!i);return 1;}
 void SEND_arp_request(unsigned long ip,unsigned char *frame){assert(0);}
 #define arpMatchIp(addr) 1
 #define udpSend(...)
-#include "google.inc"
-#include "google_web.inc"
-void check_google_panel(void){
-    GC.flags=7;
-    strcpy(GC.deployment,"example");
-    strcpy(GC.device,"test");
+#include "firebase.inc"
+#include "firebase_web.inc"
+void firebase_dns(void){
+    googlePoll();
+    assert(cloud.phase==FB_DNS);
+    uint8_t *frame=Operation_DATA_SRAM,*q=frame+42;
+    struct netEthIpHeader *hdr=(void*)frame;
+    hdr->ip.srcipaddr=htonl(GC.dns);
+    hdr->ip.destipaddr=htonl(IpMyConfig.ip);
+    mbPut(frame+34,53);mbPut(frame+36,53052);
+    mbPut(q+2,0x8180);mbPut(q+6,1);
+    unsigned n=skipDnsName(q,128,12)+4;
+    memcpy(q+n,"\xc0\x0c\0\1\0\1\0\0\0\1\0\4\xc0\0\2\1",16);
+    mbPut(frame+38,n+24);
+    googleDnsReceive(frame,n+58);
+    googlePoll();
+    assert(googleActive && cloud.phase==FB_TRANSFER);
+}
+void start_firebase(void){
+    now+=61000;
+    const char request[]="GET /firebase/set HTTP/1.1\r\nX-Firebase: test.firebaseio.com,SANDWITCH001,"
+        "api-key,device@example.com,local-fixture,8.8.8.8,1,3\r\n\r\n";
+    assert(strstr(firebaseHttp(request,0),"400"));
+    char *result=firebaseHttp(request,1);
+    assert(strstr(result,"200") && !strstr(result,"local-fixture"));
+    IpMyConfig.gateway=0xc0000201;
     Const.s_GPIO[0].val=3;
     memcpy(Const.s_GPIO[0].nazwa,"Room",4);
     Const.s_GPIO[20].val=1;
     Const.s_GPIO[27].val=0;
     Const.s_GPIO[28].val=10;
     Const.s_GPIO[29].val=11;
-    char *frame=workspace.tls.output;
-    for(unsigned port=2; port<=16; ++port)
-        memset(Const.s_GPIO[port-1].nazwa,'A',30);
-    int n=googlePanelPost(frame);
-    char *body=strstr(frame,"\r\n\r\n")+4;
-    assert(n>0 && strstr(body,"&full=1&batch=1&rows="));
-    assert(atoi(strstr(frame,"Content-Length: ")+16)==n-(body-frame)+33*192);
-    unsigned port=1;
-    while(cloud.port<=33){
-        unsigned bytes=googlePanelBody(frame);
-        assert(bytes && bytes<sizeof workspace.tls.output && bytes%192==0);
-        for(unsigned offset=0; offset<bytes; offset+=192,port++){
-            assert((unsigned)atoi(frame+offset)==port);
-            assert(memchr(frame+offset,'.',192));
-        }
-    }
-    assert(port==34);
-    const char *replies[]={"1,1,28,1","2,2,21,75","3,3,30,320,16,5",
-                           "4,4,29,127,86400,0,0,0,3600,0,0,0"};
-    for(unsigned i=0; i<4; i++){
-        const char *reply=replies[i];
-        assert(googlePanelReply(reply,reply+strlen(reply)));
-        assert(cloud.commandId==i+1 && cloud.commandResult==1);
-    }
+    firebase_dns();
+}
+uint32_t firebase_expiry(void){return tlsUtc+900;}
+void check_firebase(void){
+    assert(cloud.successes==1 && cloud.commandId==42 && cloud.commandResult==1 && !cloud.failedPort);
     assert(Const.s_WY[0].val==1 && Const.s_PWM[0].duty==75);
-    assert(Const.s_Term[10].prog==320 && Const.s_Term[10].hist==16);
-    assert(Const.s_Tim[9].godzON1==86400 && Const.s_Tim[9].godzOF1==3600);
-    const char *batch="B;42,2,21,60;42,1,28,0;42,3,30,432,32,18;42,4,29,127,86400,1,2,3,3600,4,5,6";
-    assert(googlePanelReply(batch,batch+strlen(batch)));
-    assert(cloud.commandId==42 && cloud.commandResult==1 && cloud.failedPort==0);
-    assert(!Const.s_WY[0].val && Const.s_PWM[0].duty==60);
     assert(Const.s_Term[10].prog==432 && Const.s_Term[10].czas_reak==18);
-    assert(Const.s_Tim[9].godzON2==1 && Const.s_Tim[9].godzOF4==6);
-    const char *invalid="B;43,2,21,90;43,1,29,1";
-    assert(googlePanelReply(invalid,invalid+strlen(invalid)));
-    assert(cloud.commandResult==3 && cloud.failedPort==29 && Const.s_PWM[0].duty==60);
-    const char *duplicate="2,2,21,0";
-    cloud.commandId=2;
-    assert(googlePanelReply(duplicate,duplicate+strlen(duplicate)));
-    assert(Const.s_PWM[0].duty==60);
-    const char *bad="5,2,21,101", *blocked="6,1,29,0", *truncated="7,4,29,127";
-    assert(googlePanelReply(bad,bad+strlen(bad)) && cloud.commandResult==2);
-    assert(googlePanelReply(blocked,blocked+strlen(blocked)) && cloud.commandResult==3);
-    assert(!googlePanelReply(truncated,truncated+strlen(truncated)));
-    struct GoogleSettings simple;
-    Const.s_GPIO[1].val=9;
-    Const.s_GPIO[20].val=0;
-    assert(googleParse("test,dev,0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-                       ",8.8.8.8,1,21,3,2,3\r", &simple));
-    assert(simple.interval==1 && simple.relay==21 && simple.reserved[0]==2 && simple.reserved[1]==3);
-    Const.s_GPIO[1].val=3;
-    assert(!googleParse("test,dev,0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-                        ",8.8.8.8,60,21,3,2,3\r", &simple));
-    memset(Const.s_GPIO,0,sizeof Const.s_GPIO);
-    Const.s_WY[0].val=0;
-    memset(&cloud,0,sizeof cloud);
-    memset(&GC,0,sizeof GC);
-    memset(&workspace,0,sizeof workspace);
+    assert(Const.s_Tim[9].godzON1==86400 && Const.s_Tim[9].godzOF4==21600);
 }
-void start_cloud_mode(unsigned flags){
-    now+=61000;
-    char request[220];
-    snprintf(request,sizeof request,"GET /google/set HTTP/1.1\r\nX-Google: test,dev,"
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        ",8.8.8.8,60,28,%u\r\n\r\n",flags);
-    assert(strstr(googleHttp(request,0),"400"));
-    char *result=googleHttp(request,1);
-    assert(strstr(result,"200") && !strstr(result,"0123456789abcdef"));
-    IpMyConfig.gateway=0xc0000201;
-    googlePoll();
-    for(int count=0;count<2;count++){
-        uint8_t *frame=Operation_DATA_SRAM,*q=frame+42;
-        struct netEthIpHeader *hdr=(void*)frame;
-        hdr->ip.srcipaddr=htonl(GC.dns);
-        hdr->ip.destipaddr=htonl(IpMyConfig.ip);
-        mbPut(frame+34,53);mbPut(frame+36,53052);
-        mbPut(q+2,0x8180);mbPut(q+6,1);
-        unsigned n=skipDnsName(q,128,12)+4;
-        memcpy(q+n,"\xc0\x0c\0\1\0\1\0\0\0\1\0\4\xc0\0\2\1",16);
-        mbPut(frame+38,n+24);
-        googleDnsReceive(frame,n+58);
-        googlePoll();
-    }
-    assert(googleActive && cloud.phase==POST_GOOGLE);
-}
-void start_cloud(void){start_cloud_mode(3);}
-void prepare_tls_batch(void){
-    for(unsigned port=29;port<=32;port++) Const.s_GPIO[port-1].val=10;
-}
-void check_tls_batch(void){
-    for(unsigned port=29;port<=32;port++){
-        const struct s_timer *timer=&Const.s_Tim[mbOutput(port)];
-        assert(timer->godzON1==86400 && timer->godzOF4==21600);
-    }
-}
-int cloud_ack(void){return cloud.commandId==42 && cloud.commandResult==1;}
-int cloud_state(void){return Const.s_WY[0].val;}
-void follow_google(void){assert(cloud.phase==READY_GET);googlePoll();}
 
 void check_shared_page(void){
     http_wstrz=1;

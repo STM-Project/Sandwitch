@@ -704,7 +704,7 @@ int WhichPageForGET(char *pt)
     int ret;  char *ptr;
 
     ptr=strstr(pt,"GET /");
-    if(ptr && ((!strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/')) || !strncmp(ptr,"GET /google",11) || !strncmp(ptr,"GET /modbus",11) || !strncmp(ptr,"GET /micro ",11) || !strncmp(ptr,"GET /micro?",11))){
+    if(ptr && ((!strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/')) || !strncmp(ptr,"GET /firebase",13) || !strncmp(ptr,"GET /modbus",11) || !strncmp(ptr,"GET /micro ",11) || !strncmp(ptr,"GET /micro?",11))){
         irResponse=ir_request(ptr);
         return IR_PAGE;
     }
@@ -5304,7 +5304,7 @@ static void queueWifiReads(const char *p)
         const char *get = p + 2;
         while(*get >= '0' && *get <= '9') ++get;
         if(*get++ != ':' || strncmp(get, "GET /", 5)) continue;
-        if(!strncmp(get,"GET /google",11) || !strncmp(get,"GET /modbus",11) || !strncmp(get,"GET /micro",10) || !strncmp(get,"GET /ir",7) || !strncmp(get,"GET /lpc.cgi",12) || !strncmp(get,"GET /mobile/",12) ||
+        if(!strncmp(get,"GET /firebase",13) || !strncmp(get,"GET /modbus",11) || !strncmp(get,"GET /micro",10) || !strncmp(get,"GET /ir",7) || !strncmp(get,"GET /lpc.cgi",12) || !strncmp(get,"GET /mobile/",12) ||
            !strncmp(get,"GET /lcd ",9) || !strncmp(get,"GET /IRprg",10)) continue;
         const char *end = strchr(get, '\r');
         if(!end || end-frame > 44) continue;

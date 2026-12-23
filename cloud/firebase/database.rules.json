@@ -1,0 +1,35 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "deviceAccess": {
+      ".read": false,
+      ".write": false
+    },
+    "devices": {
+      "$deviceId": {
+        "state": {
+          ".read": "auth != null && root.child('deviceAccess').child($deviceId).child('readers').child(auth.uid).val() === true",
+          ".write": "auth != null && root.child('deviceAccess').child($deviceId).child('writer').val() === auth.uid && newData.exists()",
+          ".validate": "newData.hasChildren(['seq', 'ts', 'ports'])",
+          "seq": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "ts": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "ack": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999999999" },
+          "result": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
+          "failed": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 33" },
+          "ports": {
+            "$port": {
+              ".validate": "$port.matches(/^P([1-9]|[12][0-9]|3[0-3])$/) && (newData.isNumber() || (newData.isString() && newData.val().length === 192 && newData.val().matches(/^[0-9a-f,-]+[.]~*$/)))"
+            }
+          },
+          "$other": { ".validate": false }
+        },
+        "command": {
+          ".read": "auth != null && (root.child('deviceAccess').child($deviceId).child('writer').val() === auth.uid || root.child('deviceAccess').child($deviceId).child('readers').child(auth.uid).val() === true)",
+          ".write": "auth != null && root.child('deviceAccess').child($deviceId).child('readers').child(auth.uid).val() === true && newData.exists()",
+          ".validate": "newData.isString() && newData.val().length <= 1024 && newData.val().matches(/^E[0-9]{10};B;[0-9,;-]+$/)"
+        }
+      }
+    }
+  }
+}

@@ -581,9 +581,8 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
     struct __attribute__((packed)) GoogleSettings {
         uint32_t tag, dns;
         uint16_t interval;
-        uint8_t relay, flags;
-        char deployment[112], device[33], token[65];
-        uint8_t reserved[2];
+        uint8_t flags;
+        char host[64], device[24], apiKey[40], email[39], password[46];
     } google;
 
 

@@ -36,6 +36,7 @@ static uint32_t smtp_ip(const unsigned char *p)
 int smtps_busy;
 #ifdef GOOGLE_CLIENT
 static int googleActive;
+static uint32_t tlsUtc;
 static void googleEnd(const char *,unsigned);
 static void googleRead(const unsigned char *,size_t);
 static void googleWrite(void);
@@ -128,6 +129,9 @@ static int init_tls(const char *host)
     if((m==3||m==10) && (int)d-(int)((day+6)%7)>=25 && ((day+6)%7 || t[4]>=(m==3?3:2))) summer=m==3;
     sec+=86400-3600*(1+summer);
     if(sec<86400) day--; else sec-=86400;
+#ifdef GOOGLE_CLIENT
+    tlsUtc=(day-719528u)*86400u+sec;
+#endif
     br_ssl_client_context *client=&workspace.tls.client;
     br_x509_minimal_context *cert=&workspace.tls.cert;
     static const uint16_t suites[]={BR_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,BR_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256};

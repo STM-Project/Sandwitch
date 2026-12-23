@@ -1,5 +1,5 @@
 """Offline handshake, fragmented replies, AUTH, DATA and error cases. Run from repository root."""
-import ctypes as c, os, ssl, struct, subprocess, tempfile
+import ctypes as c, json, os, ssl, struct, subprocess, tempfile
 from pathlib import Path
 os.environ['TZ']='Europe/Warsaw'
 def run(command):
@@ -123,8 +123,8 @@ assert not busy.value and b'Timeout TCP' in log.value
 lib.check_released()
 print('SMTPS offline OK')
 
-# Exercise both TLS connections used by Google ContentService.
-def google_exchange(host, response):
+# Exercise the Firebase sign-in, command and telemetry exchanges.
+def firebase_exchange(host, response):
     run(f'openssl req -new -key smtp.test.key -subj /CN={host} -out req')
     run('openssl x509 -req -in req -CA ca.pem -CAkey ca.key -CAcreateserial -out cert -days 1')
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -175,55 +175,43 @@ def google_exchange(host, response):
             break
     assert replied
 
-def post(data):
-    global nonce
-    assert data.startswith(b'POST /macros/s/test/exec ')
-    assert b'device=dev&temperature10=215&relayAck=0&nonce=' in data
-    nonce=data.split(b'nonce=')[1]
-    assert len(nonce)==32
-    return b'HTTP/1.1 302 Found\r\nLocation: https://script.googleusercontent.com/macros/echo?abc\r\n\r\n'
+def http_reply(status, body=b''):
+    return b'HTTP/1.1 '+status+b'\r\nContent-Length: %d\r\n\r\n'%len(body)+body
 
-def redirect(data):
-    assert data.startswith(b'GET /macros/echo?abc ') and b'token' not in data
-    return (b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2e\r\nSTM32CLOUD1:'
-            +nonce+b':1\r\n0\r\n\r\n')
-
-for stale in (True,False):
-    lib.start_cloud()
-    google_exchange('script.google.com',post)
-    lib.follow_google()
-    if stale:
-        nonce=b'x'*32
-    google_exchange('script.googleusercontent.com',redirect)
-    assert not busy.value and lib.cloud_state()==int(not stale)
-lib.check_google_panel()
-
-def panel_post(data):
-    global nonce
+token = b'header.'+b'a'*980+b'.signature'
+def login_post(data):
     headers, body = data.split(b'\r\n\r\n', 1)
-    assert b'&v=2&ack=0&result=0&failed=0&next=1&full=1&batch=1&rows=' in body
-    rows = body.split(b'&rows=',1)[1]
-    assert len(rows)==33*192
-    assert [int(rows[start:start+192].split(b',',1)[0]) for start in range(0,len(rows),192)] == list(range(1,34))
-    nonce = body.split(b'&nonce=')[1].split(b'&')[0]
-    assert len(nonce) == 32
-    assert int(headers.split(b'Content-Length: ')[1].split(b'\r\n')[0]) == len(body)
-    return b'HTTP/1.1 302 Found\r\nLocation: https://script.googleusercontent.com/macros/echo?abc\r\n\r\n'
+    assert headers.startswith(b'POST /v1/accounts:signInWithPassword?key=api-key HTTP/1.1')
+    assert json.loads(body) == {'email':'device@example.com','password':'local-fixture','returnSecureToken':True}
+    reply=json.dumps({'idToken': token.decode(), 'expiresIn': '3600'}).encode()
+    return (b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n'
+            + b''.join(b'%x\r\n'%len(part)+part+b'\r\n' for part in (reply[:70],reply[70:]))
+            + b'0\r\n\r\n')
 
-def panel_redirect(data):
-    assert data.startswith(b'GET /macros/echo?abc ') and b'token' not in data
-    entries = [b'42,1,28,1'] + [
-        b'42,4,%d,127,86400,3600,7200,10800,14400,18000,19800,21600' % port
-        for port in range(29,33)]
-    body = b'STM32CLOUD2:' + nonce + b':B;' + b';'.join(entries)
-    assert len(body) > 128
-    return b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n' % len(body) + body
+def command_get(data):
+    assert data.startswith(b'GET /devices/SANDWITCH001/command.json?auth='+token+b' HTTP/1.1')
+    deadline=lib.firebase_expiry()
+    wire = f'E{deadline};B;42,1,28,1;42,2,21,75;42,3,30,432,32,18;42,4,29,127,86400,1,2,3,3600,4,5,21600'
+    return http_reply(b'200 OK',json.dumps(wire).encode())
 
-lib.start_cloud_mode(7)
-lib.prepare_tls_batch()
-google_exchange('script.google.com', panel_post)
-lib.follow_google()
-google_exchange('script.googleusercontent.com', panel_redirect)
-assert not busy.value and lib.cloud_state()==1 and lib.cloud_ack()
-lib.check_tls_batch()
-print('Google DNS, TLS, POST, redirect, nonce and GPIO OK')
+def state_put(data):
+    headers, body=data.split(b'\r\n\r\n',1)
+    assert headers.startswith(b'PUT /devices/SANDWITCH001/state.json?print=silent&auth='+token+b' HTTP/1.1')
+    state=json.loads(body)
+    assert state['ack']==42 and state['result']==1
+    assert state['ts']=={'.sv':'timestamp'}
+    assert list(state['ports'])==['P%d'%port for port in range(1,34)]
+    assert all(len(value)==192 for value in state['ports'].values())
+    assert state['ports']['P1'].startswith('1,3,0,526f6f6d,,215,0.')
+    assert state['ports']['P29'].rstrip('~').endswith(',21600.')
+    return http_reply(b'204 No Content')
+
+lib.start_firebase()
+firebase_exchange('identitytoolkit.googleapis.com',login_post)
+lib.firebase_dns()
+firebase_exchange('test.firebaseio.com',command_get)
+lib.firebase_dns()
+firebase_exchange('test.firebaseio.com',state_put)
+lib.check_firebase()
+assert not busy.value
+print('Firebase: DNS, TLS login, multi-port command, telemetry and acknowledgement OK')
