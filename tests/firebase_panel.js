@@ -1,17 +1,16 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 
 (async () => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage(devices['Pixel 7']);
     const html = fs.readFileSync('cloud/firebase/Panel.html','utf8');
     const sdk = {
       app: 'export const initializeApp = options => options; export async function deleteApp() {}',
-      auth: `export const getAuth = () => ({});
+      auth: `export const initializeAuth = () => ({});
         export const inMemoryPersistence = {};
-        export async function setPersistence() {}
         export async function signInWithEmailAndPassword() {}
         export async function signOut() {}`,
       database: `export const getDatabase = () => ({});
@@ -65,6 +64,11 @@ const { chromium } = require('playwright');
     await page.getByText('Oczekuje na zapis',{exact:true}).waitFor({state:'detached'});
     await page.getByRole('button',{name:'Zamknij panel'}).click();
     await page.getByRole('button',{name:'Połącz'}).waitFor();
+    await page.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
+    await page.reload();
+    await page.locator('#password').fill('fixture');
+    await page.getByRole('button',{name:'Połącz'}).click();
+    await page.getByText('Nie udało się załadować Firebase.',{exact:false}).waitFor();
   } finally { await browser.close(); }
   console.log('Firebase panel: login, tiles, colors, batch settings and acknowledgement OK');
 })().catch(error=>{console.error(error);process.exitCode=1;});

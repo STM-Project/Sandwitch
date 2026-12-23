@@ -224,10 +224,11 @@ input {
     <form id="loginForm">
       <label>Adres Realtime Database <input id="databaseUrl" value="https://stm32-666-9af82-default-rtdb.europe-west1.firebasedatabase.app" type="url" required></label>
       <label>Firebase Web API key <input id="apiKey" value="AIzaSyAbU1nyM5cax2FpjWpIZhwSJ8xBy6G_Rr0" required></label>
-      <label>Identyfikator urządzenia <input id="deviceId" value="SANDWITCH001" pattern="[A-Za-z0-9_-]{1,23}" required></label>
+      <label>Identyfikator urządzenia <input id="deviceId" value="SANDWITCH001" pattern="[A-Za-z0-9_\-]{1,23}" required></label>
       <label>E-mail panelu <input id="email" value="panel-test@example.com" type="email" required autocomplete="username"></label>
       <label>Hasło panelu <input id="password" type="password" required autocomplete="current-password"></label>
-      <button class="primary">Połącz</button>
+      <button id="connectButton" class="primary" type="submit" disabled>Połącz</button>
+      <p id="loginStatus" role="status">Jeśli przycisk jest nieaktywny, otwórz zapisany plik Panel.html w Chrome. Podgląd pliku może blokować JavaScript.</p>
     </form>
   </section>
 
@@ -272,7 +273,7 @@ input {
   <p id="error" class="error" role="status"></p>
 </main>
 
-<script type="module">
+<script>
 'use strict';
 
 const $ = id => document.getElementById(id);
@@ -336,11 +337,23 @@ $('loginForm').onsubmit=async event=>{
   event.preventDefault();
   if (connecting) return;
   connecting=true;
+  $('connectButton').disabled=true;
+  $('loginStatus').textContent='Ładowanie Firebase…';
+  $('error').textContent='';
   const password=$('password').value;
   $('password').value='';
-  let app,auth;
+  let app,apps,sdkTimeout;
   try {
-    const [apps,authApi,dbApi]=await Promise.all(['app','auth','database'].map(firebaseSdk));
+    const [appApi,authApi,dbApi]=await Promise.race([
+      Promise.all(['app','auth','database'].map(firebaseSdk)).catch(()=>{
+        throw Error('Nie udało się załadować Firebase. Sprawdź Internet i otwórz zapisany plik w Chrome.');
+      }),
+      new Promise((_,reject)=>{
+        sdkTimeout=setTimeout(()=>reject(Error('Firebase nie odpowiedział podczas ładowania. Sprawdź połączenie z Internetem.')),12000);
+      })
+    ]);
+    clearTimeout(sdkTimeout);
+    apps=appApi;
     const databaseURL=$('databaseUrl').value;
     const url=new URL(databaseURL);
     if (url.protocol!=='https:' || !/\.(?:firebaseio\.com|firebasedatabase\.app)$/.test(url.hostname) ||
@@ -349,8 +362,8 @@ $('loginForm').onsubmit=async event=>{
     const device=$('deviceId').value.trim();
     if (!/^[A-Za-z0-9_-]{1,23}$/.test(device)) throw Error('Nieprawidłowy identyfikator urządzenia.');
     app=apps.initializeApp({apiKey:$('apiKey').value.trim(),databaseURL},'sandwitch-'+(++nextApplication));
-    auth=authApi.getAuth(app);
-    await authApi.setPersistence(auth,authApi.inMemoryPersistence);
+    const auth=authApi.initializeAuth(app,{persistence:authApi.inMemoryPersistence});
+    $('loginStatus').textContent='Logowanie do Firebase…';
     await authApi.signInWithEmailAndPassword(auth,$('email').value.trim(),password);
     const db=dbApi.getDatabase(app);
     const state=dbApi.ref(db,'devices/'+device+'/state');
@@ -370,15 +383,21 @@ $('loginForm').onsubmit=async event=>{
       renderFirebase();
     },fail));
     active.timer=setInterval(renderFirebase,5000);
+    $('loginStatus').textContent='';
     $('login').hidden=true;
     $('dashboard').hidden=false;
     $('fullPanel').hidden=false;
     $('error').textContent='';
     renderFirebase();
   } catch(error) {
-    if (app && !session) (await firebaseSdk('app')).deleteApp(app).catch(()=>{});
-    fail(error);
-  } finally { connecting=false; }
+    if (app && !session) apps.deleteApp(app).catch(()=>{});
+    $('loginStatus').textContent=error.message || 'Nie udało się zalogować do Firebase.';
+    $('connection').textContent='Błąd połączenia';
+  } finally {
+    clearTimeout(sdkTimeout);
+    connecting=false;
+    $('connectButton').disabled=false;
+  }
 };
 
 $('logout').onclick=async()=>{
@@ -738,6 +757,8 @@ $('portForm').onsubmit = event => {
     submit.disabled=false;
   });
 };
+$('loginStatus').textContent='';
+$('connectButton').disabled=false;
 </script>
 </body>
 </html>
