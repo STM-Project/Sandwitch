@@ -222,10 +222,10 @@ input {
   <section id="login" class="card">
     <h2>Otwórz swój panel</h2>
     <form id="loginForm">
-      <label>Adres Realtime Database <input id="databaseUrl" type="url" required></label>
-      <label>Firebase Web API key <input id="apiKey" required></label>
+      <label>Adres Realtime Database <input id="databaseUrl" value="https://stm32-666-9af82-default-rtdb.europe-west1.firebasedatabase.app" type="url" required></label>
+      <label>Firebase Web API key <input id="apiKey" value="AIzaSyAbU1nyM5cax2FpjWpIZhwSJ8xBy6G_Rr0" required></label>
       <label>Identyfikator urządzenia <input id="deviceId" value="SANDWITCH001" pattern="[A-Za-z0-9_-]{1,23}" required></label>
-      <label>E-mail panelu <input id="email" type="email" required autocomplete="username"></label>
+      <label>E-mail panelu <input id="email" value="panel-test@example.com" type="email" required autocomplete="username"></label>
       <label>Hasło panelu <input id="password" type="password" required autocomplete="current-password"></label>
       <button class="primary">Połącz</button>
     </form>
