@@ -68,6 +68,14 @@ void ipSend(uint32_t src,uint32_t dst,unsigned proto,unsigned n,void *tcp,int id
 #define GOOGLE_CLIENT
 unsigned acceptedEvents;
 void mailEventAccepted(void){acceptedEvents++;}
+static unsigned arpRequests,arpTarget;
+static int arpMissing;
+static int arpMatchIp(uint32_t addr){return arpMissing ? -1 : 1;}
+void SEND_arp_request(unsigned long ip,unsigned char *frame){
+    assert(frame==Operation_DATA_SRAM);
+    arpRequests++;
+    arpTarget=ip;
+}
 #include "smtps.inc"
 #define PORT 80
 #define MB_HTTP_OK "HTTP/1.0 200 OK\r\n"
@@ -88,8 +96,6 @@ static int WyszukajNrCzujkiDlaPortu(unsigned p){return -1;}
 static int WyszukajNrCzujkiDlaPortu_2(unsigned p){return -1;}
 static void GPIO_PWM(int i){assert(!i);}
 static int GPIO_PK(int i){assert(!i);return 1;}
-void SEND_arp_request(unsigned long ip,unsigned char *frame){assert(0);}
-#define arpMatchIp(addr) 1
 #define udpSend(...)
 #include "firebase.inc"
 #include "http_assets.inc"
@@ -128,6 +134,12 @@ void start_firebase(void){
     Const.s_GPIO[28].val=10;
     Const.s_GPIO[29].val=11;
     firebase_dns();
+    // Simulate expiry of the next hop between DNS and the HTTPS SYN.
+    arpMissing=1;
+    arpRequests=wire_len=0;
+    smtps_poll();
+    assert(arpRequests==1 && arpTarget==IpMyConfig.gateway && !wire_len);
+    arpMissing=0;
 }
 uint32_t firebase_expiry(void){return tlsUtc+900;}
 void next_firebase_cycle(void){
@@ -201,4 +213,36 @@ unsigned receive(uint32_t seq,uint32_t ack,int flags,char *src,unsigned n){
     p->tcp.tcpchksum=htons(netChecksum_udp_tcp(buf+20,n+20,pseudo(n+20)));
     smtp_input(54+n,p);
     return mail.next;
+}
+
+void check_tls_arp(void){
+    arpRequests=0;
+    unsigned char pkt[1600];
+    IpMyConfig.netmask=0xffffff00;
+    IpMyConfig.gateway=0xc00002fe;
+    arpMissing=1;
+    assert(begin("smtp.test","Test"));
+    mail.peer=0xcb007109;
+    assert(!poll_wire(pkt) && arpTarget==IpMyConfig.gateway && arpRequests==1);
+    for(int i=0;i<100;i++) assert(!poll_wire(pkt));
+    assert(arpRequests==1);
+    arpMissing=0;
+    assert(poll_wire(pkt)==20 && pkt[13]==2);
+    unsigned char syn[20];
+    memcpy(syn,pkt,20);
+    now+=2000;
+    assert(!poll_wire(pkt) && arpRequests==2 && arpTarget==IpMyConfig.gateway);
+    now+=100;
+    assert(poll_wire(pkt)==20 && !memcmp(syn,pkt,20));
+    now+=30000;
+    assert(!poll_wire(pkt) && strstr(smtps_log,"Timeout TCP SYN 2"));
+    check_released();
+
+    arpMissing=1;
+    assert(begin("smtp.test","Test"));
+    assert(!poll_wire(pkt) && arpTarget==0xc0000201);
+    now+=30000;
+    assert(!poll_wire(pkt) && strstr(smtps_log,"Timeout ARP"));
+    check_released();
+    arpMissing=0;
 }

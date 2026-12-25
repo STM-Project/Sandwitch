@@ -64,7 +64,7 @@ static struct {
     // TCP window <= 65535, pending <= 512, SMTP codes <= 999.
     uint16_t pending, window, code, pos, length;
     uint8_t connected, accepted, stage, digits, multi;
-    uint8_t body, last, newline, stuffed, peerFin;
+    uint8_t body, last, newline, stuffed, peerFin, synCount, arpPending;
     char user[41], pass[41], recipient[41], title[40];
 } mail;
 _Static_assert(sizeof workspace.tls.output <= UINT16_MAX, "Check SMTP output counters");
@@ -390,6 +390,36 @@ static void write_app(void)
         br_ssl_engine_flush(engine,0);
     }
 }
+extern void SEND_arp_request(unsigned long, unsigned char *);
+
+// Both Ethernet TLS clients share this connection setup. Never rely on
+// arpIpOut's broadcast fallback for an unresolved next hop.
+static void tlsConnectPoll(uint32_t now)
+{
+    uint32_t mask=IpMyConfig.netmask;
+    uint32_t target=((mail.peer ^ IpMyConfig.ip) & mask) ? IpMyConfig.gateway : mail.peer;
+    if(!target){finish_mail("Brak bramy LAN",0);return;}
+    uint32_t elapsed=now-mail.sent;
+    if(!mail.arpPending && elapsed<2000) return;
+    int missing=arpMatchIp(target)<0;
+    if(missing && mail.arpPending && elapsed<2000) return;
+
+    // Refresh a possibly stale entry after the first unanswered SYN.
+    if(missing || (!mail.arpPending && mail.synCount==1)){
+        unsigned char *frame=Operation_DATA_SRAM+_Net_stack_start;
+        memset(frame,0,60);
+        SEND_arp_request(target,frame);
+        mail.arpPending=1;
+        mail.sent=now;
+        return;
+    }
+    if(mail.arpPending && elapsed<100) return;
+    mail.arpPending=0;
+    mail.synCount++;
+    mail.sent=now;
+    segment(2,NULL,0);
+}
+
 void smtps_poll(void)
 {
     if(!smtps_busy) return;
@@ -408,11 +438,13 @@ void smtps_poll(void)
     }
     if(now-mail.progress>=30000){
         if(mail.connected && mail.stage) note(stages[mail.stage],0);
-        finish_mail(!mail.connected?"Timeout TCP":mail.stage?"Timeout SMTP":"Timeout TLS/220",0);
+        if(!mail.connected)
+            finish_mail(mail.synCount ? "Timeout TCP SYN" : "Timeout ARP",mail.synCount);
+        else finish_mail(mail.stage?"Timeout SMTP":"Timeout TLS/220",0);
         return;
     }
     if(!mail.connected){
-        if(now-mail.sent>=2000){mail.sent=now;segment(2,NULL,0);}
+        tlsConnectPoll(now);
         return;
     }
     size_t len;

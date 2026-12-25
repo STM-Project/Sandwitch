@@ -121,7 +121,8 @@ pkt=c.create_string_buffer(1500)
 for _ in range(3100):lib.poll_wire(pkt)
 assert not busy.value and b'Timeout TCP' in log.value
 lib.check_released()
-print('SMTPS offline OK')
+lib.check_tls_arp()
+print('SMTPS offline OK, ARP resolution and SYN retries OK')
 
 # Exercise the Firebase sign-in, command and telemetry exchanges.
 def firebase_exchange(host, *responses, next_cycles=(), close_idle=False):
