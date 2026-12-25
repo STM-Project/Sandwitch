@@ -69,9 +69,8 @@ code += part(http, 'unsigned char korekcja_formatu_GET(', 'unsigned char wzor_wp
 code += part(eth, 'unsigned short wybierz_cyfry(', 'unsigned char clear_struct_HTTP(')
 code += part(eth, 'static int httpBasicAuthorized(', 'void netstackTCPIPProcess(')
 code += part(eth, 'static unsigned lanIpSize(', 'void netstackIPProcess(')
-code += part(eth, 'void ipSend_http(', 'void tcpSend11_2(')
+code += part(eth, 'void ipSend_http(', 'void tcpSend(')
 code += part(eth, 'static unsigned char waitingFrame', 'static int isPageRequest(')
-code += part(eth, 'static void clearSmtpRetry(', '// SysTick counts milliseconds')
 code += '#define TOKEN "' + base64.b64encode(b'a'*30+b':'+b'b'*30).decode() + '"\n'
 code += r'''
 static void packets(void) {
@@ -151,8 +150,7 @@ static void web(void) {
 
 static void retries(void) {
     // The second half always sets the storage limit, even with TCP options.
-    unsigned char frame[2900], mail[1060];
-    memset(mail,'M',sizeof mail);
+    unsigned char frame[2900];
     for(unsigned opts=0;opts<=12;opts+=12) {
         for(unsigned n=200;n<=2800;++n){
             memset(frame,'H',sizeof frame);
@@ -172,22 +170,10 @@ static void retries(void) {
     waitingLength=400;
     waitingSlot=2;
     memset(waitingFrame,'Q',waitingLength);
-    saveSmtpRetry(mail,sizeof mail);
+    cancelWaiting(1);
     assert(waitingLength==400 && waitingFrame[399]=='Q');
     cancelWaiting(2);
-    smtpLanRetry();
-    assert(delay_funkc[28]==1 && wireLen==sizeof mail && !memcmp(wire,mail,wireLen));
-    saveSmtpRetry(mail,64);
-    waitingLength=1000;
-    memset(waitingFrame,'Q',waitingLength);
-    saveSmtpRetry(mail,sizeof mail);
-    assert(!waitingLength && !waitingFrame[0]);
-    smtpLanRetry();
-    assert(wireLen==sizeof mail && !memcmp(wire,mail,wireLen));
-    clearSmtpRetry();
-    sent=0;
-    smtpLanRetry();
-    assert(!sent && !delay_funkc[28] && !waitingFrame[MAX_FRAMELEN-1]);
+    assert(!waitingLength && !waitingFrame[399]);
 }
 
 int main(void) {
@@ -201,14 +187,7 @@ int main(void) {
     packets();
     web();
     retries();
-    unsigned char status[1460];
-    memset(status,'x',sizeof status);
-    for(unsigned n=0;n<=sizeof status;++n){
-        assert(smtpReply(status,n)==n);
-        unsigned saved=n<_SIZE__Net_pam_podr?n:_SIZE__Net_pam_podr-1;
-        assert(strlen(&Operation_DATA_SRAM[_Net_pam_podr])==saved);
-    }
-    puts("LAN packet lengths, SMTP status, HTTP login, CGI fields and outputs OK");
+    puts("LAN packet lengths, HTTP queue, HTTP login, CGI fields and outputs OK");
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

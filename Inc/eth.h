@@ -40,7 +40,6 @@ unsigned long ip_addr_dest;
 unsigned char Operation_DATA_SRAM[_SIZE_Operation_DATA_SRAM] __attribute__((aligned(4)));
 
 
-void smtpLanRetry(void);
 unsigned long zamiana_txt_na_iplong_v2(unsigned char *ptr);
 unsigned char buf_retrans[NETSTACK_BUFFERSIZE/2];
 unsigned char buf_retrans2[NETSTACK_BUFFERSIZE/2];

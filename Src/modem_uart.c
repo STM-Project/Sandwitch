@@ -82,7 +82,7 @@ int wsk_co_sek, uartwifirst;
 SX1278_hw_t SX1278_hw;
 SX1278_t SX1278;    char ZmRstWifi;
 
-int licz_cipsend,wskk,nr,iterix,sel_flash, gsm_flag;   int port_smtp_p,port_smtp;   int dzwon,param_dzwon,koniec_dzwon, idx_email_GPRS;
+int licz_cipsend,wskk,nr,iterix,sel_flash, gsm_flag;      int dzwon,param_dzwon,koniec_dzwon;
 
 typedef  void (*pFunction)(void);
 pFunction JumpToApplication;
@@ -328,7 +328,6 @@ void start_modem_uart()
 	ekran_bit&=~0x02;  //wsztrzymuj wuswietlanie tft jesli idzie Http
 	dzwon=0;
 	koniec_dzwon=0;
-	idx_email_GPRS=0;
 	retremail=0;
 	ZmRstWifi=1;
 	wsk_co_sek=0;
@@ -365,8 +364,6 @@ void start_modem_uart()
 	gsm_flag=0;
 
 
-	port_smtp=4;
-	port_smtp_p=100;
 
 
 	for(i=0;i<_Size_TT;i++){
@@ -1429,12 +1426,6 @@ endSms:
 
 void SendDataToModemWifi(char *txt)
 {
-	if((email>0)&&(debug_smtp_esp==1))
-	{
-		ZapisSesjiSMTP("-> ", 3, &adr_flash_SesjaSMTP);
-		ZapisSesjiSMTP(txt, strlen(txt), &adr_flash_SesjaSMTP);
-	}
-	debug_smtp_esp=0;
 	for(int retry=0; retry<100; ++retry)
     {
         if(HAL_UART_Transmit_DMA(&huart1, (uint8_t *)txt, strlen(txt))!=HAL_BUSY) return;
@@ -3236,90 +3227,28 @@ int WyslijDane(char *data, int size)
 
 int Wyslij_email_ENC()
 {
+    if(smtp_port()!=465) return 0;
     firebaseYieldIdle();
     if(smtps_busy) return 0;
-    if(smtp_port()==465) return smtps_start();
-    if(!smtp_port()) return 0;
-	int i;
-	NRF_Start();
-	if(((Const.s_Email[0].ip[0])!=0)&&((Const.s_Email[0].nad[0])!=0)&&((Const.s_Email[0].port[0])!=0))
-	{ if(((Const.s_Email[0].odb1[0])!=0)||((Const.s_Email[0].odb2[0])!=0)||((Const.s_Email[0].odb3[0])!=0)||((Const.s_Email[0].odb4[0])!=0)||((Const.s_Email[0].odb5[0])!=0)||((Const.s_Email[0].odb6[0])!=0)||((Const.s_Email[0].odb7[0])!=0)||((Const.s_Email[0].odb8[0])!=0))
-	  {
-	      email_enc=1;  delay_funkc[13]=1;  info_email[0]=0;
-
-#ifdef _LCD_TFT
-	DrawInfoE("Wysylam E-mail");
-#endif
-
-	      PORT_MAIL_S++;
-	      for(i=0;i<12;i++) Operation_DATA_SRAM[_Net_stack_start+0x36+i]=0;
-	      if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')){ adr_flash_SesjaSMTP=0; debug_smtp=1; AT25SF_3_BlockErase(_Sesja_SMTP_Start);  HAL_Delay(200);  }
-	       tcpSend11_2( IpMyConfig.ip, zamiana_txt_na_iplong_v2(Const.s_Email[0].ip), PORT_MAIL_S, smtp_port(), 12, &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN] , 0 , 1, 40000);
-	       debug_smtp=0;
-	      dbg3("\r\nmail\r\n");  ekran_tymczasowy=3;
-	      return 1;
-	  }
-	  else return 0;
-	}
-	else return 0;
-	NRF_Stop();
+    return smtps_start();
 }
 
-int Wyslij_email_ESP()
-{
-    if(smtp_port()==465) return Wyslij_email_ENC();
-    if((Const.s_Email[0].ip[0]!=0)&&(Const.s_Email[0].nad[0]!=0))
-    { if(((Const.s_Email[0].odb1[0])!=0)||((Const.s_Email[0].odb2[0])!=0)||((Const.s_Email[0].odb3[0])!=0)||((Const.s_Email[0].odb4[0])!=0)||((Const.s_Email[0].odb5[0])!=0)||((Const.s_Email[0].odb6[0])!=0)||((Const.s_Email[0].odb7[0])!=0)||((Const.s_Email[0].odb8[0])!=0))
-      {
-         email=1;  delay_funkc[12]=1;  info_email[0]=0;
-
-#ifdef _LCD_TFT
-	DrawInfoE("Wysylam E-mail");
-#endif
-
-         dbg3("\r\nmail\r\n"); ekran_tymczasowy=3;
-         if(ptr=strstr(buf_rx2,"\r\n+IPD,")) port_smtp_p= *(ptr+7)&0x0f;
-              if(port_smtp_p==3) port_smtp=4;
-         else if(port_smtp_p==4) port_smtp=3;
-         else                    port_smtp=4;
-        /* if((wybor_bitowy&0x2000)>0) sprintf(buf_p,"AT+CIPSTART=4,\"TCP\",\"217.74.64.236\",%s\x0D\x0A",Const.s_Email[0].port);
-         else  */                      sprintf(buf_p,"AT+CIPSTART=%d,\"TCP\",\"%s\",%s\x0D\x0A",port_smtp,Const.s_Email[0].ip,Const.s_Email[0].port);
-           ResumptionReceiveDataFromWifi();
-           if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')){  debug_smtp_esp=1; adr_flash_SesjaSMTP=0;  AT25SF_3_BlockErase(_Sesja_SMTP_Start);  HAL_Delay(200);  }
-           SendDataToModemWifi(buf_p); dbg3(buf_p);  HAL_Delay(1000); //dbg3(buf_rx2);
-           if((wybor_bitowy&0x2000)>0) delay_funkc[30]=1;   //jezeli esp powtorka
-         return 1;
-      }
-	  else return 0;
-    }
-	else return 0;
-}
-
-int Wyslij_email_GPRS()
-{
-    if(smtp_port()==465) return Wyslij_email_ENC();
-    ResumptionReceiveDataFromGSM();
-    	    sprintf(buf_p,"AT+MIPCALL=1,\"%s\",\"%s\",\"%s\"\x0D",Const.s_GPRS[0].apn, Const.s_GPRS[0].usr, Const.s_GPRS[0].has);
-    	    dbg(buf_p);     delay_funkc[26]=1; idx_email_GPRS=1;   ekran_tymczasowy=3;
-    	    dbg3("\r\nGPRS");  info_email[0]=0;
-            #ifdef _LCD_TFT
-	           DrawInfoE("Wysylam E-mail");
-            #endif
-}
+// Existing report schedules also use these entry points for Ethernet SMTPS.
+int Wyslij_email_ESP(void) { return Wyslij_email_ENC(); }
+int Wyslij_email_GPRS(void) { return Wyslij_email_ENC(); }
 
 
 int wyslij_email()  //mail
 {
 	  sprintf(email_tytul,"Zdarzenie");
-	  if((Const.s_Lan[0].param&0x10)==0){   Wyslij_email_ENC();  }
-	  else                                   delay_funkc[18]=1;  //przez ESP
+    return Wyslij_email_ENC();
 }
 
 int wyslij_email_raport()  //mail
 {
 	  sprintf(email_tytul,"Raport");
-	  if((Const.s_Lan[0].param&0x10)==0){   Wyslij_email_ENC();  }
-	  else                                   delay_funkc[18]=1;  //przez ESP
+    if(smtp_port()!=465) { wysylka_mail=0; return 0; }
+    return Wyslij_email_ENC();
 }
 
 
@@ -3582,67 +3511,10 @@ void TasksRealize(void)   //op
 	 dbg3("\r\nKoniec_op11  ");
   	 delay_funkc[11]=0;
   }*/
-  if(delay_funkc[12]==20)  //email ESP STOP     powtorz email dopiero za czas  delay_funkc[12]
-  {
-        if(email_tytul[0]=='Z' && mailBatchAccepted())
-        {
-            email=0;
-            delay_funkc[12]=0;
-            wybor_bitowy&=~0x2000;
-            delay_funkc[17]=1;
-        }
-        else if((wybor_bitowy&0x2000)==0)
-  			{
-  				dbg3("\r\nEmail ESP powtorka ");
-  				wybor_bitowy|=0x2000;
-  				     if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o')) wyslij_email_raport();
-  				else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z'))
-  				{
-  					                             if(Const.s_Rap[0].siec==1)  //WiFi
-  						    	    		     {
-  						    	    		    	 if(Const.s_Rap[0].plik==0)     //ze Zdarzeniami
-  						    	    		    	 {
-  						    	    		    		  sprintf(email_tytul,"RejZda");
-  						    	    		    		  Wyslij_email_ESP();
-  						    	    		    	 }
-
-  						    	    		     }
-  				}
-  				else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i'))
-  				{
-  					                             if(Const.s_Rap[0].siec==1)  //WiFi
-  						    	    		     {
-  						    	    		    	 if(Const.s_Rap[0].plik==1)      //z Pomiarami
-  						    	    		    	 {
-  						    	    		    		  sprintf(email_tytul,"Pomiar");
-  						    	    		    		  Wyslij_email_ESP();
-  						    	    		    	 }
-
-  						    	    		     }
-  				}
-  				else wyslij_email();
-  			}
-  			else
-  			{
-  				 email=0; wysylka_mail=0;
-  				     if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o'));
-  				else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z'));
-  				else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i'));
-  				else{
-            wybor_bitowy&=~0x2000;
-            mailEventFailed();
-  				}
-  			 	   RstWifi();
-  				 dbg3("\r\nEmail ESP stop");
-  			}
-  	       delay_funkc[12]=0;
-
-  }
   if(delay_funkc[14]==10 && !smtps_busy && !wysylka_mail)  //email test
   {
 	 sprintf(email_tytul,"Test");
-	 if((Const.s_Lan[0].param&0x10)==0) Wyslij_email_ENC();
-	 else{                              Wyslij_email_ESP();  wybor2_bitowy|=0x0004;  }
+     Wyslij_email_ENC();
   	 delay_funkc[14]=0;
   }
   if(delay_funkc[15]==4)
@@ -3664,11 +3536,6 @@ void TasksRealize(void)   //op
   {
   	  delay_funkc[17]=0;
   	  email_enc=0;  ObslugaMail();
-  }
-  if(delay_funkc[18]==2)  //Zapocz¹tkowanie wysylania Emaila przez ESP
-  {
-  	  delay_funkc[18]=0;
-  	  Wyslij_email_ESP();
   }
   if(delay_funkc[19]==6)   //zmiana init_lora przez Http
   {
@@ -3740,13 +3607,7 @@ void TasksRealize(void)   //op
   	  delay_funkc[25]=0;   ResumptionReceiveDataFromGSM(); dbg("ATH\x0D");
   	dbg3("\r\nKONIEC DZWONIENIA timer ");    Var.DzwMa[param_dzwon]=0;  koniec_dzwon=10;  dzwonBlok=0;
   }
-  if(delay_funkc[26]==35)  //zerowanie flagi 'idx_email_GPRS' a zatem zamykanie polaczenia GPRS jesli sam sie nie zamknie
-  {
-  	  delay_funkc[26]=0;
-  	  dbg3("\r\nZamykam sesje SMTP");  idx_email_GPRS=9999;   GprsSend("AT+MIPCALL=0\x0D");    idx_email_GPRS=0;
-
-  }
-  if(delay_funkc[27]==10)  //zerowanie flagi 'idx_email_GPRS' a zatem zamykanie polaczenia GPRS jesli sam sie nie zamknie
+  if(delay_funkc[27]==10)
   {
   	  delay_funkc[27]=0;
 
@@ -3757,24 +3618,6 @@ void TasksRealize(void)   //op
 	     ResumptionReceiveDataFromGSM();
 	     sprintf(buf_p,"atd%s\x0D",pc+17*param_dzwon);  dbg3("\r\n");dbg3(buf_p);dbg3("\r\n");
 	     dbg(buf_p);
-
-  }
-  if(delay_funkc[29]==5)  // zawieszenie sie podczas mail ESP
-  {
-  	  delay_funkc[29]=0;
-  	  email=0;
-  	  wybor_bitowy&=~0x2000;  //zerujemy powtorke
-  	  delay_funkc[12]=0;
-
-      RstWifi();
-
-  }
-  if(delay_funkc[30]==20)  // // zawieszenie   mail ESP podczas powtorki AT+CIPSTART.... i nic wiecej
-  {
-  	  delay_funkc[30]=0;
-  	  email=0;
-  	  wybor_bitowy&=~0x2000;  //zerujemy powtorke
-  	  delay_funkc[12]=0;
 
   }
   if(delay_funkc[31]==5)
@@ -3795,7 +3638,7 @@ void TasksRealize(void)   //op
       delay_funkc[34]=0;
       if(Const.s_Lan[0].param & 0x0C) RstWifi();
   }
-  if(delay_funkc[35]==10)  //zerowanie flagi 'idx_email_GPRS' a zatem zamykanie polaczenia GPRS jesli sam sie nie zamknie
+  if(delay_funkc[35]==10)
   {
   	  delay_funkc[35]=0;
 
@@ -4983,7 +4826,7 @@ void wyslij_zdarzenia()   //zda
 {
 	int i,j=0,h,g,nr_czujki,port,p,full=0,s=0;
     char *pp;
-  if((wysylka_sms==0)&&(wysylka_mail==0)&&(dzwon==0)&&(idx_email_GPRS==0))
+  if((wysylka_sms==0)&&(wysylka_mail==0)&&(dzwon==0))
   { if((li_sms==0)&&(gsm_flag==0))
     {
 	    for(i=0;i<sms_wsk[_Size_sms_wsk-1]/3 && i<sizeof sms_wsk/3;i++)
@@ -5165,7 +5008,7 @@ void wyslij_zdarzenia()   //zda
   if((wysylka_sms==0)&&(wysylka_mail==0))
   {  //dbg3("x");
       if(koniec_dzwon==1) dzwon=0;
-	  if((start==1)&&(wysylka_sms==0)&&(li_sms==0)&&(dzwon==0)&&(idx_email_GPRS==0))
+	  if((start==1)&&(wysylka_sms==0)&&(li_sms==0)&&(dzwon==0))
 	  {
 	     for(i=0;i<_Ilosc_Tel;i++)
          {
@@ -5433,42 +5276,6 @@ void WpisDatyNaPodtrzymanie()
 	    HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR4, sdatestructure.Year);
 }
 
-void GprsSend(char *px)
-{
-    int i,j;  char *pg;
-	HAL_Delay(300);
-    dbg3(buf_rx);
-    if(idx_email_GPRS!=9999){  idx_email_GPRS++;  delay_funkc[26]=1;    ekran_tymczasowy=3; }
-
-
-    if(pg=strstr(buf_rx,"+MIPSEND:"))  //+MIPSEND: 1,0,2048
-    {
-    	pg=pg+20;
-    }
-    else  pg=&buf_rx[0];
-
-    i=0; j=0;
-    while(pg[i]!=0 && j<sizeof(info_email)-1)
-    {   if(pg[i]=='\r') info_email[j++]=' ';
-        else if(pg[i]=='\n');
-        else info_email[j++]=pg[i];
-        i++;  if(i>73) break;
-    }
-    info_email[j]=0;
-   // dbg3("\r\n#######< "); dbg3(info_email);  dbg3("\r\n#######> ");
-
-   #ifdef _LCD_TFT
-     if(ekran_tymczasowy==0){
-    	 if(idx_email_GPRS!=9999) DrawInfoE("Wysylam E-mail");
-     }
-   #endif
-
-   ResumptionReceiveDataFromGSM();
-   dbg(px);
-}
-
-
-
 // The ESP may deliver a single HTTP header in several +IPD frames.
 // Assemble only this link in the existing output area before touching Flash.
 static int wifiTranslationPost(const char *frame)
@@ -5549,7 +5356,7 @@ void gsmClockService(void)
       ResumptionReceiveDataFromGSM();
   }
   if (!ptr && clockPhase==CLOCK_GSM && start==1 && !(wybor_bitowy&0x0020) &&
-      !email && !li_sms && !idx_email_GPRS && !gsm_flag && !wysylka_sms && !dzwon) {
+      !email && !li_sms && !gsm_flag && !wysylka_sms && !dzwon) {
       clockStep(CLOCK_GSM_WAIT);
       dbg("AT+CCLK?\r");
   }
@@ -5808,11 +5615,11 @@ void modem_uart()
 
 
 
-		 if((wysylka_sms==0)&&(wysylka_mail==0)&&(dzwon==0)&&(idx_email_GPRS==0))
+		 if((wysylka_sms==0)&&(wysylka_mail==0)&&(dzwon==0))
 		 {    if((li_sms==0)&&(gsm_flag==0))
 			           ObslugaTimerRaport();
 		 }
-		 if((wysylka_sms==0)&&(wysylka_mail==0)&&(dzwon==0)&&(idx_email_GPRS==0))
+		 if((wysylka_sms==0)&&(wysylka_mail==0)&&(dzwon==0))
 		 {    if((li_sms==0)&&(gsm_flag==0))
 			           ObslugaTimerRejZda();
 		 }
@@ -6012,7 +5819,6 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
   if(strstr(buf_rx,"ERROR"))
   {
 
-     if( idx_email_GPRS>0){ idx_email_GPRS=9999; GprsSend("AT+MIPCALL=0\x0D"); idx_email_GPRS=0; delay_funkc[26]=0;  }
 
 	  ResumptionReceiveDataFromGSM();
 	 if(nr_kom==__cpin_pyta)
@@ -6172,40 +5978,6 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
   }
   if(ptr=strstr(buf_rx,"\x0D\x0A>"))   //>
   {
-	  if(idx_email_GPRS>0)
-	  {
-		  if(idx_email_GPRS==4){  ResumptionReceiveDataFromGSM();   dbg("EHLO ElektronikaRM\r\n\x1A");   idx_email_GPRS++;   }
-		  if(idx_email_GPRS==6){  ResumptionReceiveDataFromGSM();   dbg("auth login\r\n\x1A");           idx_email_GPRS++;   }
-		  if(idx_email_GPRS==8){  base64_encode(Const.s_Email[0].nad, buf_p, strlen(Const.s_Email[0].nad)); sprintf(&buf_p[100],"%s\r\n\x1A",buf_p);\
-			                      ResumptionReceiveDataFromGSM();   dbg(&buf_p[100]);                    idx_email_GPRS++;   }
-		  if(idx_email_GPRS==10){ base64_encode(Const.s_Email[0].has, buf_p, strlen(Const.s_Email[0].has)); sprintf(&buf_p[100],"%s\r\n\x1A",buf_p);\
-			                      ResumptionReceiveDataFromGSM();   dbg(&buf_p[100]);                    idx_email_GPRS++;   }
-		  if(idx_email_GPRS==12){ ResumptionReceiveDataFromGSM();   sprintf(buf_p,"MAIL From: <%s>\r\n\x1A",Const.s_Email[0].nad);  dbg(buf_p);   idx_email_GPRS++;   }
-		  if(idx_email_GPRS==14){ ResumptionReceiveDataFromGSM();   sprintf(buf_p,"RCPT To: <%s>\r\n\x1A",Const.s_Email[0].odb1);dbg(buf_p);     idx_email_GPRS++;   }
-		  if(idx_email_GPRS==16){ ResumptionReceiveDataFromGSM();   dbg("DATA\r\n\x1A");                              idx_email_GPRS++;   }
-		  if(idx_email_GPRS==18){ ResumptionReceiveDataFromGSM();   sprintf(buf_p,"From: <%s>\r\n\x1A",Const.s_Email[0].nad);  dbg(buf_p);        idx_email_GPRS++;   }
-		  if(idx_email_GPRS==20){ ResumptionReceiveDataFromGSM();  sprintf(buf_p,"To: <%s>\r\n\x1A",Const.s_Email[0].odb1); dbg(buf_p);          idx_email_GPRS++;   }
-		  if(idx_email_GPRS==22){ ResumptionReceiveDataFromGSM();   if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')){ dbg("Subject: Rejestr Zdarzen\r\n\x1A"); adr_flash_2_read= Const.s_Rap[0].start_zd; } else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')){ dbg("Subject: Pomiary temperatury i wilgotnosci\r\n\x1A"); idx_email_GPRS=200-1;  adr_flash_read= Const.s_Rap[0].start_po;  }             idx_email_GPRS++;   }
-		  if(idx_email_GPRS==201){ ResumptionReceiveDataFromGSM();  sprintf(buf_p,"Content-Type: text/plain\r\n\x1A" ); dbg(buf_p);          idx_email_GPRS++;   }
-		  if(idx_email_GPRS==203){ ResumptionReceiveDataFromGSM();  sprintf(buf_p,"Content-Disposition: attachment; filename=POMIARY.txt\r\n\x1A" ); dbg(buf_p);          idx_email_GPRS=23;   }
-		  if(idx_email_GPRS==24){ ResumptionReceiveDataFromGSM();   dbg("\r\n\x1A");          idx_email_GPRS++;             RapAddr=0;  RapAddr_p=0; }
-
-		  if(idx_email_GPRS==26)  //Tresc mail`a
-		  {
-			       if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')) j=OdczytZdarzenSmtpGSM(&adr_flash_2_read);
-			  else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')) j=OdczytRejTempSmtp(1);
-			 // RapAddr_p = RapAddr;
-			  //if(RaportStanu(&RapAddr,0)==1) j=2;     buf_rx2[_Size_BufWifi+(RapAddr-RapAddr_p)]='\x1A';   buf_rx2[_Size_BufWifi+(RapAddr-RapAddr_p)+1]=0;  //dbg3("\r\n"); dbg3(&buf_rx2[_Size_BufWifi]);
-			  if(j==2){ idx_email_GPRS++; dbg3("\r\nKONIEC Wysylania Danych ");  }
-		      ResumptionReceiveDataFromGSM();   dbg(&buf_rx2[_Size_BufWifi]); /*dbg3("\r\n"); dbg3(&buf_rx2[_Size_BufWifi]);*/  if(j!=2) dbg3("\r\nWysylam Dane...");
-
-		     //  dbg3("\r\nSSSSS: ");  HAL_Delay(2000); dbg3(buf_rx);
-		  }
-
-		  if(idx_email_GPRS==28){ ResumptionReceiveDataFromGSM();   dbg("\r\n.\r\n\x1A");         idx_email_GPRS++;  }
-		  if(idx_email_GPRS==30){ ResumptionReceiveDataFromGSM();   dbg("QUIT\r\n\x1A");          idx_email_GPRS++;   }
-	  }
-	  else
 	  {
 	     dbg3("\r\nGSM:  Wysylam SMS o tresci:\r\n"); //dbg3(buf_sms);   dbg3("\r\n\r\n");
 	     ResumptionReceiveDataFromGSM();
@@ -6215,40 +5987,9 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 	  }
 
   }
-  if(strstr(buf_rx,"\r\n+MIPSEND:"))
-  {
-	       if(idx_email_GPRS==19){  HAL_Delay(300);  GprsSend("AT+MIPSEND=1\x0D");   }
-	  else if(idx_email_GPRS==21){  HAL_Delay(300);  GprsSend("AT+MIPSEND=1\x0D");   }
-	  else if(idx_email_GPRS==23){  HAL_Delay(300);  GprsSend("AT+MIPSEND=1\x0D");   }
-	  else if(idx_email_GPRS==200){  HAL_Delay(300);  GprsSend("AT+MIPSEND=1\x0D");   }
-	  else if(idx_email_GPRS==202){  HAL_Delay(300);  GprsSend("AT+MIPSEND=1\x0D");   }
-	  else if(idx_email_GPRS==25){  HAL_Delay(300);  GprsSend("AT+MIPSEND=1\x0D");   }
-	  else if((idx_email_GPRS==26)||(idx_email_GPRS==27)){ if(idx_email_GPRS==26){ idx_email_GPRS--;  }  HAL_Delay(300);  GprsSend("AT+MIPSEND=1\x0D");   }
-
-
-  }
-  if(strstr(buf_rx,"\r\n+MIPCALL:"))
-  {
-	  if(idx_email_GPRS==1)
-      {
-		  GprsSend("AT+GTSET=\"IPRFMT\",1\x0D");
-	  }
-  }
   if(strstr(buf_rx,"\r\nOK"))  //To musi byc na koncu wszystkich komend
   {
 
-	  if(idx_email_GPRS>0)
-	  {
-	     if(idx_email_GPRS==1)
-	     {
-             HAL_Delay(500);
-             if(strstr(buf_rx,"\r\n+MIPCALL:"))  GprsSend("AT+GTSET=\"IPRFMT\",1\x0D");
-		     ResumptionReceiveDataFromGSM();
-	     }
-	     else if(idx_email_GPRS==2){ sprintf(buf_p,"AT+MIPOPEN=1,1201,\"%s\",%s,0\x0D",Const.s_Email[0].ip,Const.s_Email[0].port);  GprsSend(buf_p);  }
-
-	  }
-	  else
 	  {
 
 	     HAL_Delay(600);
@@ -6287,31 +6028,6 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 	  }
   }
 
-//jezeli SMS wyslemy do ukladu ktory ³aczy sie po GPRS to ten SMS nie dojdzie  podobnie jesli dzwonimy do ukladu to abonent jest zajety
-// Blokada wysylania smsów podczas GPRS
-  //Blokada GPRS  jesli w czasie wysylania SMS uruchamiamy GPRS
-
-  if(strstr(buf_rx,"220 ")){                   if(idx_email_GPRS==3) GprsSend("AT+MIPSEND=1\x0D");  }
-  else if(strstr(buf_rx,"250-")){              if(idx_email_GPRS==5) GprsSend("AT+MIPSEND=1\x0D");  }
-  else if(strstr(buf_rx,"334 VXNlcm5hbWU6")){  if(idx_email_GPRS==7) GprsSend("AT+MIPSEND=1\x0D");  }
-  else if(strstr(buf_rx,"334 UGFzc3dvcmQ6")){  if(idx_email_GPRS==9) GprsSend("AT+MIPSEND=1\x0D");  }
-  else if(strstr(buf_rx,"235 "))            {  if(idx_email_GPRS==11) GprsSend("AT+MIPSEND=1\x0D");  }
-  else if(strstr(buf_rx,"250 "))            {  if((idx_email_GPRS==13)||(idx_email_GPRS==15)||(idx_email_GPRS==29)) GprsSend("AT+MIPSEND=1\x0D");  }
-  else if(strstr(buf_rx,"354 "))            {  if(idx_email_GPRS==17) GprsSend("AT+MIPSEND=1\x0D");  }
-  else if(strstr(buf_rx,"221 "))            {  if(idx_email_GPRS==31){ GprsSend("AT+MIPCALL=0\x0D"); idx_email_GPRS=0; delay_funkc[26]=0;        if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')){ Const.s_Rap[0].start_zd= adr_flash_2_read;  delay_funkc[6]=1;/*zapisz flash*/}     if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')){ Const.s_Rap[0].start_po= adr_flash_read;  delay_funkc[6]=1;/*zapisz flash*/}          }  }
-
-  else if(strstr(buf_rx,"535 "))   //obsluga b³êdów  np:   535 5.7.8 Error: authentication failed: UGFzc3dvcmQ6
-  {
-      HAL_Delay(300);
-	  dbg3("\r\n"); dbg3(buf_rx);
-      GprsSend("AT+MIPCALL=0\x0D"); idx_email_GPRS=0; delay_funkc[26]=0;
-  }
-
-
-
-
-
-
 }
 
 
@@ -6342,30 +6058,6 @@ if (wifiClockService()) return;
 if(licz_htt<10000)
 {
 
-  if(email==1)   //wifi
-  {
-		HAL_Delay(1000);  if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')){
-			debug_smtp_esp=1;  ZapisSesjiSMTP(&buf_rx2[0], strlen(&buf_rx2[0]), &adr_flash_SesjaSMTP);
-		}
-		//dbg3(&buf_rx2[0]);
-		if(ptr=strstr(buf_rx2,"GET /"))  //+IPD,0,431:GET /TME.txt HTTP/1.1
-		{
-			/*port_smtp_p= *(ptr-6)&0x0f;
-			sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPCLOSE=%d\x0D\x0A",port_smtp_p);
-			SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-			dbg3("\r\nAA: "); dbg3(&buf_rx2[_Size_BufWifi]);*/
-			port_smtp_p=100;
-		}
-	    if(strstr(buf_rx2,":220 "))
-	 	{
-	 	   ResumptionReceiveDataFromWifi();
-	 	   sprintf(buf_p,"AT+CIPSEND=%d,10\x0D\x0A",port_smtp);    SendDataToModemWifi(buf_p);   //EHLO ..
-	 	   email=2;
-	 	   HAL_Delay(200);
-	 	  // dbg3("\r\nSSSSSSSSSSSSSSSSSSSSSSSSS");
-	 	}
-
-  }
 
   //dbg3(&buf_rx2[0]);
   if(licz_htt==0)
@@ -6708,126 +6400,6 @@ if(email==0){
   }
 }
 
-  if(strstr(buf_rx2,"\r\n>")&&(email>0))  //>
-  {
-	    if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')){
-	    	debug_smtp_esp=1;   ZapisSesjiSMTP(&buf_rx2[0], strlen(&buf_rx2[0]), &adr_flash_SesjaSMTP);
-	    }
-		ResumptionReceiveDataFromWifi();
-
-		    if(email==2){  SendDataToModemWifi("EHLO Mar\r\n");    if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o')) RapAddr=0;    if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')) RapAddr= Const.s_Rap[0].start_zd;        if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')){ RapAddr=0;  adr_flash_read= Const.s_Rap[0].start_po;   }    }
-	   else if(email==3){   SendDataToModemWifi("AUTH LOGIN\r\n"); }
-	   else if(email==4)
-	   {
-		  /* if((wybor_bitowy&0x2000)>0) base64_encode("mirek.sekula@poczta.fm", buf_p, strlen("mirek.sekula@poczta.fm"));
-		   else */                       base64_encode(Const.s_Email[0].nad, buf_p, strlen(Const.s_Email[0].nad));
-		   sprintf(&buf_rx2[_Size_BufWifi],"%s\r\n",buf_p);  dbg3("\r\n111:  "); dbg3(buf_p);  dbg3("  ");
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	   }
-	   else if(email==5)
-	   {
-		   /* if((wybor_bitowy&0x2000)>0) base64_encode("mirek123456789", buf_p, strlen("mirek123456789"));
-		   else */                       base64_encode(Const.s_Email[0].has, buf_p, strlen(Const.s_Email[0].has));
-		   sprintf(&buf_rx2[_Size_BufWifi],"%s\r\n",buf_p);  dbg3("\r\n222:  "); dbg3(buf_p);  dbg3("  ");
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	   }
-	   else if(email==6)
-	   {
-		   /* if((wybor_bitowy&0x2000)>0) sprintf(&buf_rx2[_Size_BufWifi],"MAIL From: <mirek.sekula@poczta.fm>\x0D\x0A");
-		   else  */                      sprintf(&buf_rx2[_Size_BufWifi],"MAIL From: <%s>\x0D\x0A",Const.s_Email[0].nad);
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	   }
-	   else if(email==7)
-	   {
-	          if(wysylka_mail==1) sprintf(buf_p,Const.s_Email[0].odb1);
-	     else if(wysylka_mail==2) sprintf(buf_p,Const.s_Email[0].odb2);
-	     else if(wysylka_mail==3) sprintf(buf_p,Const.s_Email[0].odb3);
-	     else if(wysylka_mail==4) sprintf(buf_p,Const.s_Email[0].odb4);
-	     else if(wysylka_mail==5) sprintf(buf_p,Const.s_Email[0].odb5);
-	     else if(wysylka_mail==6) sprintf(buf_p,Const.s_Email[0].odb6);
-	     else if(wysylka_mail==7) sprintf(buf_p,Const.s_Email[0].odb7);
-	     else if(wysylka_mail==8) sprintf(buf_p,Const.s_Email[0].odb8);
-	     else                     sprintf(buf_p,Const.s_Email[0].odb1);
-
-		   sprintf(&buf_rx2[_Size_BufWifi],"RCPT To: <%s>\x0D\x0A",buf_p);
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	        email=7;
-	   }
-	   else if(email==8)
-	   {
-		     SendDataToModemWifi("DATA\x0D\x0A");
-	   }
-	   else if(email==9)
-	   {
-		   /*if((wybor_bitowy&0x2000)>0) sprintf(&buf_rx2[_Size_BufWifi],"From: <mirek.sekula@poczta.fm>\x0D\x0A");
-		   else     */                   sprintf(&buf_rx2[_Size_BufWifi],"From: <%s>\x0D\x0A",Const.s_Email[0].nad);
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
-	   }
-	   else if(email==10)
-	   {
-		   sprintf(&buf_rx2[_Size_BufWifi],"To: <%s>\x0D\x0A",Const.s_Email[0].odb1);
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
-	   }
-	   else if(email==11)
-	   {
-		   sprintf(&buf_rx2[_Size_BufWifi],"Subject: %s\x0D\x0A",email_tytul);
-		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
-	   }
-	   else if(email==12)
-	   {
-	   		 sprintf(&buf_rx2[_Size_BufWifi],"Content-Type: text/plain\x0D\x0A");
-	   		SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
-	   		if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')) email=200;
-	   }
-	   else if(email==200)
-	   {
-		   sprintf(&buf_rx2[_Size_BufWifi],"Content-Disposition: attachment; filename=POMIARY.txt\x0D\x0A");
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
-		   if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')) email=12;
-	   }
-	   else if(email==13)
-	   {
-		   sprintf(&buf_rx2[_Size_BufWifi],"\x0D\x0A\x0D\x0A");
-		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
-	   }
-	   else if(email==14)
-	   {
-		   if((wybor2_bitowy&0x0004)>0){  wybor2_bitowy&=~0x0004;
-		         sprintf(&buf_rx2[_Size_BufWifi],"Tresc testowa\x0D\x0A");
-		   }
-		   else
-		   {
-			   if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o')){
-
-				   if(RaportStanu(&RapAddr_p,0)==0) email--;
-			   }
-			   else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')){
-
-				   if(OdczytZdarzenSmtp(&RapAddr_p)==1) email--; // sprintf(buf_p,"\r\nHHH2222: %d  %d ",RapAddr_p, strlen(&buf_rx2[_Size_BufWifi]) ); dbg3(buf_p);
-				   delay_funkc[12]=1;
-			   }
-			   else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')){
-
-				    adr_flash_read=RapAddr_p;   if(OdczytRejTempSmtpWifi(&op)==1) email--;    delay_funkc[12]=1;
-			   }
-			   else
-            sprintf(&buf_rx2[_Size_BufWifi],"%s\x0D\x0A",b_mail);
-		   }
-
-		   SendDataToModemWifi(&buf_rx2[_Size_BufWifi]); /* dbg3("\r\n"); dbg3_roz(&buf_rx2[_Size_BufWifi]);*/   dbg3("\r\nTRESC... ");   delay_funkc[29]=1;
-	   }
-	   else if(email==15)
-	   {
-		   sprintf(&buf_rx2[_Size_BufWifi],".\x0D\x0A");
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
-	   }
-	   else if(email==16)
-	   {
-		   sprintf(&buf_rx2[_Size_BufWifi],"QUIT\x0D\x0A");
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
-	   }
-
-  }
 
 if(email==0){
   if(ptr=strstr(buf_rx2,"STATUS:"))
@@ -6848,250 +6420,6 @@ if(email==0){
 }
  // if(strstr(buf_rx2,"CLOSED")){  dbg3("__...0,CLOSED__"); licz_htt=20;  li_WifiCipsend[1]=0; ResumptionReceiveDataFromWifi(); }
 
-  if(strstr(buf_rx2,"\r\nSEND OK")&&(email>0))
-  {
-	  delay_funkc[30]=0;  // zawieszenie   mail ESP podczas powtorki AT+CIPSTART.... i nic wiecej
-		HAL_Delay(200);
-		//dbg3(&buf_rx2[0]);
-		if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')){
-			  debug_smtp_esp=1;  ZapisSesjiSMTP(&buf_rx2[0], strlen(&buf_rx2[0]), &adr_flash_SesjaSMTP);
-		}
-		licz_delay_ekran=0;  ekran_tymczasowy=3;
-
-		ptr2= &buf_rx2[0];
-		powtorziii:
-			  if(ptr=strstr(ptr2,"\r\n+IPD,"))
-			  {  port_smtp_p= *(ptr+7)&0x0f;
-				  if(ptr=strstr(ptr,":")){
-				   if((*(ptr+1)>0x20)&&(*(ptr+1)<0x80)){
-				      snprintf(info_email,60,"%s",ptr+1);
-				      if(strstr(info_email,"450 ")||strstr(info_email,"535 "))
-				      {
-				    	        ResumptionReceiveDataFromWifi();
-				    	 	 	   dbg3("\r\nMAIL BLAD !!!  ");  delay_funkc[17]=1;
-				    	 	 	   email=0;
-				    	 	 	   wybor_bitowy&=~0x2000;  //zerujemy powtorke
-				    	 	 	   wybor2_bitowy&=~0x0004; //zerujemy zadanie test_email
-
-				    	 	 	  //sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPCLOSE=0\x0D\x0A");  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]); HAL_Delay(30);
-				    	 	 	  //sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPCLOSE=1\x0D\x0A");  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]); HAL_Delay(30);
-				    	 	 	 // sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPCLOSE=2\x0D\x0A");  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]); HAL_Delay(30);
-
-				    	 	 	   delay_funkc[12]=0;  goto omindddddd;
-				      }
-				      if((info_email[0]=='G')&&(info_email[1]=='E')&&(info_email[2]=='T'))  //+IPD,0,431:GET /TME.txt HTTP/1.1
-				      {
-					 		 /*sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPCLOSE=%d\x0D\x0A",port_smtp_p);
-					 		  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-					 		  dbg3("\r\nAA: "); dbg3(&buf_rx2[_Size_BufWifi]);*/
-					 		  port_smtp_p=100;
-				    	      info_email[0]=0;
-				      }
-				      else{ port_smtp_p=100;  ptr2=ptr; goto powtorziii; }
-				   }
-				   else port_smtp_p=100;
-			     }
-				 else port_smtp_p=100;
-			  }
-			  else port_smtp_p=100;
-
-
-	 	  if(email==9)
-	 	  {
-		 	   ResumptionReceiveDataFromWifi();
-	 		   sprintf(&buf_rx2[_Size_BufWifi+100],"To: <%s>\x0D\x0A",Const.s_Email[0].odb1);
-	 		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
-	 		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-		 	   email=10;
-	 	  }
-	 	  else if(email==10)
-	 	  {
-		 	   ResumptionReceiveDataFromWifi();
-	 		   sprintf(&buf_rx2[_Size_BufWifi+100],"Subject: %s\x0D\x0A",email_tytul);
-	 		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
-	 		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-		 	   email=11;
-	 	  }
-	 	  else if(email==11)
-	 	  {
-		 	   ResumptionReceiveDataFromWifi();
-	 		   sprintf(&buf_rx2[_Size_BufWifi+100],"Content-Type: text/plain\x0D\x0A");
-	 		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
-	 		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-                email=12;
-	 	  }
-	 	  else if(email==200)
-	 	  {
-
-	 		 ResumptionReceiveDataFromWifi();
-
-	 			 sprintf(&buf_rx2[_Size_BufWifi+100],"Content-Disposition: attachment; filename=POMIARY.txt\x0D\x0A");
-	 				 		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
-	 				 		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-
-
-	 	  }
-	 	  else if(email==12)
-	 	  {
-
-	 		 ResumptionReceiveDataFromWifi();
-
-	 			    sprintf(&buf_rx2[_Size_BufWifi+100],"\x0D\x0A\x0D\x0A");
-	 				 		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
-	 				 		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	 				 		    email=13;
-
-
-	 	  }
-	 	  else if(email==13)
-	 	  {
-		 	   ResumptionReceiveDataFromWifi();
-	 		   if((wybor2_bitowy&0x0004)>0)
-	 		   {
-	 			   sprintf(&buf_rx2[_Size_BufWifi+600],"Tresc testowa\x0D\x0A");
-	 			   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+600]));
-	 		   }
-	 		   else
-	 		   {
-	 			   if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o')){
-	 				  RapAddr_p=RapAddr;  RaportStanu(&RapAddr,0);
-	 			       sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,RapAddr-RapAddr_p);  //dbg3("\r\nGGGGGGGGGG: "); dbg3(&buf_rx2[_Size_BufWifi]);
-	 			   }
-	 			   else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')){
-		 				  RapAddr_p=RapAddr;  OdczytZdarzenSmtp(&RapAddr); // sprintf(buf_p,"\r\nHHH: %d  %d ",RapAddr-RapAddr_p, strlen(&buf_rx2[_Size_BufWifi]) ); dbg3(buf_p);
-		 			       sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,RapAddr-RapAddr_p);  //dbg3("\r\nGGGGGGGGGG: "); dbg3(&buf_rx2[_Size_BufWifi]);
-		 		   }
-	 			   else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')){
-	 				      RapAddr_p=adr_flash_read;  OdczytRejTempSmtpWifi(&op);
-		 			       sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,op);   dbg3(&buf_rx2[_Size_BufWifi]);
-		 		   }
-	 			   else {
-            sprintf(&buf_rx2[_Size_BufWifi+600],"%s\x0D\x0A",b_mail);
-	 				   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+600]));
-	 			   }
-	 		   }
-	 		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-		 	   email=14;
-	 	  }
-	 	  else if(email==14)
-	 	  {
-		 	   ResumptionReceiveDataFromWifi();
-	 		   sprintf(&buf_rx2[_Size_BufWifi+100],".\x0D\x0A");
-	 		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
-	 		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-		 	   email=15;
-	 	  }
-
-
-
-
-
-	 	if(strstr(buf_rx2,"250"))
-	 	{
-	 		if(email==6)
-	 		{
-	 		   ResumptionReceiveDataFromWifi();
-
-		             if(wysylka_mail==1) sprintf(&buf_rx2[_Size_BufWifi+100],"RCPT To: <%s>\x0D\x0A",Const.s_Email[0].odb1);
-		        else if(wysylka_mail==2) sprintf(&buf_rx2[_Size_BufWifi+100],"RCPT To: <%s>\x0D\x0A",Const.s_Email[0].odb2);
-		        else if(wysylka_mail==3) sprintf(&buf_rx2[_Size_BufWifi+100],"RCPT To: <%s>\x0D\x0A",Const.s_Email[0].odb3);
-		        else if(wysylka_mail==4) sprintf(&buf_rx2[_Size_BufWifi+100],"RCPT To: <%s>\x0D\x0A",Const.s_Email[0].odb4);
-		        else if(wysylka_mail==5) sprintf(&buf_rx2[_Size_BufWifi+100],"RCPT To: <%s>\x0D\x0A",Const.s_Email[0].odb5);
-		        else if(wysylka_mail==6) sprintf(&buf_rx2[_Size_BufWifi+100],"RCPT To: <%s>\x0D\x0A",Const.s_Email[0].odb6);
-		        else if(wysylka_mail==7) sprintf(&buf_rx2[_Size_BufWifi+100],"RCPT To: <%s>\x0D\x0A",Const.s_Email[0].odb7);
-		        else if(wysylka_mail==8) sprintf(&buf_rx2[_Size_BufWifi+100],"RCPT To: <%s>\x0D\x0A",Const.s_Email[0].odb8);
-		        else                     sprintf(&buf_rx2[_Size_BufWifi+100],"RCPT To: <%s>\x0D\x0A",Const.s_Email[0].odb1);
-
-	 		        dbg3("\r\n"); dbg3(&buf_rx2[_Size_BufWifi+100]);
-
-	  		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
-	  		   SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	 	 	   email=7;
-
-	 		}
-	 		else if(email==7)
-	 		{
-	 	 	   ResumptionReceiveDataFromWifi();
-	  		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,6\x0D\x0A",port_smtp);
-	  		   SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	 	 	   email=8;
-	 		}
-	 		else if(email==2)
-	 		{
-	 		   ResumptionReceiveDataFromWifi();
-	 	       sprintf(buf_p,"AT+CIPSEND=%d,12\x0D\x0A",port_smtp);   SendDataToModemWifi(buf_p);
-	 	       email=3;
-	 		}
-	 		else if(email==15)
-	 		{
-               mailEventAccepted();
-		 	   ResumptionReceiveDataFromWifi();
-		  	   sprintf(&buf_rx2[_Size_BufWifi+100],"QUIT\x0D\x0A");
-		  	   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
-		  	  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	 	       email=16;
-	 		}
-	 	}
-	 	else if(strstr(buf_rx2,"334 "))
-	 	{
-	 	   ResumptionReceiveDataFromWifi();
-	 	   if(email==3)
-	 	   {
-	 		  /* if((wybor_bitowy&0x2000)>0) base64_encode("mirek.sekula@poczta.fm", &buf_rx2[_Size_BufWifi], strlen("mirek.sekula@poczta.fm"));
-	 		   else  */                      base64_encode(Const.s_Email[0].nad, &buf_rx2[_Size_BufWifi], strlen(Const.s_Email[0].nad));
-	 		   sprintf(buf_p,"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi])+2);
-	 		  // dbg3("\r\n"); dbg3(&buf_rx2[_Size_BufWifi]);   dbg3("   ");
-	 	   }
-	 	   if(email==4)
-	 	   {
-	 		   /*if((wybor_bitowy&0x2000)>0) base64_encode("mirek123456789", &buf_rx2[_Size_BufWifi], strlen("mirek123456789"));
-	 		   else   */                     base64_encode(Const.s_Email[0].has, &buf_rx2[_Size_BufWifi], strlen(Const.s_Email[0].has));
-	 		   sprintf(buf_p,"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi])+2);
-	 		   // dbg3("\r\n"); dbg3(&buf_rx2[_Size_BufWifi]);   dbg3("   ");
-	 	   }
-	 	    SendDataToModemWifi(buf_p);  //base64 name
-	 	   email++;
-	 	}
-	 	else if(strstr(buf_rx2,"235 "))
-	 	{
-	 	   ResumptionReceiveDataFromWifi();
-	 	  /* if((wybor_bitowy&0x2000)>0) sprintf(&buf_rx2[_Size_BufWifi+100],"MAIL From: <mirek.sekula@poczta.fm>\x0D\x0A");
-	 	   else   */                     sprintf(&buf_rx2[_Size_BufWifi+100],"MAIL From: <%s>\x0D\x0A",Const.s_Email[0].nad);
- 		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
- 		   SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	 	   email=6;
-	 	}
-	 	else if(strstr(buf_rx2,"354 "))
-	 	{
-	 	   ResumptionReceiveDataFromWifi();
-	 	  /* if((wybor_bitowy&0x2000)>0) sprintf(&buf_rx2[_Size_BufWifi+100],"From: <mirek.sekula@poczta.fm>\x0D\x0A");
-	 	   else    */                    sprintf(&buf_rx2[_Size_BufWifi+100],"From: <%s>\x0D\x0A",Const.s_Email[0].nad);
- 		   sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPSEND=%d,%d\x0D\x0A",port_smtp,strlen(&buf_rx2[_Size_BufWifi+100]));
- 		    SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-	 	   email=9;
-	 	}
-	 	else if(strstr(buf_rx2,"221 "))
-	 	{
-	 	   ResumptionReceiveDataFromWifi();     delay_funkc[29]=0;
-	 	   dbg3("\r\nMAIL wyslano  ");  delay_funkc[17]=1;     if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')){  Const.s_Rap[0].start_po= adr_flash_read;  delay_funkc[6]=1;/*zapisz flash*/  }
-	 	   email=0;                                            if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')){  Const.s_Rap[0].start_zd= RapAddr;         delay_funkc[6]=1;/*zapisz flash*/  }
-	 	   wybor_bitowy&=~0x2000;  //zerujemy powtorke
-	 	   delay_funkc[32]=1;   //Odblokuj 'Wyslij_zdarzenia'
-
-	 	  //sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPCLOSE=1\x0D\x0A");  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]); HAL_Delay(30);
-	 	//  sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPCLOSE=2\x0D\x0A");  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]); HAL_Delay(30);
-	 	  //sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPCLOSE=3\x0D\x0A");  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]); HAL_Delay(30);
-	 	 // sprintf(&buf_rx2[_Size_BufWifi],"AT+CIPCLOSE=4\x0D\x0A");  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]); HAL_Delay(30);
-
-	 	   delay_funkc[12]=0;  goto omindddddd;
-	 	}
-
-	  dbg3("__SEND OK__");    delay_funkc[29]=0;
-
-      omindddddd:
-	  asm("nop");
-
-  }
   if(ptr=strstr(buf_rx2,"\r\n+IPD,"))
   {
      // Ethernet and ESP use the same page generator and fragment cursors.
@@ -7546,7 +6874,7 @@ if(email==0){
       }
       if(strstr(buf_rx3,"dzwon"))
       {
-   	        if((start==1)&&(wysylka_sms==0)&&(li_sms==0)&&(dzwon==0)&&(idx_email_GPRS==0)){
+            if((start==1)&&(wysylka_sms==0)&&(li_sms==0)&&(dzwon==0)){
    	    	   dzwon=1;
    	    	   delay_funkc[25]=1;  //gdyby dzwon nie wrocilo do 0
    	    	   dbg("atd+48665040953\x0D");
@@ -7556,20 +6884,6 @@ if(email==0){
 
     	  ResumptionReceiveDataFromDebug();
       }*/
-      if(strstr(buf_rx3,"gprs") && smtp_port()!=465)
-      {
-    	  if((start==1)&&(wysylka_sms==0)&&(li_sms==0)&&(dzwon==0)&&(idx_email_GPRS==0)){
-    	    ResumptionReceiveDataFromGSM();
-    	    sprintf(buf_p,"AT+MIPCALL=1,\"%s\",\"%s\",\"%s\"\x0D",Const.s_GPRS[0].apn, Const.s_GPRS[0].usr, Const.s_GPRS[0].has);
-    	    dbg(buf_p);     delay_funkc[26]=1; idx_email_GPRS=1;   ekran_tymczasowy=3;
-    	    dbg3("\r\nGPRS");  info_email[0]=0;
-            #ifdef _LCD_TFT
-	           DrawInfoE("Wysylam E-mail");
-            #endif
-    	  }
-
-    	  ResumptionReceiveDataFromDebug();
-      }
     /*  if(strstr(buf_rx3,"test"))
       {
     	  RapAddr=0;  dbg3("\r\n\r\n");
@@ -7745,7 +7059,7 @@ if(email==0){
 		  ResumptionReceiveDataFromDebug();
       }
 
-      if(strstr(buf_rx3,"00"))
+      if(smtp_port()==465 && strstr(buf_rx3,"00"))
       {
     	  wysylka_mail=1;
     	  if(Wyslij_email_ESP()==1);
@@ -7845,13 +7159,10 @@ void FunctionDelayService()
   if(delay_funkc[9]>0){  if(delay_funkc[9]==20);  else delay_funkc[9]++;  }  //sms do siebie ZGR
   if(delay_funkc[10]>0){ if(delay_funkc[10]==3);  else delay_funkc[10]++; }
   if(delay_funkc[11]>0){ if(delay_funkc[11]==7);  else delay_funkc[11]++; }
-  if(delay_funkc[12]>0){ if(delay_funkc[12]==20);  else delay_funkc[12]++; }  //email stop
-  if(delay_funkc[13]>0){ if(delay_funkc[13]==10);  else delay_funkc[13]++; }  //email ENC stop (przekroczony czas wysylki email)
   if(delay_funkc[14]>0){ if(delay_funkc[14]==10);  else delay_funkc[14]++; }  //email test
   if(delay_funkc[15]>0){ if(delay_funkc[15]==4);  else delay_funkc[15]++; }  //send arp request
   if(delay_funkc[16]>0){ if(delay_funkc[16]==5);  else delay_funkc[16]++; }  //mac ESP do ENC i na strone
   if(delay_funkc[17]>0){ if(delay_funkc[17]==2);  else delay_funkc[17]++; }  //ciag email ENC lub ESP
-  if(delay_funkc[18]>0){ if(delay_funkc[18]==2);  else delay_funkc[18]++; }  //Zapocz¹tkowanie wysylania Emaila przez ESP
   if(delay_funkc[19]>0){ if(delay_funkc[19]==6);  else delay_funkc[19]++; }  //zmiana init_lora przez Http
   if(delay_funkc[20]>0){ if(delay_funkc[20]==10);  else delay_funkc[20]++; }  //jesli nie dostaniemy od GSM  "AT command ready"  to ...
   if(delay_funkc[21]>0){ if(delay_funkc[21]==5);  else delay_funkc[21]++; }  //jesli do 5 sekund nie dostaniemy sygnalu od esp to wylaczamy go
@@ -7859,11 +7170,7 @@ void FunctionDelayService()
   if(delay_funkc[23]>0){ if(delay_funkc[23]==8);  else delay_funkc[23]++; }  //sprawdzanie czy odebrano odp. od 'arp request' od bramy
   if(delay_funkc[24]>0){ if(delay_funkc[24]==4);  else delay_funkc[24]++; }  //wsztrzymanie wyswietlania TFT jesli Http idzie
   if(delay_funkc[25]>0){ if(delay_funkc[25]==30);  else delay_funkc[25]++; }  //flaga dzwon na 0 gdy przekroczy czas 60s
-  if(delay_funkc[26]>0){ if(delay_funkc[26]==35);  else delay_funkc[26]++; }  //zerowanie flagi 'idx_email_GPRS' a zatem zamykanie polaczenia GPRS jesli sam sie nie zamknie
   if(delay_funkc[27]>0){ if(delay_funkc[27]==10);  else delay_funkc[27]++; }   // opoznienia miedzy Dzwonieniami
-  if(delay_funkc[28]>0){ if(delay_funkc[28]==3);  else delay_funkc[28]++; }   // retr dla email
-  if(delay_funkc[29]>0){ if(delay_funkc[29]==5);  else delay_funkc[29]++; }   // zawieszenie sie podczas mail ESP
-  if(delay_funkc[30]>0){ if(delay_funkc[30]==20);  else delay_funkc[30]++; }   // zawieszenie   mail ESP podczas powtorki AT+CIPSTART.... i nic wiecej
   if(delay_funkc[31]>0){ if(delay_funkc[31]==5);  else delay_funkc[31]++; }   //Test wifi komend¹ AT  czy ok
   if(delay_funkc[32]>0){ if(delay_funkc[32]==20);  else delay_funkc[32]++; }   //Odblokuj 'Wyslij_zdarzenia'
   if(delay_funkc[34]>0){ if(delay_funkc[34]==120);  else delay_funkc[34]++; }   //
@@ -7937,7 +7244,6 @@ void SysTick__modem_GSM()      //wykonuje sie co 1 sekunde  NIE WYKONYWAC FUNKCJ
                                                                                                                  //Start na rozpoczecie pomiarów  //send arp request   //koniec powtarzania komend GSM
   if((licz_brak_Sim>5)&&(licz_brak_Sim<50)){ wybor_bitowy|=0x0020; gsmOffNotice=1; licz_brak_Sim=100;  wybor_bitowy|=0x0400;             delay_funkc[15]=1;   delay_funkc[5]=0; } //GSM OFF
 
-  if(idx_email_GPRS==0){
   if(email==0){
   if(start==1)
   { if(li_sms==0)
@@ -7947,7 +7253,7 @@ void SysTick__modem_GSM()      //wykonuje sie co 1 sekunde  NIE WYKONYWAC FUNKCJ
     }
     if(licz_rst>5) wybor_bitowy|=0x0008;  //rst GSM
 
-  }}}
+  }}
 
 
 

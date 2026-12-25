@@ -80,6 +80,10 @@ static int mails;
 #include "zdarzenia.h"
 ''' + part('TLS/smtps.inc','unsigned smtp_port(void)','static uint32_t smtp_ip') + r'''
 #include "mail_events.inc"
+static int tlsStarts;
+static void firebaseYieldIdle(void) {}
+static int smtps_start(void) { ++tlsStarts; return 1; }
+''' + gsm('int Wyslij_email_ENC()', 'int wyslij_email()') + r'''
 static const uint8_t rtc[]={26,12,31,0,23,59,58};
 #define wyslij_email() mails++
 ''' + gsm("void SygnalizacjaPK_dla_temp(", "void ZapiszFlashZewn(") + gsm(
@@ -100,8 +104,18 @@ static void notifications(void) {
     strcpy((char *)Const.s_WE[0].nazwa_zw,"ON");
     strcpy((char *)Const.s_Email[0].ip,"192.0.2.3");
     strcpy((char *)Const.s_Email[0].nad,"from@example.test");
-    strcpy((char *)Const.s_Email[0].port,"465");
     strcpy((char *)Const.s_Email[0].odb8,"to@example.test");
+    strcpy((char *)Const.s_Email[0].port,"25");
+    assert(!mailConfigured());
+    assert(!Wyslij_email_ENC() && !Wyslij_email_ESP() && !Wyslij_email_GPRS());
+    assert(!tlsStarts);
+    strcpy((char *)Const.s_Email[0].port,"465");
+    assert(mailConfigured());
+    assert(Wyslij_email_ENC() && Wyslij_email_ESP() && Wyslij_email_GPRS());
+    assert(tlsStarts==3);
+    smtps_busy=1;
+    assert(!Wyslij_email_ENC() && tlsStarts==3);
+    smtps_busy=0;
     Const.s_Lan[0].param=0;
     Const.s_Ma[0].sms[0]=1;
     Const.s_Ma[7].mail[0]=1;

@@ -559,7 +559,6 @@ void ipSend_mail(uint32_t srcIp, uint32_t dstIp, uint8_t protocol, uint16_t len,
 }
 
 
-static void saveSmtpRetry(const unsigned char *data, unsigned len);
 
 void ipSend(uint32_t srcIp, uint32_t dstIp, uint8_t protocol, uint16_t len, uint8_t* data, uint16_t id)
 {
@@ -618,17 +617,6 @@ void ipSend(uint32_t srcIp, uint32_t dstIp, uint8_t protocol, uint16_t len, uint
     {
 	    debugPrintHexTable(len, data);
     }
-
-    if (retremail == 1) {
-        retremail = 0;
-        saveSmtpRetry(data, len);
-    }
-
-        if(debug_smtp==1)
-        {
-        	ZapisSesjiSMTP(data, len, &adr_flash_SesjaSMTP);
-        }
-
 
 	nicSend(len, data);
 }
@@ -857,139 +845,6 @@ void tcpSend_http(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dst
 
 
 }
-
-void tcpSend11_2(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dstPort, uint16_t len, uint8_t* data, uint16_t id, uint16_t seq, uint32_t kur)
-{
-
-    uint32_t chk_p;
-
-
-	struct netTcpHeader* tcpHeader;
-
-	data -= TCP_HEADER_LEN;
-	tcpHeader = (struct netTcpHeader*)data;
-
-	len += TCP_HEADER_LEN;
-
-
-        tcpHeader->srcport = HTONS(srcPort);
-	    tcpHeader->destport = HTONS(dstPort);
-
-		//tcpHeader->ackno = HTONL(HTONL(tcpHeader->seqno) + 1);
-		tcpHeader->seqno = kur;
-		//chk_p  = tcpHeader->ackno;
-		tcpHeader->ackno = 0;
-		tcpHeader->seqno = 0;
-
-	    tcpHeader->headlen = 0x80;
-		tcpHeader->flags = TCP_FLAGS_SYN;
-
-	    tcpHeader->wnd = 0xffff;
-		tcpHeader->urgp = 0x0000;
-
-		tcpHeader->tcpchksum = 0x0000;
-
-
-		chk_p = ((srcIp>>16)&0x0000FFFF) + (srcIp&0x0000FFFF) + ((dstIp>>16)&0x0000FFFF) + (dstIp&0x0000FFFF) + IP_PROTO_TCP;
-
-
-        tcpHeader->tcpchksum = HTONS(netChecksum_udp_tcp(  (uint8_t*)tcpHeader, len, chk_p + len  ));
-
-
-	//debugPrintHexTable(TCP_HEADER_LEN, (uint8_t*)tcpHeader);
-
-	ipSend(srcIp, dstIp, IP_PROTO_TCP, len, (uint8_t*)tcpHeader, id);
-
-}
-
-void tcpSend22(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dstPort, uint16_t len, uint8_t* data, uint16_t id, uint16_t seq)
-{
-
-    uint32_t chk_p;
-
-
-	struct netTcpHeader* tcpHeader;
-
-	data -= TCP_HEADER_LEN;
-	tcpHeader = (struct netTcpHeader*)data;
-
-	len += TCP_HEADER_LEN;
-
-
-        tcpHeader->srcport = HTONS(srcPort);
-	    tcpHeader->destport = HTONS(dstPort);
-
-		//tcpHeader->ackno = HTONL(HTONL(tcpHeader->seqno) + 1);
-		//tcpHeader->seqno = HTONL(0x00010000);
-		chk_p  = tcpHeader->ackno;
-		tcpHeader->ackno = HTONL(HTONL(tcpHeader->seqno) + seq);
-		tcpHeader->seqno = chk_p;
-
-	    tcpHeader->headlen = 0x50;
-		tcpHeader->flags = 0x11;
-
-		//A  tcpHeader->wnd = tcpHeader->wnd;
-		//A tcpHeader->urgp = tcpHeader->urgp;
-
-		tcpHeader->tcpchksum = 0x0000;
-
-
-		chk_p = ((srcIp>>16)&0x0000FFFF) + (srcIp&0x0000FFFF) + ((dstIp>>16)&0x0000FFFF) + (dstIp&0x0000FFFF) + IP_PROTO_TCP;
-
-
-        tcpHeader->tcpchksum = HTONS(netChecksum_udp_tcp(  (uint8_t*)tcpHeader, len, chk_p + len  ));
-
-
-	//debugPrintHexTable(TCP_HEADER_LEN, (uint8_t*)tcpHeader);
-
-	ipSend(srcIp, dstIp, IP_PROTO_TCP, len, (uint8_t*)tcpHeader, id);
-
-}
-
-void tcpSend33(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dstPort, uint16_t len, uint8_t* data, uint16_t id, uint16_t seq)
-{
-
-    uint32_t chk_p;
-
-
-	struct netTcpHeader* tcpHeader;
-
-	data -= TCP_HEADER_LEN;
-	tcpHeader = (struct netTcpHeader*)data;
-
-	len += TCP_HEADER_LEN;
-
-
-        tcpHeader->srcport = HTONS(srcPort);
-	    tcpHeader->destport = HTONS(dstPort);
-
-		//tcpHeader->ackno = HTONL(HTONL(tcpHeader->seqno) + 1);
-		//tcpHeader->seqno = HTONL(0x00010000);
-		chk_p  = tcpHeader->ackno;
-		tcpHeader->ackno = HTONL(HTONL(tcpHeader->seqno) + seq);
-		tcpHeader->seqno = chk_p;
-
-	    tcpHeader->headlen = 0x50;
-		tcpHeader->flags = TCP_FLAGS_ACK|TCP_FLAGS_PSH;
-
-		//A  tcpHeader->wnd = tcpHeader->wnd;
-		//A tcpHeader->urgp = tcpHeader->urgp;
-
-		tcpHeader->tcpchksum = 0x0000;
-
-
-		chk_p = ((srcIp>>16)&0x0000FFFF) + (srcIp&0x0000FFFF) + ((dstIp>>16)&0x0000FFFF) + (dstIp&0x0000FFFF) + IP_PROTO_TCP;
-
-
-        tcpHeader->tcpchksum = HTONS(netChecksum_udp_tcp(  (uint8_t*)tcpHeader, len, chk_p + len  ));
-
-
-	//debugPrintHexTable(TCP_HEADER_LEN, (uint8_t*)tcpHeader);
-
-	ipSend(srcIp, dstIp, IP_PROTO_TCP, len, (uint8_t*)tcpHeader, id);
-
-}
-
 
 void tcpSend(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dstPort, uint16_t len, uint8_t* data, uint16_t id, uint16_t seq)
 {
@@ -2377,9 +2232,7 @@ static int saveMapChunk(const char *request)
 // One shared renderer. Keep one waiting page request without acknowledging
 // its bytes until it can be processed. Never enqueue a CGI or relay command.
 static unsigned char waitingFrame[MAX_FRAMELEN];
-// Unacknowledged HTTP data grows from the front. A plain SMTP retry is
-// kept at the end so neither can overwrite the active HTTP reply buffers.
-static uint16_t waitingLength, waitingSlot, smtpRetryLength;
+static uint16_t waitingLength, waitingSlot;
 static uint32_t httpPeer[HTTP_task_LEN];
 static unsigned int windowRetries;
 
@@ -2449,7 +2302,7 @@ static int deferHttpData(tcpip_hdr *packet, unsigned int len,
         return 1;
     }
     if(!http_wstrz || port_ux == (int)slot) return 0;
-    if(!waitingLength && len + smtpRetryLength <= sizeof(waitingFrame) &&
+    if(!waitingLength && len <= sizeof(waitingFrame) &&
        HTTP[slot].seq == packet->tcp.seqno && HTTP[slot].ack == packet->tcp.ackno &&
        (isPageRequest(payload, size) ||
         (size >= 12 && !memcmp(payload, "GET /lpc.cgi", 12)) ||
@@ -2472,37 +2325,6 @@ static void finishHttpResponse(unsigned int slot)
         http_wstrz = 0;
         delay_funkc[22] = 0;
     }
-}
-
-static void clearSmtpRetry(void)
-{
-    if (smtpRetryLength && smtpRetryLength <= sizeof waitingFrame)
-        memset(waitingFrame + sizeof waitingFrame - smtpRetryLength, 0, smtpRetryLength);
-    smtpRetryLength = 0;
-}
-
-static void saveSmtpRetry(const unsigned char *data, unsigned len)
-{
-    clearSmtpRetry();
-    if (len < ETH_HEADER_LEN + IP_HEADER_LEN + TCP_HEADER_LEN || len > sizeof waitingFrame) {
-        delay_funkc[28] = 0;
-        return;
-    }
-    // A queued request has not been executed or ACKed. If both frames do
-    // not fit, TCP will resend it and the handler will recheck its sequence.
-    if (waitingLength + len > sizeof waitingFrame) cancelWaiting(waitingSlot);
-    memcpy(waitingFrame + sizeof waitingFrame - len, data, len);
-    smtpRetryLength = len;
-}
-
-void smtpLanRetry(void)
-{
-    delay_funkc[28] = 0;
-    if (!email_enc || smtps_busy || smtpRetryLength < ETH_HEADER_LEN + IP_HEADER_LEN + TCP_HEADER_LEN ||
-        waitingLength + smtpRetryLength > sizeof waitingFrame) return;
-    nicSend(smtpRetryLength, waitingFrame + sizeof waitingFrame - smtpRetryLength);
-    HAL_Delay(200);
-    delay_funkc[28] = 1;
 }
 
 // SysTick counts milliseconds up to 191. Space retries instead of
@@ -2554,15 +2376,6 @@ static int httpBasicAuthorized(const unsigned char *request, unsigned char scrat
     return !strncmp(header, token, size) && (header[size] == '\r' || header[size] == '\n');
 }
 
-static unsigned smtpReply(const unsigned char *src, unsigned len)
-{
-    // ACK all TCP payload bytes, even if the status excerpt fills the buffer.
-    unsigned n = len < _SIZE__Net_pam_podr ? len : _SIZE__Net_pam_podr - 1;
-    memcpy(&Operation_DATA_SRAM[_Net_pam_podr], src, n);
-    Operation_DATA_SRAM[_Net_pam_podr + n] = 0;
-    return len;
-}
-
 static int lanOutputIndex(const unsigned char *p)
 {
     unsigned value = 0;
@@ -2577,226 +2390,6 @@ void netstackTCPIPProcess(unsigned int len, tcpip_hdr* packet)   //tcpip
 {
     uint32_t chk_p;   unsigned char *pkh,*pkh1,*pkh2,buf_p[150];  int port_e,is;  unsigned long IP_ser_nad;
 	unsigned short asx=0,ksx=0,iterix;  char send_E=0;
-
- port_e = smtp_port();     pkh= &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN];
-//################################3 --SMTP-- #############################################
-if(!smtps_busy && port_e && port_e!=465 && packet->tcp.srcport ==   (  ((port_e>>8)&0x00FF)  |  ((port_e<<8)&0xFF00))   )   //SMTP
-{ if(packet->tcp.destport==(  ((PORT_MAIL_S>>8)&0x00FF)  |  ((PORT_MAIL_S<<8)&0xFF00))   ){
-
-    if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t'))
-    {
-    	ZapisSesjiSMTP(&Operation_DATA_SRAM[_Net_stack_start], len, &adr_flash_SesjaSMTP);
-    }
-
-	IP_ser_nad = zamiana_txt_na_iplong_v2(Const.s_Email[0].ip);
-
-    unsigned headers = ETH_HEADER_LEN + IP_HEADER_LEN + ((packet->tcp.headlen >> 4) * 4);
-    ksx = smtpReply(&Operation_DATA_SRAM[_Net_stack_start + headers], len - headers);
-
-    if(Operation_DATA_SRAM[_Net_pam_podr]>0x0D)
-	{
-	      dbg3("->"); dbg3_roz(&Operation_DATA_SRAM[_Net_pam_podr]);  Operation_DATA_SRAM[_Net_pam_podr+99]=0;
-	      snprintf(info_email,60,"%s",&Operation_DATA_SRAM[_Net_pam_podr]);
-    }
-
-
-	if(packet->tcp.flags==0x12)
-    {
-		if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')) debug_smtp=1;
-		delay_funkc[28]=0; retremail=0;  tcpSend33( IpMyConfig.ip, IP_ser_nad, PORT_MAIL_S, port_e, 0, &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN] , 0 , 1);
-		debug_smtp=0;
-    }
-	else if(packet->tcp.flags==0x18)
-    {
-
-	  if(strstr(&Operation_DATA_SRAM[_Net_pam_podr],"220"))
-	  {
-           sprintf(pkh,"EHLO STMPROJ\r\n");     if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o')) RapAddr=0;
-           send_E=1;                            if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')) RapAddr=0;
-           send_E=1;                            if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')) RapAddr=0;
-
-           delay_funkc[28]=0; //koniec retr dla email
-
-	  }
-	  else if(strstr(&Operation_DATA_SRAM[_Net_pam_podr],"250-"))
-	  {
-	     sprintf(pkh,"AUTH LOGIN\r\n");
-	     send_E=1;
-
-	  }
-	  else if(strstr(&Operation_DATA_SRAM[_Net_pam_podr],"334 VXNlcm5hbWU6"))
-	  {
-		base64_encode(Const.s_Email[0].nad, buf_p, strlen(Const.s_Email[0].nad));
-	    sprintf(pkh,"%s\r\n",buf_p);
-	    send_E=1;
-
-	  }
-	  else if(strstr(&Operation_DATA_SRAM[_Net_pam_podr],"334 UGFzc3dvcmQ6"))
-	  {
-	    base64_encode(Const.s_Email[0].has, buf_p, strlen(Const.s_Email[0].has));
-	    sprintf(pkh,"%s\r\n",buf_p);
-	    send_E=1;
-
-	  }
-	  else if(strstr(&Operation_DATA_SRAM[_Net_pam_podr],"235"))
-	  {
-	    sprintf(pkh,"MAIL From:<%s>\r\n",Const.s_Email[0].nad);
-	    send_E=1;
-
-	  }
-	  else if(strstr(&Operation_DATA_SRAM[_Net_pam_podr],"250"))
-	  {
-         if(email_enc==1)
-         {
-            sprintf(pkh,"RCPT To:<%.40s>\r\n",smtpRecipient(wysylka_mail));
-        	send_E=1;
-            email_enc=2;
-
-         }
-         else if(email_enc==2)
-         {
-  		    sprintf(pkh,"DATA\r\n");
-  		    send_E=1;
-  		  email_enc++;
-         }
-         else if(email_enc==9)
-         {
-            mailEventAccepted();
-  		    sprintf(pkh,"quit\r\n");
-  		    send_E=1;
-            email_enc=0;
-         }
-
-	  }
-	  else if(strstr(&Operation_DATA_SRAM[_Net_pam_podr],"221"))
-	  {
-		   if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')) debug_smtp=1;
-		   delay_funkc[28]=0; retremail=0;   tcpSend33( IpMyConfig.ip, IP_ser_nad, PORT_MAIL_S, port_e, 0, &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN] , 0 , ksx);
-		   debug_smtp=0;
-		   dbg3("\r\nWyslano Email przez ENC");  delay_funkc[17]=1;     delay_funkc[28]=0; //koniec retr dla email
-           wybor_bitowy&=~0x1000;  //zerujemy powtorke
-           send_E=0;
-           delay_funkc[13]=0;
-                if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')){  Const.s_Rap[0].start_po= adr_flash_read;  delay_funkc[6]=1;/*zapisz flash*/  }
-           else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')){  Const.s_Rap[0].start_zd= RapAddr;         delay_funkc[6]=1;/*zapisz flash*/  }
-
-	  }
-	  else if(strstr(&Operation_DATA_SRAM[_Net_pam_podr],"354"))
-	  {
-		    sprintf(pkh,"From: %s\r\n",Const.s_Email[0].nad);
-		    send_E=1;
-		    email_enc++;
-
-	  }
-
-      if(send_E==1)
-      {  send_E=0;
-         is=0; // dbg3("    "); dbg3(pkh);  dbg3("    ");
-      	 while(Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN + is]!=0) is++;
-      	 if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')) debug_smtp=1;
-      	delay_funkc[28]=1; retremail=1;  tcpSend33( IpMyConfig.ip, IP_ser_nad, PORT_MAIL_S, port_e, is, &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN] , 0 , ksx);
-      	 debug_smtp=0;
-      }
-
-
-    }
-	else if(packet->tcp.flags==0x10)
-    {
-        if(email_enc==4)
-        {
- 		    sprintf(pkh,"To: %s\r\n",Const.s_Email[0].odb1);
- 		   send_E=1;
- 		   email_enc++;
-        }
-        else if(email_enc==5)
-        {
- 		    sprintf(pkh,"Subject: %s\r\n",email_tytul);
- 		   send_E=1;
- 		       if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i')){ email_enc=500;  adr_flash_read= Const.s_Rap[0].start_po; }
- 		  else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z')){ email_enc++;    RapAddr= Const.s_Rap[0].start_zd;    }
- 		  else email_enc++;
-        }
-
-
-        else if(email_enc==500)
-        {
- 		    sprintf(pkh,"Content-Type: text/plain\r\n");
- 		   send_E=1;
- 		   email_enc++;
-        }
-        else if(email_enc==501)
-        {
- 		    sprintf(pkh,"Content-Disposition: attachment; filename=POMIARY.txt\r\n");
- 		   send_E=1;
- 		   email_enc=6;
-        }
-
-
-        else if(email_enc==6)
-        {
- 		    sprintf(pkh,"\r\n");
- 		   send_E=1;
- 		   email_enc++;
-        }
-        else if(email_enc==7)
-        {
-        	if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t'))  sprintf(pkh,"E`mail testowy");
-        	else if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o'))
-        	{
-        		email_enc--;
-        		if(RaportStanu(&RapAddr,1)==1) email_enc++;
-                sprintf(pkh, "%s", &buf_rx2[_Size_BufWifi]);
-        	}
-        	else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z'))
-        	{
-        		email_enc--;
-        		if(OdczytZdarzenSmtp(&RapAddr)==2) email_enc++;   delay_funkc[13]=1;   delay_funkc[28]=0; //koniec retr dla email
-                sprintf(pkh, "%s", &buf_rx2[_Size_BufWifi]);
-        	}
-        	else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i'))
-        	{
-        		email_enc--;
-        		if(OdczytRejTempSmtp(0)==2) email_enc++;      delay_funkc[13]=1;       delay_funkc[28]=0; //koniec retr dla email
-                sprintf(pkh, "%s", &buf_rx2[_Size_BufWifi]);
-        	}
-            else sprintf(pkh,"%s\r\n",b_mail);
-        	//dbg3_roz(pkh);
-        	sprintf(buf_p,"\r\nTTT: %d", RapAddr ); dbg3(buf_p);// dbg3("\r\nTRESC... ");
-        	send_E=1;
- 		   email_enc++;
-        }
-        else if(email_enc==8)
-        {
- 		    sprintf(pkh,"\r\n.\r\n");   delay_funkc[28]=0; //koniec retr dla email
- 		   send_E=1;
- 		   email_enc++;
-        }
-
-        if(send_E==1)
-        {  send_E=0;
-           is=0;
-        	 while(Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN + is]!=0) is++;
-        	 if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')) debug_smtp=1;
-
-        	 delay_funkc[28]=1; retremail=1;   tcpSend33( IpMyConfig.ip, IP_ser_nad, PORT_MAIL_S, port_e, is, &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN] , 0 , ksx);
-        	 debug_smtp=0;
-
-
-        }
-
-
-
-    }
-	else if(packet->tcp.flags==0x11)
-    {
-		if((email_tytul[0]=='T')&&(email_tytul[1]=='e')&&(email_tytul[2]=='s')&&(email_tytul[3]=='t')) debug_smtp=1;
-		 tcpSend22( IpMyConfig.ip, IP_ser_nad, PORT_MAIL_S, port_e, 0, &Operation_DATA_SRAM[_Net_stack_start+ETH_HEADER_LEN+IP_HEADER_LEN+TCP_HEADER_LEN] , 0 , 1);
-		debug_smtp=0;
-    }
-
-
-}}
-
 
 //################################3 --HTTP-- #############################################
  if(packet->tcp.destport ==  (((PORT>>8)&0x00FF)  |  ((PORT<<8)&0xFF00))   )   //HTTP
@@ -3859,11 +3452,10 @@ void netstackService(void)
 
    // for(i=0;i<NETSTACK_BUFFERSIZE;i++) Operation_DATA_SRAM[_Net_stack_start+i]=0;
 
-     if (smtpRetryLength && (!email_enc || smtps_busy || !delay_funkc[28])) clearSmtpRetry();
      // Drop invalid queue state before using a length as a copy count.
      if(waitingLength && (waitingSlot >= HTTP_task_LEN ||
                           waitingLength < ETH_HEADER_LEN + IP_HEADER_LEN + TCP_HEADER_LEN ||
-                          waitingLength + smtpRetryLength > sizeof(waitingFrame)))
+                          waitingLength > sizeof(waitingFrame)))
          cancelWaiting(waitingSlot);
      if(waitingLength && !http_wstrz)
      {
@@ -4000,7 +3592,7 @@ void clockLanService(void)
     default: break;
     }
     if (!link || !IpMyConfig.ip || !IpMyConfig.gateway) goto fallback;
-    if (email_enc || retremail || http_wstrz) {
+    if (email_enc || http_wstrz) {
         if (clockInTime(5000)) return;
         goto fallback;
     }

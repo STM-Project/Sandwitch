@@ -16,7 +16,7 @@ Kod 535 oznacza odrzucenie logowania, 54 błąd okresu ważności certyfikatu,
 potwierdza przyjęcie przez serwer. Doręczenie do skrzynki sprawdź osobno.
 
 Port 465 uruchamia wyłącznie implicit TLS 1.2 przez ENC28J60.
-Pozostałe porty zachowują poprzedni tryb SMTP bez TLS. Nie ma STARTTLS.
+Wysyłka na innych portach jest wyłączona. SMTP bez TLS i STARTTLS nie są obsługiwane.
 Obsługiwane są AUTH LOGIN, ECDHE z RSA lub ECDSA, AES128-GCM i SHA256,
 podpisy SHA256/SHA384 oraz zaufane ISRG Root X1 i DigiCert Global Root G2.
 Bufor 837 B wymaga krótkich rekordów TLS. Inny serwer lub zmieniony

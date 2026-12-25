@@ -28,7 +28,7 @@ static unsigned char *mailAddress(unsigned i)
 static int mailConfigured(void)
 {
     const struct s_skrzynki *box=&Const.s_Email[0];
-    return box->ip[0] && box->nad[0] && smtp_port() &&
+    return box->ip[0] && box->nad[0] && smtp_port()==465 &&
         (!(Const.s_Lan[0].param&0x10) || (Const.s_Lan[0].param&4));
 }
 

@@ -593,62 +593,6 @@ for(i=0;i<_Ile_Czujek;i++)
 
 #ifdef _ENC
 
-   if(email_enc>0 && delay_funkc[28]==3) smtpLanRetry();
-
-     if(delay_funkc[13]==10)  //email ENC STOP    //PRZY DUZYCH MAILI MUSI BYC CHYBA RETRANSMISJA PAKIETOW BO INACZEJ NIGDY NIE WYSLE  !!!!!
-	 {
-        if(email_tytul[0]=='Z' && mailBatchAccepted())
-        {
-            email_enc=0;
-            delay_funkc[13]=0;
-            wybor_bitowy&=~0x1000;
-            delay_funkc[17]=1;
-        }
-        else if((wybor_bitowy&0x1000)==0)
-		{
-			dbg3("\r\nEmail ENC powtorka ");
-			wybor_bitowy|=0x1000;
-			if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o'))  wyslij_email_raport();
-			else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z'))
-			{
-					                             if(Const.s_Rap[0].siec==0)  //LAN
-						    	    		     {
-						    	    		    	 if(Const.s_Rap[0].plik==0)     //ze Zdarzeniami
-						    	    		    	 {
-						    	    		    		  sprintf(email_tytul,"RejZda");
-						    	    		    		  Wyslij_email_ENC();
-						    	    		    	 }
-						    	    		     }
-
-			}
-			else if((email_tytul[0]=='P')&&(email_tytul[1]=='o')&&(email_tytul[2]=='m')&&(email_tytul[3]=='i'))
-			{
-					                             if(Const.s_Rap[0].siec==0)  //LAN
-						    	    		     {
-					                            	 if(Const.s_Rap[0].plik==1) //z Pomiarami
-						    	    		    	 {
-						    	    		    		 sprintf(email_tytul,"Pomiar");
-						    	    		    		 Wyslij_email_ENC();
-						    	    		    	 }
-						    	    		     }
-
-			}
-			else wyslij_email();
-		}
-		else
-		{
-		   email_enc=0; wysylka_mail=0;
-		   if((email_tytul[0]=='R')&&(email_tytul[1]=='a')&&(email_tytul[2]=='p')&&(email_tytul[3]=='o'));
-		   else if((email_tytul[0]=='R')&&(email_tytul[1]=='e')&&(email_tytul[2]=='j')&&(email_tytul[3]=='Z'));
-		   else{
-            wybor_bitowy&=~0x1000;
-            mailEventFailed();
-		   }
-	  	    dbg3("\r\nEmail ENC koniec ");
-	  	   delay_funkc[13]=0;
-		}
-     }
-
 //if((wybor_bitowy&0x0400)>0){  //start na rozpoczecie pomiarow
  if(email==0)
  {
