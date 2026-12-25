@@ -1,4 +1,5 @@
 #include "smtps.h"
+#include "session_log.h"
 /*
  * eth.c
  *
@@ -715,6 +716,7 @@ void tcpSend_http(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dst
     if((*(data+0)==0x01)&&(*(data+1)==0x01)&&(*(data+2)==0x05)&&(*(data+3)==0x0A)){ mobile=12;  } //przy retransmisji
 
 	if (len < mobile) return;
+    httpStatusLog(data+mobile,len-mobile);
     len_p1 = mobile + ((len-mobile)/2);      len_p2 = (len-mobile)/2;       len_p3 = len_p2;
     // Both halves include the options. Only the second may get an odd byte.
     if (len_p1 + (len & 1) + TCP_HEADER_LEN + IP_HEADER_LEN + ETH_HEADER_LEN + 2 >
@@ -857,7 +859,10 @@ void tcpSend(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dstPort,
 	data -= TCP_HEADER_LEN;
 	tcpHeader = (struct netTcpHeader*)data;
 
-	len += TCP_HEADER_LEN;
+	unsigned header=(tcpHeader->headlen>>4)*4;
+    if(header>=TCP_HEADER_LEN && header<=TCP_HEADER_LEN+len)
+        httpStatusLog(data+header,TCP_HEADER_LEN+len-header);
+    len += TCP_HEADER_LEN;
 
 
         tcpHeader->srcport = HTONS(srcPort);
@@ -2346,6 +2351,7 @@ static void serviceHttpRetry(void)
         replay_packet[slot] = 200;
         return;
     }
+    sessionLog("HTTP","Ponowienie",windowRetries+1);
     ++windowRetries;
     replay_packet[slot] = 0;
     nicSend(first, buf_retrans + 2);
@@ -2400,6 +2406,11 @@ void netstackTCPIPProcess(unsigned int len, tcpip_hdr* packet)   //tcpip
      unsigned char *payload = (unsigned char *)packet + headers;
      unsigned int payloadLen = ipLen - headers;
      if(deferHttpData(packet, len, payload, payloadLen)) return;
+     if(packet->tcp.flags & TCP_FLAGS_SYN) sessionLog("HTTP","TCP SYN, port klienta",htons(packet->tcp.srcport));
+     if(packet->tcp.flags & TCP_FLAGS_RST) sessionLog("HTTP","TCP RST",0);
+     if(packet->tcp.flags & 1) sessionLog("HTTP","TCP FIN",0);
+     if(payloadLen>=4 && !memcmp(payload,"GET ",4)) sessionLog("HTTP","GET",0);
+     if(payloadLen>=5 && !memcmp(payload,"POST ",5)) sessionLog("HTTP","POST",0);
      // PSH is optional on a complete GET. Leave split CGI handling intact.
      if(packet->tcp.flags == TCP_FLAGS_ACK && payloadLen >= 8 &&
         (!memcmp(payload, "GET ", 4) || (payloadLen >= 14 && !memcmp(payload, "POST /tt-save ", 14))) &&
@@ -2455,7 +2466,7 @@ void netstackTCPIPProcess(unsigned int len, tcpip_hdr* packet)   //tcpip
 					{
                         if(port_ux != ux) return; // expired or superseded response
                         replay_packet[ux]=200;
-		 			    http_wstrz=1; delay_funkc[22]=1;  port_ux=ux; dbg3(".");
+                        http_wstrz=1; delay_funkc[22]=1;  port_ux=ux;
 						send_code_html(&iterix, &HTTP[ux].kup, &packet->tcp.flags, packet->tcp.headlen);
 
 						HTTP[ux].seq = packet->tcp.seqno;
@@ -3016,7 +3027,7 @@ sprintf(pkh,"|PWM:%03u,%03u,%03u",Const.s_PWM[0].duty,Const.s_PWM[1].duty,Const.
 				        HTTP[ux].ack = HTONL(HTONL(packet->tcp.ackno) + iterix);  //rprintf(ptxt);
 
 						tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), ((packet->tcp.headlen>>4)*4) + iterix - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , ksx);
-						 dbg3(">");
+
 
 
 					}
@@ -3026,9 +3037,10 @@ else if(pkh=strstr(pkh1,"GET"))    //get
   int i,j,ni;   j=0;  char *ptr,*ptr1;
 
   j=httpBasicAuthorized(pkh1,buf_p);
+  sessionLog("HTTP",j ? "Autoryzacja OK" : "Brak lub bledna autoryzacja",0);
   if(j==1)  //tu sprawdzamy haslo nastrone  "Authorization: Basic YWE6YmI="
   {
-	  if(http_wstrz==0){  http_wstrz=1; delay_funkc[22]=1; port_ux=ux; dbg3(".");  } else return;
+	  if(http_wstrz==0){  http_wstrz=1; delay_funkc[22]=1; port_ux=ux;  } else return;
 
 	 HTTP[ux].txt_jpg = 0x01;
 
@@ -3330,7 +3342,6 @@ void netstackIPProcess(unsigned int len, struct netEthIpHeader* packet)
 	}
 	else if( packet->ip.proto == IP_PROTO_TCP )
 	{
-        dbg3("*");
 		//dbg3("NET Rx: TCP/IP packet\r\n");
 		tcpip_hdr *tcp=(tcpip_hdr*)&packet->ip;
         if(mbPort() && tcp->tcp.destport==htons(mbPort())){ mbReceive(tcp); return; }

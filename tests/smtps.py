@@ -236,3 +236,13 @@ firebase_exchange('test.firebaseio.com',lambda data: state_put(data, b'close'))
 lib.check_firebase(3)
 assert not busy.value
 print('Firebase: two cycles on one TLS connection, idle FIN recovery and normal closing OK')
+
+trace=(c.c_char*32768).in_dll(lib,'sessionTrace').value
+for event in (b'[SMTPS] TLS handshake', b'[SMTPS] TLS OK', b'[SMTPS] Blad autoryzacji 535',
+              b'[SMTPS] Przyjeto 250', b'[SMTPS] Timeout ARP', b'[Firebase] DNS OK',
+              b'[Firebase] TLS OK', b'[Firebase] POST logowanie', b'[Firebase] GET polecenie',
+              b'[Firebase] PUT stan', b'[Firebase] HTTP 204', b'[Firebase] Keep-alive'):
+    assert event in trace, event
+for private in (b'secret',b'c2VjcmV0',b'login@test',b'api-key',b'local-fixture',b'auth=',b'device@example.com'):
+    assert private not in trace
+print('SMTPS and Firebase console events and privacy OK')

@@ -37,7 +37,10 @@ static int firebaseValid(const struct GoogleSettings *cfg)
 static void firebaseClose(void)
 {
     if(!googleActive) return;
-    if(mail.connected) segment(0x14,NULL,0);
+    if(mail.connected){
+        sessionLog("Firebase","Zamkniecie TCP",0);
+        segment(0x14,NULL,0);
+    }
     memset(&workspace,0,sizeof workspace);
     memset(&mail,0,sizeof mail);
     PORT_MAIL_S=cloud.previousPort;
@@ -59,6 +62,7 @@ void firebaseYieldIdle(void)
 
 static void googleEnd(const char *reason,unsigned error)
 {
+    sessionLog("Firebase",reason,error);
     if(cloud.operation==FB_LOGIN || error==401 || error==403) cloud.tokenLength=0;
     firebaseClose();
     cloud.phase=FB_IDLE;
@@ -76,6 +80,8 @@ static void firebaseResolve(unsigned operation)
 static void firebaseTransportEnd(const char *reason,unsigned error)
 {
     if(cloud.reused){
+        sessionLog("Firebase",reason,error);
+        sessionLog("Firebase","Ponowne polaczenie",0);
         firebaseClose();
         cloud.reused=0;
         firebaseResolve(cloud.operation);
@@ -94,6 +100,7 @@ static void firebaseResetHttp(void)
 
 static void firebaseConnect(void)
 {
+    sessionLog("Firebase","TCP LAN",443);
     cloud.previousPort=PORT_MAIL_S;
     scope_suspend();
     googleActive=smtps_busy=1;
@@ -245,6 +252,8 @@ static void googleWrite(void)
         n=firebaseRows(out);
     }else return;
     if(!n || n>=sizeof workspace.tls.output){googleEnd("Zadanie Firebase",0);return;}
+    if(!cloud.part) sessionLog("Firebase",cloud.operation==FB_LOGIN ? "POST logowanie" :
+        cloud.operation==FB_COMMAND ? "GET polecenie" : "PUT stan",0);
     if(cloud.part<4) cloud.part++;
     mail.pos=0;
     mail.length=n;
@@ -303,7 +312,9 @@ static void firebaseApply(void)
     }
     if(operation==FB_STATE){
         cloud.successes++;
+        sessionLog("Firebase","Zapis stanu OK",cloud.successes);
         if(GC.interval<=3 && !cloud.responseClose && !mail.peerFin){
+            sessionLog("Firebase","Keep-alive",0);
             cloud.phase=FB_KEEP;
             cloud.reused=0;
             cloud.result="OK";
@@ -354,6 +365,8 @@ static void googleRead(const unsigned char *data,size_t size)
                 if(strncmp(line,"HTTP/1.1 ",9) && strncmp(line,"HTTP/1.0 ",9)) goto bad;
                 cloud.responseClose=line[7]=='0';
                 cloud.status=atoi(line+9);
+                sessionLog("Firebase",cloud.status==401 || cloud.status==403 ?
+                    "Blad autoryzacji HTTP" : "HTTP",cloud.status);
                 if(cloud.status!=200 && cloud.status!=204) goto bad;
             }else if(!*line){
                 if(cloud.status==204 && cloud.operation==FB_STATE && cloud.suffix && mail.pos==mail.length){
@@ -401,6 +414,7 @@ static void googleDnsSend(void)
 {
     cloud.dnsTime=HAL_GetTick();
     cloud.retries++;
+    sessionLog("Firebase","DNS, proba",cloud.retries);
     uint32_t target=IpMyConfig.gateway;
     if((GC.dns & IpMyConfig.netmask)==(IpMyConfig.ip & IpMyConfig.netmask)) target=GC.dns;
     if(arpMatchIp(target)<0){
@@ -457,6 +471,7 @@ static void googleDnsReceive(const uint8_t *frame,unsigned length)
             unsigned ip=mbGet(q+i+10)*65536u+mbGet(q+i+12);
             if(!ip) return;
             cloud.address=ip;
+            sessionLog("Firebase","DNS OK",0);
             cloud.phase=FB_READY;
             cloud.retries=0;
             return;

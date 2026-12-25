@@ -64,7 +64,7 @@ static struct {
     // TCP window <= 65535, pending <= 512, SMTP codes <= 999.
     uint16_t pending, window, code, pos, length;
     uint8_t connected, accepted, stage, digits, multi;
-    uint8_t body, last, newline, stuffed, peerFin, synCount, arpPending;
+    uint8_t body, last, newline, stuffed, peerFin, synCount, arpPending, tlsReady;
     char user[41], pass[41], recipient[41], title[40];
 } mail;
 _Static_assert(sizeof workspace.tls.output <= UINT16_MAX, "Check SMTP output counters");
@@ -74,6 +74,7 @@ static const char *const stages[]={
 };
 static void note(const char *what,unsigned n)
 {
+    sessionLog("SMTPS",n==535 ? "Blad autoryzacji" : what,n);
     size_t off=strlen(smtps_log);
     if(n) snprintf(info_email,sizeof info_email,"SMTPS %s %u",what,n);
     else snprintf(info_email,sizeof info_email,"SMTPS %s",what);
@@ -245,7 +246,8 @@ static void smtp_input(unsigned len,tcpip_hdr *p)
         mail.connected=1;
         mail.window=htons(p->tcp.wnd);
         mail.progress=HAL_GetTick();
-        if(!googleActive) note("TLS handshake",0);
+        if(googleActive) sessionLog("Firebase","TLS handshake",0);
+        else note("TLS handshake",0);
         segment(16,NULL,0); return;
     }
     if(flags&2){ segment(16,NULL,0); return; }
@@ -408,6 +410,7 @@ static void tlsConnectPoll(uint32_t now)
     if(missing || (!mail.arpPending && mail.synCount==1)){
         unsigned char *frame=Operation_DATA_SRAM+_Net_stack_start;
         memset(frame,0,60);
+        sessionLog(googleActive?"Firebase":"SMTPS","ARP",0);
         SEND_arp_request(target,frame);
         mail.arpPending=1;
         mail.sent=now;
@@ -416,6 +419,7 @@ static void tlsConnectPoll(uint32_t now)
     if(mail.arpPending && elapsed<100) return;
     mail.arpPending=0;
     mail.synCount++;
+    sessionLog(googleActive?"Firebase":"SMTPS","TCP SYN",mail.synCount);
     mail.sent=now;
     segment(2,NULL,0);
 }
@@ -448,6 +452,10 @@ void smtps_poll(void)
         return;
     }
     size_t len;
+    if(!mail.tlsReady && (state & (BR_SSL_SENDAPP|BR_SSL_RECVAPP))){
+        mail.tlsReady=1;
+        sessionLog(googleActive?"Firebase":"SMTPS","TLS OK",0);
+    }
     if(state&BR_SSL_SENDREC){
         if(mail.pending && now-mail.sent<1500) return;
         unsigned char *p=br_ssl_engine_sendrec_buf(engine,&len);

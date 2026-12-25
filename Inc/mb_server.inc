@@ -205,10 +205,12 @@ static void mbService(void)
     if(!mb.port) return;
     uint32_t now=HAL_GetTick();
     if(mb.port!=mbPort() || mb.local!=IpMyConfig.ip || now-mb.last>60000u){
+        sessionLog("Modbus","Koniec sesji: bezczynnosc lub zmiana konfiguracji",0);
         mb.port=0;
         return;
     }
     if((mb.pending || !mb.established) && now-mb.sent>=1000u){
+        sessionLog("Modbus",mb.retries>=4?"Timeout TCP":"Ponowienie",mb.retries+1);
         if(++mb.retries>4) mb.port=0;
         else mbSend(mb.established?0x18:0x12,mb.pending);
     }
@@ -229,6 +231,7 @@ static void mbReceive(tcpip_hdr *packet)
         if(mb.port && (mb.established || seq+1!=mb.next)) return;
         if(!mb.port){
             memset(&mb,0,sizeof mb);
+            sessionLog("Modbus","TCP SYN, port klienta",htons(tcp->srcport));
             mb.peer=peer;
             mb.local=local;
             mb.remote=tcp->srcport;
@@ -242,7 +245,7 @@ static void mbReceive(tcpip_hdr *packet)
         return;
     }
     if(!mb.port) return;
-    if(flags&4){if(seq==mb.next) mb.port=0;return;}
+    if(flags&4){if(seq==mb.next){sessionLog("Modbus","TCP RST",0);mb.port=0;}return;}
     if(!(flags&16) || (flags&2)) return;
     if(seq!=mb.next){
         mbSend(mb.established?0x10:0x12,mb.pending);
@@ -252,6 +255,7 @@ static void mbReceive(tcpip_hdr *packet)
         if(ack!=mb.seq+1) return;
         mb.seq=ack;
         mb.established=1;
+        sessionLog("Modbus","TCP OK",0);
         mb.retries=0;
     }
     if(ack-mb.seq>mb.pending) return;
@@ -270,12 +274,16 @@ static void mbReceive(tcpip_hdr *packet)
     if(!mb.pending && mb.used>=6){
         unsigned total=6+mbGet(mb.rx+4);
         if(mbGet(mb.rx+2) || total<8 || total>sizeof mb.rx){
+            sessionLog("Modbus","Bledny naglowek MBAP",0);
             mbSend(0x14,0);
             mb.port=0;
             return;
         }
         if(mb.used>=total){
+            sessionLog("Modbus","Funkcja",mb.rx[7]);
             mb.pending=mbAnswer(mb.rx,mb.tx);
+            if(mb.tx[7]&128) sessionLog("Modbus","Wyjatek",mb.tx[8]);
+            else sessionLog("Modbus","Odpowiedz OK, bajty",mb.pending);
             mb.used-=total;
             memmove(mb.rx,mb.rx+total,mb.used);
             mb.retries=0;
@@ -284,6 +292,7 @@ static void mbReceive(tcpip_hdr *packet)
         }
     }
     if(mb.closed && !mb.pending){
+        sessionLog("Modbus","TCP FIN",0);
         mbSend(0x11,0);
         mb.port=0;
     }else if(n) mbSend(0x10,mb.pending);

@@ -76,6 +76,7 @@ void SEND_arp_request(unsigned long ip,unsigned char *frame){
     arpRequests++;
     arpTarget=ip;
 }
+#include "session_capture.h"
 #include "smtps.inc"
 #define PORT 80
 #define MB_HTTP_OK "HTTP/1.0 200 OK\r\n"

@@ -16,6 +16,7 @@ def part(text, first, after):
 
 code = r'''
 #include <assert.h>
+#include "session_capture.h"
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <string.h>
@@ -29,7 +30,6 @@ struct {
 static int i,j,scroll,updates,flashes;
 #define GPIO_PWM(index) do { assert((index) < _Size_pwm); ++updates; } while (0)
 #define FlashWsadPrg(addr,size) (++flashes)
-#define dbg3(x)
 #define korekcja_plus_spacja(data,n)
 #define CGI_Wpis(k,v)
 #define _Size_port 33
@@ -184,6 +184,11 @@ int main(void) {
     }
     unsigned calls=0;
     assert(HTONS(++calls)==htons(1) && calls==1);
+    const unsigned char denied[]="HTTP/1.1 401 Unauthorized\r\nSet-Cookie: private";
+    httpStatusLog(denied,11);
+    assert(!*sessionTrace);
+    httpStatusLog(denied,sizeof denied);
+    assert(!strcmp(sessionTrace,"[HTTP] Wymagana autoryzacja 401\r\n"));
     packets();
     web();
     retries();
@@ -193,7 +198,7 @@ int main(void) {
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)
     (path/'lan.c').write_text(code, 'latin1')
-    subprocess.run(['gcc', '-O1', '-fno-strict-aliasing', '-no-pie',
+    subprocess.run(['gcc','-I',root/'Inc','-I',root/'tests', '-O1', '-fno-strict-aliasing', '-no-pie',
                     '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
                     'lan.c', '-o', 'lan'], cwd=tmp, check=True)
     subprocess.run([path/'lan'], cwd=tmp, check=True, timeout=10)

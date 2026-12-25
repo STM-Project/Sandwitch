@@ -15,6 +15,7 @@ code = r'''
 #include <stdint.h>
 #include <string.h>
 #include <assert.h>
+#include "session_capture.h"
 #include <arpa/inet.h>
 #define HTONL htonl
 #define HTONS htons
@@ -62,5 +63,5 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp)/'http'
-    subprocess.run(['gcc','-x','c','-','-o',exe],input=code,text=True,check=True)
+    subprocess.run(['gcc','-I',root/'Inc','-I',root/'tests','-x','c','-','-o',exe],input=code,text=True,check=True)
     subprocess.run([exe],check=True)
