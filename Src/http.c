@@ -162,6 +162,13 @@ void load_page(int page)
         WhichPage=WhichPage_p;
         return;
     }
+    if(page>=HTTP_LORA_TEST_BASE && page<HTTP_LORA_TEST_BASE+33*16)
+    {
+        int test=page-HTTP_LORA_TEST_BASE;
+        uint8_t port=(uint8_t)(test/16+1), type=(uint8_t)((test%16)/2), state=(uint8_t)(test&1);
+        if(type!=1 && type!=2 && type!=4 && type!=5) page=HTTP_TT_ERROR;
+        else page=Lora_Send_Test(port,type,state) ? HTTP_TT_OK : HTTP_TT_ERROR;
+    }
     if(page == HTTP_TT_OK || page == HTTP_TT_ERROR)
     {
         HttpPagesBuffer[0] = page == HTTP_TT_OK ?
@@ -722,6 +729,14 @@ int WhichPageForGET(char *pt)
     }
     if(strstr(pt, "GET " HTTP_JS_PATH " ")) return HTTP_PAGE_JS;
 
+    if(ptr && !strncmp(ptr,"GET /loratest?",14))
+    {
+        unsigned port=0,type=0,state=0;
+        if(sscanf(ptr,"GET /loratest?p=%u&t=%u&s=%u HTTP/1.%*c",&port,&type,&state)!=3 ||
+           port<1 || port>_Size_port || state>1 ||
+           (type!=1 && type!=2 && type!=4 && type!=5)) return HTTP_TT_ERROR;
+        return HTTP_LORA_TEST_BASE+(int)(port-1)*16+(int)type*2+(int)state;
+    }
     if((ptr=strstr(pt,"GET /temp"))) return indexedPage(ptr+9, 200, _Size_port);
     else if((ptr=strstr(pt,"GET /we"))) return indexedPage(ptr+7, 400, _Size_we);
     else if((ptr=strstr(pt,"GET /wypk"))) return indexedPage(ptr+9, 500, _Size_wy);

@@ -237,6 +237,29 @@ void Hash_Lora2(char aa,char bb,char cc,char dd,   char *out)
 }
 
 
+int Lora_Send_Test(uint8_t port, uint8_t type, uint8_t state)
+{
+    if(port<1 || port>_Size_port || (type!=1 && type!=2 && type!=4 && type!=5) || state>1) return 0;
+    if(!(Const.s_Lan[0].param & LORA_RX_ENABLED)) return 0;
+    for(int i=0;i<20;i++) buf_p[i]=0x55;
+    for(int i=0;i<8;i++) buf_p[i]=Const.s_Kod[0].val2[i];
+    buf_p[8]=port;
+    buf_p[9]=type;
+    if(type==1 || type==2) {
+        uint16_t testTemp=235;   // 23.5 C in the Sandwitch temperature units.
+        buf_p[10]=(uint8_t)(testTemp>>8);
+        buf_p[11]=(uint8_t)testTemp;
+        buf_p[12]=(type==2) ? 55 : 0;
+        Hash_Lora2((char)buf_p[8],(char)buf_p[10],(char)buf_p[11],(char)buf_p[12],(char *)&buf_p[100]);
+        for(int i=0;i<4;i++) buf_p[13+i]=buf_p[100+i];
+    } else {
+        buf_p[10]=state;
+        for(int i=11;i<20;i++) buf_p[i]=0x55;
+    }
+    LoRaTxEntryRX(4);
+    return 1;
+}
+
 void Odbior_LoRa()   //Rejestr zdarzen: brak zasiegu dla czujnika,   PK dla alarmu,
 {  int i,x,is,j,wyspk;  int tte;
 
@@ -257,7 +280,7 @@ void Odbior_LoRa()   //Rejestr zdarzen: brak zasiegu dla czujnika,   PK dla alar
 	    	 {    dbg3("\r\nLORA !!!!!!!!!!!!!!!!!");
 
 
-	    	    if(buf_p[9]==1)// temp DS18B20
+				if(buf_p[9]==1 && buf_p[8]>=1 && buf_p[8]<=_Size_port)// temp DS18B20
 	    	    {
 	    	    	Hash_Lora2(buf_p[8],buf_p[10],buf_p[11],buf_p[12], &buf_p[100]);
 	    	    	if((buf_p[13]==buf_p[100])&&(buf_p[14]==buf_p[101])&&(buf_p[15]==buf_p[102])&&(buf_p[16]==buf_p[103]))
@@ -269,7 +292,7 @@ void Odbior_LoRa()   //Rejestr zdarzen: brak zasiegu dla czujnika,   PK dla alar
 	    	    	   }
 	    	    	}
 	    	    }
-	    	    else  if(buf_p[9]==2)// temp wilg  DHT22
+				else if(buf_p[9]==2 && buf_p[8]>=1 && buf_p[8]<=_Size_port)// temp wilg  DHT22
 	    	    {
 	    	    	Hash_Lora2(buf_p[8],buf_p[10],buf_p[11],buf_p[12], &buf_p[100]);
 	    	    	if((buf_p[13]==buf_p[100])&&(buf_p[14]==buf_p[101])&&(buf_p[15]==buf_p[102])&&(buf_p[16]==buf_p[103]))
@@ -283,7 +306,7 @@ void Odbior_LoRa()   //Rejestr zdarzen: brak zasiegu dla czujnika,   PK dla alar
 	    	    	   }
 	    	    	}
 	    	    }
-	    	    else  if(buf_p[9]==5)// WE
+				else if(buf_p[9]==5 && buf_p[8]>=1 && buf_p[8]<=_Size_port && WyszukujPortElement(t_we,_Size_we,buf_p[8])>=0)// WE
 	    	    {
 	    	    	j= WyszukujPortElement(t_we,_Size_we,buf_p[8]);    lifeLora[buf_p[8]-1]=_Czas_Zycia_Czujek;
 	    	    	  if(buf_p[10]==0)
@@ -295,7 +318,7 @@ void Odbior_LoRa()   //Rejestr zdarzen: brak zasiegu dla czujnika,   PK dla alar
 	    	    		  Var.we[j/16] |= (1<<(j-((j/16)*16)));
 	    	    	  }
 	    	    }
-	    	    else  if(buf_p[9]==4)// PK
+				else if(buf_p[9]==4 && buf_p[8]>=1 && buf_p[8]<=_Size_port && WyszukujPortElement(t_wy,_Size_wy,buf_p[8])>=0)// PK
 	    	    {
 
 	                j= WyszukujPortElement(t_wy,_Size_wy,buf_p[8]);    lifeLora[buf_p[8]-1]=_Czas_Zycia_Czujek;
