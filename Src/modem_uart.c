@@ -3540,7 +3540,7 @@ void TasksRealize(void)   //op
   if(delay_funkc[19]==6)   //zmiana odbioru LoRa przez HTTP
   {
       delay_funkc[19]=0;
-      Lora_rx_set(!(Const.s_Lan[0].param & LORA_RX_DISABLED));
+      Lora_rx_set(Const.s_Lan[0].param & LORA_RX_ENABLED);
   }
   if(delay_funkc[20]==10)
   {

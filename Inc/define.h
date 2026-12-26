@@ -21,7 +21,7 @@
 
 //*************************************************************
 #define _LoRa           1
-#define LORA_RX_DISABLED 0x20u  // Const.s_Lan[0].param: HTTP LoRa RX toggle
+#define LORA_RX_ENABLED 0x20u  // Const.s_Lan[0].param: HTTP LoRa RX enabled; clear by default
 #define _LoRaSynch      10   //odpytywanie synchroniczne co ile sekund  ( musi byc min 2 x wieksze niz ilosc czujek odpytywanych )
 #define _Czas_Zycia_Czujek    20  //3600*2
 
