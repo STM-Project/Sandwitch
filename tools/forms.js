@@ -320,6 +320,38 @@
    node.insertAdjacentHTML('beforebegin',html);
    node.remove();
   }
+  const rx=form.querySelector('select[name^="n_s_Lora_rx_"]');
+  if(rx){
+   rx.closest('.corner-radius').insertAdjacentHTML('beforeend',`<div id="lora-test-panel" style="display:none; margin-top:12px">
+ <table><tr><td><font class="css-font-style2">Port testowy (1-33)</font></td><td><input id="lora-test-port" type="number" min="1" max="33" value="1" style="width:70px"></td></tr></table>
+ <table><tr><td><font class="css-font-style2">Typ ramki</font></td><td><div id="mainselection"><select id="lora-test-type"><option value="1">Temperatura (DS18B20)</option><option value="2">Temperatura i wilgotnosc (DHT)</option><option value="5">Wejscie zwarcie/rozwarcie</option><option value="4">PK ON/OFF</option></select></div></td></tr></table>
+ <table id="lora-test-state-row" style="display:none"><tr><td><font class="css-font-style2">Stan</font></td><td><div id="mainselection"><select id="lora-test-state"><option value="0">OFF / rozwarcie</option><option value="1">ON / zwarcie</option></select></div></td></tr></table>
+ <button type="button" id="lora-test-send" class="css_button">Wyslij</button> <span id="lora-test-result"></span>
+ </div>`);
+   const get=id=>document.getElementById('lora-test-'+id);
+   const type=get('type'),button=get('send'),result=get('result');
+   const enabled=rx.value==='1';
+   function update(){
+    get('panel').style.display=rx.value==='1'?'block':'none';
+    get('state-row').style.display=['4','5'].includes(type.value)?'table':'none';
+    button.disabled=!enabled;
+    result.textContent=enabled?'':'Najpierw zapisz ustawienia';
+   }
+   rx.onchange=type.onchange=update;
+   update();
+   button.onclick=async ()=>{
+    const port=Number(get('port').value);
+    if(!Number.isInteger(port)||port<1||port>33){result.textContent='Port musi byc 1-33';return}
+    button.disabled=true;
+    result.textContent='Wysylanie...';
+    try{
+     const response=await fetch('/loratest?p='+port+'&t='+type.value+'&s='+get('state').value,{cache:'no-store'});
+     if(!response.ok)throw Error();
+     result.textContent='Wyslano ramke testowa';
+    }catch{result.textContent='Blad wysylania'}
+    finally{button.disabled=false}
+   };
+  }
   if(matrix)rotationLayout(matrix);
   if(draw){
    const board=document.getElementById('logicBoard');

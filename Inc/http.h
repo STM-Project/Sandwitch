@@ -369,7 +369,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "52"
+#define HTTP_UI_VERSION "53"
 static const char HttpMenu[]="\
 <body class=\"panel-page\" bgcolor=\"000000\">\r\n\
 <header class=\"panel-header\">\r\n\
@@ -785,17 +785,8 @@ static const char HttpWyCyfr[]="\
 static const char HttpLora[]="\
 <div class=\"corner-radius2\" style=\"margin-left: 0px\">\x0D\x0A\
 <div class=\"corner-radius\" style=\"margin-left: 10px\">\x0D\x0A\
- <font class=\"css-font-style\"><b>Uswienia sieci LoRa</b></font><br>\x0D\x0A\  
+ <font class=\"css-font-style\"><b>Ustawienia sieci LoRa</b></font><br>\x0D\x0A\  
  <table><tr><td width=\"145px\"><font class=\"css-font-style2\">Odbior pakietow LoRa</font></td><td><div id=\"mainselection\"><select name=\"n_s_Lora_rx_000\"><option value=\"0\"          >Wylaczony</option><option value=\"1\"          >Wlaczony</option></select></div></td></tr></table>\x0D\x0A\
- <div id=\"lora-test-panel\" style=\"display:none; margin-top:12px\">\x0D\x0A\
- <table><tr><td><font class=\"css-font-style2\">Port testowy (1-33)</font></td><td><input id=\"lora-test-port\" type=\"number\" min=\"1\" max=\"33\" value=\"1\" style=\"width:70px\"></td></tr></table>\x0D\x0A\
- <table><tr><td><font class=\"css-font-style2\">Typ ramki</font></td><td><div id=\"mainselection\"><select id=\"lora-test-type\"><option value=\"1\">Temperatura (DS18B20)</option><option value=\"2\">Temperatura i wilgotnosc (DHT)</option><option value=\"5\">Wejscie zwarcie/rozwarcie</option><option value=\"4\">PK ON/OFF</option></select></div></td></tr></table>\x0D\x0A\
- <table id=\"lora-test-state-row\" style=\"display:none\"><tr><td><font class=\"css-font-style2\">Stan</font></td><td><div id=\"mainselection\"><select id=\"lora-test-state\"><option value=\"0\">OFF / rozwarcie</option><option value=\"1\">ON / zwarcie</option></select></div></td></tr></table>\x0D\x0A\
- <button type=\"button\" id=\"lora-test-send\" class=\"css_button\">Wyslij</button> <span id=\"lora-test-result\"></span>\x0D\x0A\
- </div>\x0D\x0A\
- <script>\x0D\x0A\
- (function(){var rx=document.querySelector('[name=\"n_s_Lora_rx_000\"]'),panel=document.getElementById(\"lora-test-panel\"),type=document.getElementById(\"lora-test-type\"),stateRow=document.getElementById(\"lora-test-state-row\"),button=document.getElementById(\"lora-test-send\"),result=document.getElementById(\"lora-test-result\");if(!rx||!panel||!button)return;function update(){panel.style.display=rx.value===\"1\"?\"block\":\"none\";stateRow.style.display=(type.value===\"4\"||type.value===\"5\")?\"table\":\"none\";}rx.addEventListener(\"change\",update);type.addEventListener(\"change\",update);update();button.addEventListener(\"click\",function(){var port=Number(document.getElementById(\"lora-test-port\").value);if(!Number.isInteger(port)||port<1||port>33){result.textContent=\"Port musi byc 1-33\";return;}result.textContent=\"Wysylanie...\";var url=\"/loratest?p=\"+port+\"&t=\"+type.value+\"&s=\"+document.getElementById(\"lora-test-state\").value;fetch(url,{cache:\"no-store\"}).then(function(r){return r.text().then(function(t){if(!r.ok)throw new Error(t);return t;});}).then(function(){result.textContent=\"Wyslano ramke testowa\";}).catch(function(){result.textContent=\"Blad wysylania\";});});})();\x0D\x0A\
- </script>\x0D\x0A\
  <table><tr><td width=\"145px\"><font class=\"css-font-style2\">Frequency </font></td><td><div id=\"mainselection\"><select name=\"n_s_Lora_freq_000\" ><option value=\"0\" selected >434 MHz</option><option value=\"1\"          >435 MHz</option><option value=\"2\"          >436 MHz</option><option value=\"3\"          >440 MHz</option><option value=\"4\"          >470 MHz</option></select></div></td></tr></table>\x0D\x0A\  
  <table><tr><td><font class=\"css-font-style2\">Output Power</font></td><td><div id=\"mainselection\"><select name=\"n_s_Lora_power_000\" ><option value=\"0\" selected >50 mW</option><option value=\"1\"          >25 mW</option><option value=\"2\"          >12.6 mW</option><option value=\"3\"          >6.3 mW</option></select></div></td></tr></table>\x0D\x0A\  
  <table><tr><td><font class=\"css-font-style2\">Spread Factor </font></td><td><div id=\"mainselection\"><select name=\"n_s_Lora_spread_000\" ><option value=\"0\" selected >64 chips</option><option value=\"1\"          >128 chips</option><option value=\"2\"          >256 chips</option><option value=\"3\"          >512 chips</option><option value=\"4\"          >1024 chips</option><option value=\"5\"          >2048 chips</option><option value=\"6\"          >4096 chips</option></select></div></td></tr></table>\x0D\x0A\  
