@@ -738,7 +738,8 @@ void SX1278_config(SX1278_t * module, uint8_t frequency, uint8_t power,
 }
 
 void SX1278_standby(SX1278_t * module) {
-	SX1278_SPIWrite(module, LR_RegOpMode, 0x09);
+	// Keep LongRangeMode set while entering standby. 0x09 switches back to FSK.
+	SX1278_SPIWrite(module, LR_RegOpMode, 0x89);
 	module->status = STANDBY;
 }
 
