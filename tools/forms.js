@@ -322,18 +322,49 @@
   }
   const rx=form.querySelector('select[name^="n_s_Lora_rx_"]');
   if(rx){
-   rx.closest('.corner-radius').insertAdjacentHTML('beforeend',`<div id="lora-test-panel" style="display:none; margin-top:12px">
- <table><tr><td><font class="css-font-style2">Port testowy (1-33)</font></td><td><input id="lora-test-port" type="number" min="1" max="33" value="1" style="width:70px"></td></tr></table>
- <table><tr><td><font class="css-font-style2">Typ ramki</font></td><td><div id="mainselection"><select id="lora-test-type"><option value="1">Temperatura (DS18B20)</option><option value="2">Temperatura i wilgotnosc (DHT)</option><option value="5">Wejscie zwarcie/rozwarcie</option><option value="4">PK ON/OFF</option></select></div></td></tr></table>
- <table id="lora-test-state-row" style="display:none"><tr><td><font class="css-font-style2">Stan</font></td><td><div id="mainselection"><select id="lora-test-state"><option value="0">OFF / rozwarcie</option><option value="1">ON / zwarcie</option></select></div></td></tr></table>
- <button type="button" id="lora-test-send" class="css_button">Wyslij</button> <span id="lora-test-result"></span>
- </div>`);
+   const fields=[...form.querySelectorAll('select[name^="n_s_Lora_"]')];
+   const save=form.querySelector('button[name=n_109_zapisz]');
+   const tile=document.createElement('section');
+   tile.id='radioSettings';
+   tile.innerHTML=`
+    <style>
+     #radioSettings{box-sizing:border-box;width:min(720px,100%);margin:14px auto;padding:22px;border:1px solid #49545d;border-radius:18px;background:#22282e;color:#f5f8fa;font:16px/1.35 Arial;text-align:left;color-scheme:dark}
+     #radioSettings .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+     #radioSettings label{display:grid;gap:6px;min-width:0;color:#cedae2;font:15px Arial}
+     #radioSettings :is(select,input){box-sizing:border-box;width:100%;min-width:0;height:40px;padding:0 10px;background:#11171c;color:white;border:1px solid #53606a;border-radius:7px;font:16px Arial;appearance:auto}
+     #radioSettings button{cursor:pointer;border:0;border-radius:9px;padding:11px 24px;font:bold 16px Arial;background:#67c6ff;color:#092238}
+     #radioSettings button:disabled{opacity:.55}
+     #radioSettings footer,#lora-test-panel{border-top:1px solid #46515b;margin-top:18px;padding-top:16px}
+     #radioSettings footer{text-align:right}
+     #radioSettings h2,#radioSettings h3{margin:0 0 16px;color:#90d7ff}
+     #radioSettings #lora-test-send{margin:14px 12px 0 0;background:#344957;color:white}
+     @media(max-width:650px){#radioSettings .fields{grid-template-columns:minmax(0,1fr)}#radioSettings{padding:14px}}
+    </style>
+    <h2>Ustawienia LoRa</h2><div class="fields"></div>
+    <div id="lora-test-panel"><h3>Test transmisji</h3>
+     <div class="fields">
+      <label>Port (1-33)<input id="lora-test-port" type="number" min="1" max="33" value="1"></label>
+      <label>Typ ramki<select id="lora-test-type"><option value="1">Temperatura (DS18B20)</option><option value="2">Temp. i wilgotno&#347;&#263; (DHT)</option><option value="5">Zwarcie / rozwarcie</option><option value="4">PK ON/OFF</option></select></label>
+      <label id="lora-test-state-row">Stan<select id="lora-test-state"><option value="0">OFF / rozwarcie</option><option value="1">ON / zwarcie</option></select></label>
+     </div>
+     <button type="button" id="lora-test-send">Wy&#347;lij</button><span role="status" id="lora-test-result"></span>
+    </div><footer></footer>`;
+   const names=['Odbi&#243;r pakiet&#243;w','Cz&#281;stotliwo&#347;&#263;','Moc nadajnika','Wsp&#243;&#322;czynnik rozpraszania (SF)','Szeroko&#347;&#263; pasma','D&#322;ugo&#347;&#263; pakietu'];
+   fields.forEach((field,i)=>{
+    const label=document.createElement('label');
+    label.innerHTML=names[i];
+    label.append(field);
+    tile.querySelector('.fields').append(label);
+   });
+   save.className='';
+   tile.querySelector('footer').append(save);
+   form.replaceChildren(tile);
    const get=id=>document.getElementById('lora-test-'+id);
    const type=get('type'),button=get('send'),result=get('result');
    const enabled=rx.value==='1';
    function update(){
     get('panel').style.display=rx.value==='1'?'block':'none';
-    get('state-row').style.display=['4','5'].includes(type.value)?'table':'none';
+    get('state-row').style.display=['4','5'].includes(type.value)?'grid':'none';
     button.disabled=!enabled;
     result.textContent=enabled?'':'Najpierw zapisz ustawienia';
    }
