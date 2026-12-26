@@ -167,7 +167,18 @@ void load_page(int page)
         int test=page-HTTP_LORA_TEST_BASE;
         uint8_t port=(uint8_t)(test/16+1), type=(uint8_t)((test%16)/2), state=(uint8_t)(test&1);
         if(type!=1 && type!=2 && type!=4 && type!=5) page=HTTP_TT_ERROR;
-        else page=Lora_Send_Test(port,type,state) ? HTTP_TT_OK : HTTP_TT_ERROR;
+        else {
+            char line[64];
+            sprintf(line,"\r\n[LoRa] TEST port=%u type=%u state=%u",port,type,state);
+            dbg3(line);
+            if(Lora_Send_Test(port,type,state)) {
+                HttpPagesBuffer[0]="HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nContent-Length: 7\r\nConnection: close\r\n\r\nTX_DONE";
+                HttpPagesBuffer[1]=0;
+                WhichPage=WhichPage_p;
+                return;
+            }
+            page=HTTP_TT_ERROR;
+        }
     }
     if(page == HTTP_TT_OK || page == HTTP_TT_ERROR)
     {
@@ -729,7 +740,7 @@ int WhichPageForGET(char *pt)
     }
     if(strstr(pt, "GET " HTTP_JS_PATH " ")) return HTTP_PAGE_JS;
 
-    if(ptr && !strncmp(ptr,"GET /loratest?",14))
+    if((ptr=strstr(pt,"GET /")) && !strncmp(ptr,"GET /loratest?",14))
     {
         unsigned port=0,type=0,state=0;
         if(sscanf(ptr,"GET /loratest?p=%u&t=%u&s=%u HTTP/1.%*c",&port,&type,&state)!=3 ||

@@ -379,7 +379,7 @@
 "    result.textContent='Wysylanie...';\n"
 "    try{\n"
 "     const response=await fetch('/loratest?p='+port+'&t='+type.value+'&s='+get('state').value,{cache:'no-store'});\n"
-"     if(!response.ok)throw Error();\n"
+"     if(!response.ok || await response.text()!=='TX_DONE')throw Error();\n"
 "     result.textContent='Wyslano ramke testowa';\n"
 "    }catch{result.textContent='Blad wysylania'}\n"
 "    finally{button.disabled=false}\n"
