@@ -5581,7 +5581,7 @@ void modem_uart()
 	  if(LoraSynchro>_LoRaSynch)
 	  {
 		  LoraSynchro=0;
-		  Lora_Send_Synchr(); dbg3("\r\nSynchro  ");
+		  if(Const.s_Lan[0].param & LORA_RX_ENABLED) { dbg3("\r\n[LoRa] Synchro"); Lora_Send_Synchr(); }
 	  }
     #endif
 

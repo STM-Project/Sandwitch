@@ -63,20 +63,17 @@ static int radioPresent(void)
 
 static int enterRx(void)
 {
-    rxReady=SX1278_LoRaEntryRx(&SX1278,lora_lenTrans(),30);
+    rxReady=SX1278_LoRaEntryRx(&SX1278,SX1278.packetLength,30);
     dbg3(rxReady ? "\r\n[LoRa] RX OK" : "\r\n[LoRa] RX timeout");
     return rxReady;
 }
 
 int LoRaTxEntryRX(int pwr)
 {
-    Lora_Konfig(pwr);
-    if(!radioPresent()) return 0;
+    if(!(Const.s_Lan[0].param & LORA_RX_ENABLED) || !radioPresent()) return 0;
     rxReady=0;
-    SX1278_hw_Reset(SX1278.hw);
-    SX1278_begin(&SX1278, Const.s_Lora[0].freq, Const.s_Lora[0].power, Const.s_Lora[0].spread, Const.s_Lora[0].bandwidth, lora_lenTrans());
-    int sent=SX1278_LoRaEntryTx(&SX1278,lora_lenTrans(),30) &&
-             SX1278_LoRaTxPacket(&SX1278,(uint8_t *)buf_p,lora_lenTrans(),1000);
+    int sent=SX1278_LoRaEntryTx(&SX1278,20,30) &&
+             SX1278_LoRaTxPacket(&SX1278,(uint8_t *)buf_p,20,1000);
     dbg3(sent ? "\r\n[LoRa] TX done" : "\r\n[LoRa] TX error");
     if(Const.s_Lan[0].param & LORA_RX_ENABLED) enterRx();
     else { rxReady=0; SX1278_sleep(&SX1278); }
@@ -107,7 +104,7 @@ void Lora_rx_set(int enabled)
 void Lora_rst()
 {
     Lora_Konfig(1);
-    SX1278_hw_Reset(&SX1278);
+    SX1278_hw_Reset(SX1278.hw);
     if(!radioPresent()) { rxReady=0; return; }
     SX1278_begin(&SX1278, Const.s_Lora[0].freq, Const.s_Lora[0].power, Const.s_Lora[0].spread, Const.s_Lora[0].bandwidth, lora_lenTrans());
     if(Const.s_Lan[0].param & LORA_RX_ENABLED) enterRx();
@@ -467,7 +464,7 @@ void Odbior_LoRa()   //Rejestr zdarzen: brak zasiegu dla czujnika,   PK dla alar
 void Lora_Send_Synchr()
 {
 
-	char wee;  char ppwr;
+	char ppwr=4;
 
 
       buf_p[0]=Const.s_Kod[0].val2[0];   //nr kodu
@@ -501,7 +498,7 @@ void Lora_Send_Synchr()
 void Lora_Send_Przek(int nr_port, int zalwyl)
 {
 
-	char wee;  char ppwr;
+	char ppwr=4;
 
 
       buf_p[0]=Const.s_Kod[0].val2[0];   //nr kodu
@@ -584,25 +581,19 @@ uint8_t TM_SPI_Send_sx(uint8_t data)
 	//dbg3("\r\nZZZ2 ");
 }
 
- void SX1278_hw_Reset(SX1278_hw_t * hw) {
-	/*SX1278_hw_SetNSS(hw, 1);
-	HAL_GPIO_WritePin(hw->reset.port, hw->reset.pin, GPIO_PIN_RESET);
-
-	SX1278_hw_DelayMs(1000);
-
-	HAL_GPIO_WritePin(hw->reset.port, hw->reset.pin, GPIO_PIN_SET);
-
-	SX1278_hw_DelayMs(100);*/
-
-	 HAL_GPIO_WritePin(GPIOD, GPIO_PIN_3, GPIO_PIN_SET);  //NSS
-
-	 HAL_Delay(10);
-	 HAL_GPIO_WritePin(GPIOE, GPIO_PIN_14, GPIO_PIN_RESET);  //RST
-	 HAL_Delay(50);
-	 HAL_GPIO_WritePin(GPIOE, GPIO_PIN_14, GPIO_PIN_SET);
-	 HAL_Delay(10);
-
-
+void SX1278_hw_Reset(SX1278_hw_t *hw) {
+    SX1278_hw_SetNSS(hw,1);
+    // NRESET is active low. Release the line for the internal pull-up.
+    GPIO_InitTypeDef gpio={0};
+    gpio.Pin=hw->reset.pin;
+    gpio.Mode=GPIO_MODE_OUTPUT_OD;
+    gpio.Pull=GPIO_NOPULL;
+    gpio.Speed=GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(hw->reset.port,gpio.Pin,GPIO_PIN_RESET);
+    HAL_GPIO_Init(hw->reset.port,&gpio);
+    HAL_Delay(2);
+    HAL_GPIO_WritePin(hw->reset.port,gpio.Pin,GPIO_PIN_SET);
+    HAL_Delay(10);
 }
 
  void SX1278_hw_SPICommand(SX1278_hw_t * hw, uint8_t cmd) {
@@ -687,7 +678,8 @@ void SX1278_defaultConfig(SX1278_t * module) {
 
 void SX1278_config(SX1278_t * module, uint8_t frequency, uint8_t power,
 		uint8_t LoRa_Rate, uint8_t LoRa_BW) {
-	SX1278_sleep(module); //Change modem mode Must in Sleep mode
+	// Switch modulation only after entering sleep in the current modem.
+    SX1278_SPIWrite(module,LR_RegOpMode,SX1278_SPIRead(module,LR_RegOpMode)&0x80);
 	SX1278_hw_DelayMs(15);
 
 	SX1278_entryLoRa(module);
@@ -744,7 +736,7 @@ void SX1278_standby(SX1278_t * module) {
 }
 
 void SX1278_sleep(SX1278_t * module) {
-	SX1278_SPIWrite(module, LR_RegOpMode, 0x08);
+	SX1278_SPIWrite(module, LR_RegOpMode, 0x88);
 	module->status = SLEEP;
 }
 
@@ -756,40 +748,40 @@ void SX1278_clearLoRaIrq(SX1278_t * module) {
 	SX1278_SPIWrite(module, LR_RegIrqFlags, 0xFF);
 }
 
+static int radioMode(SX1278_t *module,uint8_t target,uint32_t timeout) {
+    SX1278_SPIWrite(module,LR_RegOpMode,target);
+    uint32_t start=HAL_GetTick();
+    uint8_t mode;
+    do {
+        HAL_Delay(1);
+        mode=SX1278_SPIRead(module,LR_RegOpMode);
+        if(mode==target) return 1;
+    } while(HAL_GetTick()-start<timeout);
+    char line[64];
+    sprintf(line,"\r\n[LoRa] mode expected=%02X read=%02X IRQ=%02X",target,mode,
+            SX1278_SPIRead(module,LR_RegIrqFlags));
+    dbg3(line);
+    return 0;
+}
+
 int SX1278_LoRaEntryRx(SX1278_t * module, uint8_t length, uint32_t timeout) {
 	uint8_t addr;
 
 	module->packetLength = length;
 
-	SX1278_defaultConfig(module);		//Setting base parameter
+	if(!radioMode(module,0x89,timeout)) return 0;
 	SX1278_SPIWrite(module, REG_LR_PADAC, 0x84);	//Normal and RX
-	SX1278_SPIWrite(module, LR_RegHopPeriod, 0xFF);	//No FHSS
+	SX1278_SPIWrite(module, LR_RegHopPeriod, 0x00);	//No FHSS
 	SX1278_SPIWrite(module, REG_LR_DIOMAPPING1, 0x01);//DIO=00,DIO1=00,DIO2=00, DIO3=01
 	SX1278_SPIWrite(module, LR_RegIrqFlagsMask, 0x3F);//Open RxDone interrupt & Timeout
 	SX1278_clearLoRaIrq(module);
 	SX1278_SPIWrite(module, LR_RegPayloadLength, length);//Payload Length 21byte(this register must difine when the data long of one byte in SF is 6)
 	addr = SX1278_SPIRead(module, LR_RegFifoRxBaseAddr); //Read RxBaseAddr
 	SX1278_SPIWrite(module, LR_RegFifoAddrPtr, addr); //RxBaseAddr->FiFoAddrPtr
-	SX1278_SPIWrite(module, LR_RegOpMode, 0x8d);	//Mode//Low Frequency Mode
-	//SX1278_SPIWrite(module, LR_RegOpMode,0x05);	//Continuous Rx Mode //High Frequency Mode
-	module->readBytes = 0;
-
-    // Follow the SX1278 protocol's Rx-on-going status bit (RegModemStat bit 2).
-    uint32_t start=HAL_GetTick();
-    do {
-        uint8_t modemStatus=SX1278_SPIRead(module, LR_RegModemStat);
-        if(modemStatus==0xff) { dbg3("\r\n[LoRa] RX status read FF"); return 0; }
-        if(modemStatus & 0x04) {
-            module->status=RX;
-            return 1;
-        }
-        HAL_Delay(1);
-    } while(HAL_GetTick()-start < timeout);
-    char line[48];
-    sprintf(line,"\r\n[LoRa] RX timeout mode=%02X status=%02X",
-            SX1278_SPIRead(module,LR_RegOpMode),SX1278_SPIRead(module,LR_RegModemStat));
-    dbg3(line);
-    return 0;
+    module->readBytes=0;
+    if(!radioMode(module,0x8d,timeout)) return 0;
+    module->status=RX;
+    return 1;
 }
 
 uint8_t SX1278_LoRaRxPacket(SX1278_t * module) {
@@ -821,7 +813,7 @@ int SX1278_LoRaEntryTx(SX1278_t * module, uint8_t length, uint32_t timeout) {
 
 	module->packetLength = length;
 
-	SX1278_defaultConfig(module); //setting base parameter
+	if(!radioMode(module,0x89,timeout)) return 0;
 	SX1278_SPIWrite(module, REG_LR_PADAC, 0x87);	//Tx for 20dBm
 	SX1278_SPIWrite(module, LR_RegHopPeriod, 0x00); //RegHopPeriod NO FHSS
 	SX1278_SPIWrite(module, REG_LR_DIOMAPPING1, 0x41); //DIO0=01, DIO1=00,DIO2=00, DIO3=01
@@ -855,6 +847,10 @@ int SX1278_LoRaTxPacket(SX1278_t * module, uint8_t* txBuffer, uint8_t length,
         }
         HAL_Delay(1);
     } while(HAL_GetTick()-start < timeout);
+    char line[64];
+    sprintf(line,"\r\n[LoRa] TxDone timeout mode=%02X IRQ=%02X",
+            SX1278_SPIRead(module,LR_RegOpMode),SX1278_SPIRead(module,LR_RegIrqFlags));
+    dbg3(line);
     SX1278_standby(module);
     return 0;
 }
