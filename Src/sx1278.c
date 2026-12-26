@@ -773,19 +773,20 @@ int SX1278_LoRaEntryRx(SX1278_t * module, uint8_t length, uint32_t timeout) {
 	//SX1278_SPIWrite(module, LR_RegOpMode,0x05);	//Continuous Rx Mode //High Frequency Mode
 	module->readBytes = 0;
 
-    // RegModemStat bit 2 requires a valid header, even when RX is already on.
+    // Follow the SX1278 protocol's Rx-on-going status bit (RegModemStat bit 2).
     uint32_t start=HAL_GetTick();
     do {
-        uint8_t mode=SX1278_SPIRead(module, LR_RegOpMode);
-        if(mode==0xff) { dbg3("\r\n[LoRa] RX mode read FF"); return 0; }
-        if((mode & 0x87)==0x85) {
+        uint8_t modemStatus=SX1278_SPIRead(module, LR_RegModemStat);
+        if(modemStatus==0xff) { dbg3("\r\n[LoRa] RX status read FF"); return 0; }
+        if(modemStatus & 0x04) {
             module->status=RX;
             return 1;
         }
         HAL_Delay(1);
     } while(HAL_GetTick()-start < timeout);
     char line[48];
-    sprintf(line,"\r\n[LoRa] RX mode timeout %02X",SX1278_SPIRead(module,LR_RegOpMode));
+    sprintf(line,"\r\n[LoRa] RX timeout mode=%02X status=%02X",
+            SX1278_SPIRead(module,LR_RegOpMode),SX1278_SPIRead(module,LR_RegModemStat));
     dbg3(line);
     return 0;
 }
