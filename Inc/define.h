@@ -20,7 +20,7 @@
 #define _Fibocom         1
 
 //*************************************************************
-//#define _LoRa           1
+#define _LoRa           1
 #define _LoRaSynch      10   //odpytywanie synchroniczne co ile sekund  ( musi byc min 2 x wieksze niz ilosc czujek odpytywanych )
 #define _Czas_Zycia_Czujek    20  //3600*2
 
