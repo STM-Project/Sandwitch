@@ -369,7 +369,7 @@ static const char HttpScriptLogic_4[]="\
 \x0D\x0A\
 ";
 */
-#define HTTP_UI_VERSION "49"
+#define HTTP_UI_VERSION "50"
 static const char HttpMenu[]="\
 <body class=\"panel-page\" bgcolor=\"000000\">\r\n\
 <header class=\"panel-header\">\r\n\
@@ -786,6 +786,7 @@ static const char HttpLora[]="\
 <div class=\"corner-radius2\" style=\"margin-left: 0px\">\x0D\x0A\
 <div class=\"corner-radius\" style=\"margin-left: 10px\">\x0D\x0A\
  <font class=\"css-font-style\"><b>Uswienia sieci LoRa</b></font><br>\x0D\x0A\  
+ <table><tr><td width=\"145px\"><font class=\"css-font-style2\">Odbior pakietow LoRa</font></td><td><div id=\"mainselection\"><select name=\"n_s_Lora_rx_000\"><option value=\"0\"          >Wylaczony</option><option value=\"1\"          >Wlaczony</option></select></div></td></tr></table>\x0D\x0A\
  <table><tr><td width=\"145px\"><font class=\"css-font-style2\">Frequency </font></td><td><div id=\"mainselection\"><select name=\"n_s_Lora_freq_000\" ><option value=\"0\" selected >434 MHz</option><option value=\"1\"          >435 MHz</option><option value=\"2\"          >436 MHz</option><option value=\"3\"          >440 MHz</option><option value=\"4\"          >470 MHz</option></select></div></td></tr></table>\x0D\x0A\  
  <table><tr><td><font class=\"css-font-style2\">Output Power</font></td><td><div id=\"mainselection\"><select name=\"n_s_Lora_power_000\" ><option value=\"0\" selected >50 mW</option><option value=\"1\"          >25 mW</option><option value=\"2\"          >12.6 mW</option><option value=\"3\"          >6.3 mW</option></select></div></td></tr></table>\x0D\x0A\  
  <table><tr><td><font class=\"css-font-style2\">Spread Factor </font></td><td><div id=\"mainselection\"><select name=\"n_s_Lora_spread_000\" ><option value=\"0\" selected >64 chips</option><option value=\"1\"          >128 chips</option><option value=\"2\"          >256 chips</option><option value=\"3\"          >512 chips</option><option value=\"4\"          >1024 chips</option><option value=\"5\"          >2048 chips</option><option value=\"6\"          >4096 chips</option></select></div></td></tr></table>\x0D\x0A\  

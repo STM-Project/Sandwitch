@@ -3005,6 +3005,7 @@ if(strstr(var,"s_Lora_")) //SELECT
 	else if(strstr(var,"s_Lora_spread")){     ile_option=7;   m1= Const.s_Lora[nr-1].spread;  }
 	else if(strstr(var,"s_Lora_bandwidth")){  ile_option=10;  m1= Const.s_Lora[nr-1].bandwidth;  }
 	else if(strstr(var,"s_Lora_packetlen")){  ile_option=5;   m1= Const.s_Lora[nr-1].packetlen;  }
+	else if(strstr(var,"s_Lora_rx")){          ile_option=2;   m1= (Const.s_Lan[0].param & LORA_RX_DISABLED) ? 0 : 1; }
 
 	for(m=0;m<ile_option;m++)
 	{
@@ -5028,7 +5029,8 @@ else if(ptr=strstr(var,"s_Wykr_sze"))
 
 else if(ptr=strstr(var,"s_Lora_"))
 {
-        if(strstr(var,"s_Lora_freq")) Const.s_Lora[0].freq = (buf_p[0]&0x0f);
+        if(strstr(var,"s_Lora_rx")) { if((buf_p[0]&0x0f)==1) Const.s_Lan[0].param &= (uint8_t)~LORA_RX_DISABLED; else Const.s_Lan[0].param |= LORA_RX_DISABLED; }
+        else if(strstr(var,"s_Lora_freq")) Const.s_Lora[0].freq = (buf_p[0]&0x0f);
    else if(strstr(var,"s_Lora_power")) Const.s_Lora[0].power = (buf_p[0]&0x0f);
    else if(strstr(var,"s_Lora_spread")) Const.s_Lora[0].spread = (buf_p[0]&0x0f);
    else if(strstr(var,"s_Lora_bandwidth")) Const.s_Lora[0].bandwidth = (buf_p[0]&0x0f);

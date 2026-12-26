@@ -59,6 +59,7 @@ int  LoRaTxEntryRX(int pwr)
 	 for(i=0;i<3;i++){  if(SX1278_LoRaEntryTx(&SX1278, lora_lenTrans(), 1000)==0)                    HAL_Delay(50); else break;  }
 	 for(i=0;i<3;i++){  if(SX1278_LoRaTxPacket(&SX1278, (uint8_t *) buf_p, lora_lenTrans(),1000)==0) HAL_Delay(50); else break;  }
 	 for(i=0;i<3;i++){  if(SX1278_LoRaEntryRx(&SX1278, lora_lenTrans(), 1000)==0)                    HAL_Delay(50); else break;  }
+	 if(Const.s_Lan[0].param & LORA_RX_DISABLED) SX1278_sleep(&SX1278);
 }
 
 void Lora_start()
@@ -83,6 +84,13 @@ void Lora_start()
 
 	start_alarm=0;
 
+}
+
+void Lora_rx_set(int enabled)
+{
+    for(int i=0;i<_Size_port;i++) lifeLora[i]=0;
+    if(enabled) SX1278_LoRaEntryRx(&SX1278, lora_lenTrans(), 1000);
+    else SX1278_sleep(&SX1278);
 }
 
 void Lora_rst()

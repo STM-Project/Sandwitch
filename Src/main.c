@@ -460,6 +460,7 @@ int main(void)
 
 #ifdef _LoRa
   Lora_start();
+  if(Const.s_Lan[0].param & LORA_RX_DISABLED) Lora_rx_set(0);
 #endif
 
   RTC_konfiguracja();
@@ -574,7 +575,7 @@ for(i=0;i<_Ile_Czujek;i++)
       ir_learn_service();
 
 #ifdef _LoRa
-	  Odbior_LoRa();
+	  if(!(Const.s_Lan[0].param & LORA_RX_DISABLED)) Odbior_LoRa();
 #endif
 
   /* USER CODE END WHILE */

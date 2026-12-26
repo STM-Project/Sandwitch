@@ -3537,20 +3537,10 @@ void TasksRealize(void)   //op
   	  delay_funkc[17]=0;
   	  email_enc=0;  ObslugaMail();
   }
-  if(delay_funkc[19]==6)   //zmiana init_lora przez Http
+  if(delay_funkc[19]==6)   //zmiana odbioru LoRa przez HTTP
   {
-  	  delay_funkc[19]=0;
-  /*	NRF_Start();
-  	 	SX1278_begin(&SX1278, Const.s_Lora[0].freq, Const.s_Lora[0].power, Const.s_Lora[0].spread, Const.s_Lora[0].bandwidth, lora_lenTrans());
-  	  dbg3("\r\nDone configuring LoRaModule  ");
-  	  i = SX1278_LoRaEntryRx(&SX1278, lora_lenTrans(), 20000);
-  	  if(i==1) dbg3("  OK recv");  else dbg3("  NO !!! ");
-*/
-  	//testLL=99;
-
-
-
-  	 NRF_Stop();
+      delay_funkc[19]=0;
+      Lora_rx_set(!(Const.s_Lan[0].param & LORA_RX_DISABLED));
   }
   if(delay_funkc[20]==10)
   {
