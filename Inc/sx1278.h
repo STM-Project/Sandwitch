@@ -318,7 +318,7 @@ void SX1278_standby(SX1278_t * module);
 void SX1278_sleep(SX1278_t * module);
 void Lora_start(void);
 void Lora_rx_set(int enabled);
-int Lora_Send_Test(uint8_t port, uint8_t type, uint8_t state);
+int Lora_Send_Test(uint8_t port, uint8_t type, uint8_t state, const uint8_t id[8]);
 void Odbior_LoRa(void);
 
 #endif /* SX1278_H_ */

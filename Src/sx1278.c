@@ -247,11 +247,11 @@ void Hash_Lora2(char aa,char bb,char cc,char dd,   char *out)
 }
 
 
-int Lora_Send_Test(uint8_t port, uint8_t type, uint8_t state)
+int Lora_Send_Test(uint8_t port, uint8_t type, uint8_t state, const uint8_t id[8])
 {
     if(port<1 || port>_Size_port || (type!=1 && type!=2 && type!=4 && type!=5) || state>1) return 0;
     for(int i=0;i<20;i++) buf_p[i]=0x55;
-    for(int i=0;i<8;i++) buf_p[i]=Const.s_Kod[0].val2[i];
+    memcpy(buf_p,id,8);
     buf_p[8]=port;
     buf_p[9]=type;
     if(type==1 || type==2) {

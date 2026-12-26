@@ -38,6 +38,31 @@ static int timerParse(const unsigned char *text)
 
 
 #include "http.h"
+static uint8_t loraTestId[8];
+
+static int parseTestId(const char *tail)
+{
+    if(!strncmp(tail," HTTP/",6)) {
+        // Older UI sends no override.
+        memcpy(loraTestId,Const.s_Kod[0].val2,8);
+        return 1;
+    }
+    if(strncmp(tail,"&id=",4)) return 0;
+    tail+=4;
+    uint8_t id[8]={0};
+    for(int i=0;i<16;i++){
+        unsigned char c=*tail++;
+        if(c>='0' && c<='9') c-='0';
+        else if(c>='A' && c<='F') c=c-'A'+10;
+        else if(c>='a' && c<='f') c=c-'a'+10;
+        else return 0;
+        id[i/2]=(id[i/2]<<4)|c;
+    }
+    if(strncmp(tail," HTTP/",6)) return 0;
+    memcpy(loraTestId,id,8);
+    return 1;
+}
+
 #include "http_assets.inc"
 #include "stm32f1xx_it.h"
 #include "flash_in.h"
@@ -171,7 +196,7 @@ void load_page(int page)
             char line[64];
             sprintf(line,"\r\n[LoRa] TEST port=%u type=%u state=%u",port,type,state);
             dbg3(line);
-            if(Lora_Send_Test(port,type,state)) {
+            if(Lora_Send_Test(port,type,state,loraTestId)) {
                 HttpPagesBuffer[0]="HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nContent-Length: 7\r\nConnection: close\r\n\r\nTX_DONE";
                 HttpPagesBuffer[1]=0;
                 WhichPage=WhichPage_p;
@@ -743,7 +768,9 @@ int WhichPageForGET(char *pt)
     if((ptr=strstr(pt,"GET /")) && !strncmp(ptr,"GET /loratest?",14))
     {
         unsigned port=0,type=0,state=0;
-        if(sscanf(ptr,"GET /loratest?p=%u&t=%u&s=%u HTTP/1.%*c",&port,&type,&state)!=3 ||
+        int end=0;
+        if(sscanf(ptr,"GET /loratest?p=%2u&t=%1u&s=%1u%n",&port,&type,&state,&end)!=3 ||
+           !parseTestId(ptr+end) ||
            port<1 || port>_Size_port || state>1 ||
            (type!=1 && type!=2 && type!=4 && type!=5)) return HTTP_TT_ERROR;
         return HTTP_LORA_TEST_BASE+(int)(port-1)*16+(int)type*2+(int)state;

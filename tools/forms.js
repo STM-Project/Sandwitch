@@ -343,6 +343,7 @@
     <h2>Ustawienia LoRa</h2><div class="fields"></div>
     <div id="lora-test-panel"><h3>Test transmisji</h3>
      <div class="fields">
+      <label>Nr ident. odbiornika (16 HEX)<input id="lora-test-id" maxlength="16" autocomplete="off" spellcheck="false"></label>
       <label>Port (1-33)<input id="lora-test-port" type="number" min="1" max="33" value="1"></label>
       <label>Typ ramki<select id="lora-test-type"><option value="1">Temperatura (DS18B20)</option><option value="2">Temp. i wilgotno&#347;&#263; (DHT)</option><option value="5">Zwarcie / rozwarcie</option><option value="4">PK ON/OFF</option></select></label>
       <label id="lora-test-state-row">Stan<select id="lora-test-state"><option value="0">OFF / rozwarcie</option><option value="1">ON / zwarcie</option></select></label>
@@ -360,6 +361,7 @@
    tile.querySelector('footer').append(save);
    form.replaceChildren(tile);
    const get=id=>document.getElementById('lora-test-'+id);
+   get('id').value=deviceId.textContent.trim();
    const type=get('type'),button=get('send'),result=get('result');
    const enabled=rx.value==='1';
    function update(){
@@ -371,12 +373,14 @@
    rx.onchange=type.onchange=update;
    update();
    button.onclick=async ()=>{
+    const id=get('id').value.trim();
+    if(!/^[a-f0-9]{16}$/i.test(id)){result.textContent='Nr ident. wymaga 16 znakow 0-9, A-F';return}
     const port=Number(get('port').value);
     if(!Number.isInteger(port)||port<1||port>33){result.textContent='Port musi byc 1-33';return}
     button.disabled=true;
     result.textContent='Wysylanie...';
     try{
-     const response=await fetch('/loratest?p='+port+'&t='+type.value+'&s='+get('state').value,{cache:'no-store'});
+     const response=await fetch('/loratest?p='+port+'&t='+type.value+'&s='+get('state').value+'&id='+id,{cache:'no-store'});
      if(!response.ok || await response.text()!=='TX_DONE')throw Error();
      result.textContent='Wyslano ramke testowa';
     }catch{result.textContent='Blad wysylania'}
