@@ -5577,11 +5577,13 @@ void modem_uart()
 #endif
 */
     #ifdef _LoRa   //synch
-	  LoraSynchro++;
-	  if(LoraSynchro>_LoRaSynch)
+	  if((Const.s_Lan[0].param & (LORA_RX_ENABLED | LORA_SYNC_ENABLED)) != (LORA_RX_ENABLED | LORA_SYNC_ENABLED))
+          LoraSynchro=0;
+      else if(++LoraSynchro>_LoRaSynch)
 	  {
 		  LoraSynchro=0;
-		  if(Const.s_Lan[0].param & LORA_RX_ENABLED) { dbg3("\r\n[LoRa] Synchro"); Lora_Send_Synchr(); }
+		  dbg3("\r\n[LoRa] Synchro");
+          Lora_Send_Synchr();
 	  }
     #endif
 

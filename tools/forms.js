@@ -350,7 +350,7 @@
      </div>
      <button type="button" id="lora-test-send">Wy&#347;lij</button><span role="status" id="lora-test-result"></span>
     </div><footer></footer>`;
-   const names=['Odbi&#243;r pakiet&#243;w','Cz&#281;stotliwo&#347;&#263;','Moc nadajnika','Wsp&#243;&#322;czynnik rozpraszania (SF)','Szeroko&#347;&#263; pasma','D&#322;ugo&#347;&#263; pakietu'];
+   const names=['Odbi&#243;r pakiet&#243;w','Wysy&#322;anie Synchro','Cz&#281;stotliwo&#347;&#263;','Moc nadajnika','Wsp&#243;&#322;czynnik rozpraszania (SF)','Szeroko&#347;&#263; pasma','D&#322;ugo&#347;&#263; pakietu'];
    fields.forEach((field,i)=>{
     const label=document.createElement('label');
     label.innerHTML=names[i];
@@ -365,6 +365,9 @@
    const type=get('type'),button=get('send'),result=get('result');
    const enabled=rx.value==='1';
    function update(){
+    const sync=fields[1];
+    sync.parentElement.style.display=rx.value==='1'?'grid':'none';
+    if(rx.value!=='1')sync.value='0';
     get('panel').style.display=rx.value==='1'?'block':'none';
     get('state-row').style.display=['4','5'].includes(type.value)?'grid':'none';
     button.disabled=!enabled;
