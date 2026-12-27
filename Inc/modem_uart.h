@@ -55,6 +55,7 @@ char start, start1;
 unsigned char tel_nr[17];  // telefon odebranego SMS, na podstawie ktorego wysylany jest sms zwrotny
 int li_sms,sms_reply_end,prb,i,j;
 unsigned char buf_p[255];
+void loraPanelTemp(unsigned char *out, int16_t raw);
 char li_WifiCipsend[2];
 char czas[9];   uint32_t time;  uint8_t sec,min,godz,mies,dzien,rok;
 char gsm_log_licz, wpis_pin_licz;

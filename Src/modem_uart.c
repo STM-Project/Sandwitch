@@ -1999,6 +1999,13 @@ void InitUartGSM(void)
 
 
 
+void loraPanelTemp(unsigned char *out, int16_t raw)
+{
+    int v=((raw<0?-(int)raw:raw)*10+8)/16;
+    if(v>999){ memcpy(out," --.-",6); return; }
+    sprintf((char *)out,"%c%02d.%d",raw<0?'-':'+',v/10,v%10);
+}
+
 int WyszukajNrCzujkiDlaPortu(int port)
 {
   int i;
@@ -2157,7 +2164,7 @@ int HttpDynTME()  //TME.txt
 												  		 if(Const.s_GPIO[t_te[i]-1].val==2)
 												  		 {
                          int16_t shown=Var.value[j];
-                         wartTemp_odwrotnie(&buf_p[50],shown);
+                         if(lifeLora[t_te[i]-1]) loraPanelTemp(buf_p+50,shown); else wartTemp_odwrotnie(&buf_p[50],shown);
                          if(buf_p[51]=='0') buf_p[51]=' ';
                          if((shown>0x063f)&&(shown<0x7FFF)){ buf_p[50+4]=' '; buf_p[50+5]=0; }
 												  		 	  buf_p[60]='-';
@@ -2169,7 +2176,7 @@ int HttpDynTME()  //TME.txt
 												  		 }
 												  		 else if(Const.s_GPIO[t_te[i]-1].val==9)
 												     	     {
-												  			 wartTemp_odwrotnie(&buf_p[50],Var.value[j]); if(buf_p[50+1]=='0') buf_p[50+1]=' ';  tt=KolorTemp(j);
+												  			 if(lifeLora[t_te[i]-1]) loraPanelTemp(buf_p+50,Var.value[j]); else wartTemp_odwrotnie(&buf_p[50],Var.value[j]); if(buf_p[50+1]=='0') buf_p[50+1]=' ';  tt=KolorTemp(j);
 												     	         j= WyszukajNrCzujkiDlaPortu_2(t_te[i]);
 												     	         if(j!=-1)
 												     	         {
@@ -2177,7 +2184,10 @@ int HttpDynTME()  //TME.txt
 												     	         }
 												    		 	 if(lifeLora[t_te[i]-1]>0) buf_p[70]='x'; else buf_p[70]=' ';
 												     	         sprintf(pkh," %s%c%c%c%c",&buf_p[50],tt, buf_p[70],buf_p[61],buf_p[62]);
-												     	         a=strlen(pkh); pkh[a++]='%'; pkh[a++]=ww; pkh[a]=0;   pkh+=strlen(pkh);
+												     	         a=strlen(pkh);
+             if(j>=0 && lifeLora[t_te[i]-1] && Var.value[j]==1600){ pkh[a-2]='1'; pkh[a-1]='0'; pkh[a++]='0'; }
+             else pkh[a++]='%';
+             pkh[a++]=ww; pkh[a]=0;   pkh+=strlen(pkh);
 												     	     }
 												  		 else
 												  		 {

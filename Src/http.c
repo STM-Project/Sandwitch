@@ -38,10 +38,13 @@ static int timerParse(const unsigned char *text)
 
 
 #include "http.h"
-static uint8_t loraTestId[8];
+static uint8_t loraTestId[8], loraHumidity;
+static int16_t loraTenths;
 
 static int parseTestId(const char *tail)
 {
+    loraTenths=235;
+    loraHumidity=55;
     if(!strncmp(tail," HTTP/",6)) {
         // Older UI sends no override.
         memcpy(loraTestId,Const.s_Kod[0].val2,8);
@@ -57,6 +60,13 @@ static int parseTestId(const char *tail)
         else if(c>='a' && c<='f') c=c-'a'+10;
         else return 0;
         id[i/2]=(id[i/2]<<4)|c;
+    }
+    if(!strncmp(tail,"&v=",3)){
+        int v,h,end=0;
+        if(sscanf(tail,"&v=%4d&h=%3d%n",&v,&h,&end)!=2 || v < -550 || v>999 || h<0 || h>100) return 0;
+        loraTenths=v;
+        loraHumidity=h;
+        tail+=end;
     }
     if(strncmp(tail," HTTP/",6)) return 0;
     memcpy(loraTestId,id,8);
@@ -196,7 +206,7 @@ void load_page(int page)
             char line[64];
             sprintf(line,"\r\n[LoRa] TEST port=%u type=%u state=%u",port,type,state);
             dbg3(line);
-            if(Lora_Send_Test(port,type,state,loraTestId)) {
+            if(Lora_Send_Test(port,type,state,loraTestId,loraTenths,loraHumidity)) {
                 HttpPagesBuffer[0]="HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nContent-Length: 7\r\nConnection: close\r\n\r\nTX_DONE";
                 HttpPagesBuffer[1]=0;
                 WhichPage=WhichPage_p;

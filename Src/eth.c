@@ -2901,7 +2901,7 @@ for(i=0;i<_Size_te;i++)   //Te
 	 {
 		 if(Const.s_GPIO[t_te[i]-1].val==2)
 		 {
-			 wartTemp_odwrotnie(&buf_p[50],Var.value[j]); if(buf_p[50+1]=='0') buf_p[50+1]=' ';
+			 if(lifeLora[t_te[i]-1]) loraPanelTemp(buf_p+50,Var.value[j]); else wartTemp_odwrotnie(&buf_p[50],Var.value[j]); if(buf_p[50+1]=='0') buf_p[50+1]=' ';
 			 if((Var.value[j]>0x063f)&&(Var.value[j]<0x7FFF)){ buf_p[50+4]=' '; buf_p[50+5]=0; }
 		 	  buf_p[60]='-';
 		 	  buf_p[61]='-';
@@ -2912,7 +2912,7 @@ for(i=0;i<_Size_te;i++)   //Te
 		 }
 		 else if(Const.s_GPIO[t_te[i]-1].val==9)
    	     {
-			 wartTemp_odwrotnie(&buf_p[50],Var.value[j]); if(buf_p[50+1]=='0') buf_p[50+1]=' ';  tt=KolorTemp(j);
+			 if(lifeLora[t_te[i]-1]) loraPanelTemp(buf_p+50,Var.value[j]); else wartTemp_odwrotnie(&buf_p[50],Var.value[j]); if(buf_p[50+1]=='0') buf_p[50+1]=' ';  tt=KolorTemp(j);
    	         j= WyszukajNrCzujkiDlaPortu_2(t_te[i]);
    	         if(j!=-1)
    	         {
@@ -2920,7 +2920,10 @@ for(i=0;i<_Size_te;i++)   //Te
    	         }
 		 	 if(lifeLora[t_te[i]-1]>0) buf_p[70]='x'; else buf_p[70]=' ';
    	         sprintf(pkh," %s%c%c%c%c",&buf_p[50],tt, buf_p[70],buf_p[61],buf_p[62]);
-   	         a=strlen(pkh); pkh[a++]='%'; pkh[a++]=ww; pkh[a]=0;   pkh+=strlen(pkh);
+   	         a=strlen(pkh);
+             if(j>=0 && lifeLora[t_te[i]-1] && Var.value[j]==1600){ pkh[a-2]='1'; pkh[a-1]='0'; pkh[a++]='0'; }
+             else pkh[a++]='%';
+             pkh[a++]=ww; pkh[a]=0;   pkh+=strlen(pkh);
    	     }
 		 else
 		 {

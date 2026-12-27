@@ -155,7 +155,7 @@
 "    if(m===2||m===9){\n"
 "      const k=73+12*p.temp;\n"
 "      text=t.slice(k,k+5)+' \\u00b0C';color=colors[t[k+5]];wireless=t[k+6]==='x';\n"
-"      if(humidity){humidity.textContent=t.slice(k+7,k+10);humidity.style.color=colors[t[k+10]];}\n"
+"      if(humidity){humidity.textContent=t.slice(k+7,k+10).replace(/^100$/,'100%');humidity.style.color=colors[t[k+10]];}\n"
 "    }else if(m===3){\n"
 "      const k=311+10*p.pt;\n"
 "      text=t.slice(k,k+9)+' \\u00b0C';color=colors[t[k+9]];\n"

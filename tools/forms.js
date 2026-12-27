@@ -346,6 +346,8 @@
       <label>Nr ident. odbiornika (16 HEX)<input id="lora-test-id" maxlength="16" autocomplete="off" spellcheck="false"></label>
       <label>Port (1-33)<input id="lora-test-port" type="number" min="1" max="33" value="1"></label>
       <label>Typ ramki<select id="lora-test-type"><option value="1">Temperatura (DS18B20)</option><option value="2">Temp. i wilgotno&#347;&#263; (DHT)</option><option value="5">Zwarcie / rozwarcie</option><option value="4">PK ON/OFF</option></select></label>
+      <label id="lora-test-temp-row">Temperatura (&#176;C)<input id="lora-test-temp" type="number" min="-55" max="99.9" step="0.1" value="23.5"></label>
+      <label id="lora-test-hum-row">Wilgotno&#347;&#263; (%)<input id="lora-test-hum" type="number" min="0" max="100" step="1" value="55"></label>
       <label id="lora-test-state-row">Stan<select id="lora-test-state"><option value="0">OFF / rozwarcie</option><option value="1">ON / zwarcie</option></select></label>
      </div>
      <button type="button" id="lora-test-send">Wy&#347;lij</button><span role="status" id="lora-test-result"></span>
@@ -369,6 +371,10 @@
     sync.parentElement.style.display=rx.value==='1'?'grid':'none';
     if(rx.value!=='1')sync.value='0';
     get('panel').style.display=rx.value==='1'?'block':'none';
+    get('temp-row').style.display=['1','2'].includes(type.value)?'grid':'none';
+    get('hum-row').style.display=type.value==='2'?'grid':'none';
+    get('state').options[0].text=type.value==='5'?'Rozwarcie':'OFF';
+    get('state').options[1].text=type.value==='5'?'Zwarcie':'ON';
     get('state-row').style.display=['4','5'].includes(type.value)?'grid':'none';
     button.disabled=!enabled;
     result.textContent=enabled?'':'Najpierw zapisz ustawienia';
@@ -380,10 +386,17 @@
     if(!/^[a-f0-9]{16}$/i.test(id)){result.textContent='Nr ident. wymaga 16 znakow 0-9, A-F';return}
     const port=Number(get('port').value);
     if(!Number.isInteger(port)||port<1||port>33){result.textContent='Port musi byc 1-33';return}
+    let measurements='';
+    if(type.value==='1'||type.value==='2'){
+     const temp=get('temp'),hum=get('hum');
+     if(!temp.value||!temp.validity.valid){result.textContent='Temperatura od -55 do 99,9 co 0,1';return}
+     if(type.value==='2'&&(!hum.value||!hum.validity.valid)){result.textContent='Wilgotnosc 0-100%, liczba calkowita';return}
+     measurements='&v='+Math.round(temp.valueAsNumber*10)+'&h='+(type.value==='2'?hum.valueAsNumber:0);
+    }
     button.disabled=true;
     result.textContent='Wysylanie...';
     try{
-     const response=await fetch('/loratest?p='+port+'&t='+type.value+'&s='+get('state').value+'&id='+id,{cache:'no-store'});
+     const response=await fetch('/loratest?p='+port+'&t='+type.value+'&s='+get('state').value+'&id='+id+measurements,{cache:'no-store'});
      if(!response.ok || await response.text()!=='TX_DONE')throw Error();
      result.textContent='Wyslano ramke testowa';
     }catch{result.textContent='Blad wysylania'}
