@@ -759,6 +759,8 @@ int WhichPageForGET(char *pt)
     ptr=strstr(pt,"GET /");
     if(ptr && ((!strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/')) || !strncmp(ptr,"GET /firebase",13) || !strncmp(ptr,"GET /modbus",11) || !strncmp(ptr,"GET /micro ",11) || !strncmp(ptr,"GET /micro?",11))){
         irResponse=ir_request(ptr);
+        if(!strncmp(ptr,"GET /ir ",8))
+            dbg3(!strncmp(irResponse,"HTTP/1.0 401",12) ? "\r\n[HTTP] /ir 401\r\n" : "\r\n[HTTP] /ir response\r\n");
         return IR_PAGE;
     }
     if(ptr && !strncmp(ptr,"GET /diag ",10)) return HTTP_RESET_INFO;
@@ -5356,20 +5358,23 @@ static int wifiWait(const char *token, uint32_t timeoutMs)
 
 static int wifiSendPage(void)
 {
+    char closed[] = "0,CLOSED";
+    closed[0] = HttpPort;
+    int waitingSend = 0;
     do
     {
         // Leave the pending one-second recorder tick for modem_uart().
         if(!wifiWait("\r\n>", 500)) goto failed;
+        waitingSend = 1;
         HttpDataSendService();
         if(!wifiWait("\r\nSEND OK", 5000)) goto failed;
+        waitingSend = 0;
         // A slow transfer can span the watchdog period. Feed only on progress.
         HAL_IWDG_Refresh(&hiwdg);
         queueWifiReads(buf_rx2);
         ResumptionReceiveDataFromWifi();
     } while(!HttpCommandSendService());
 
-    char closed[] = "0,CLOSED";
-    closed[0] = HttpPort;
     // All payloads have SEND OK. A lost CLOSED event is not a TX failure.
     wifiWait(closed, 1000);
     queueWifiReads(buf_rx2);
@@ -5377,6 +5382,14 @@ static int wifiSendPage(void)
     return 1;
 
 failed:
+    dbg3(waitingSend ? "\r\n[HTTP] ESP missing SEND OK\r\n" : "\r\n[HTTP] ESP missing prompt\r\n");
+    if(strstr(buf_rx2,closed) || strstr(buf_rx2,"link is not valid\r\n")) {
+        // ESP is responsive, only this socket is gone.
+        queueWifiReads(buf_rx2);
+        li_WifiCipsend[0]=li_WifiCipsend[1]=0;
+        licz_htt=20;
+        return 1;
+    }
     // Socket IDs may be reassigned during ESP recovery. Never replay a
     // pending request against a new client or reuse a partial response.
     memset(HttpReload, 0, sizeof HttpReload);

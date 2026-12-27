@@ -550,13 +550,14 @@ void DrawWindowWE(int x_start, int y_start, int width, int height, char *txt, in
 
 
 
+#include "ui_version.h"
 void DrawImageStart()
 {
 	ST7735_DrawRectangle(0,   0,   ST7735_WIDTH,   ST7735_HEIGHT,   ST7735_COLOR565(0x60,0x60,0x60));
     ST7735_FillRectangle(0+1, 0+1, ST7735_WIDTH-2, ST7735_HEIGHT-2, ST7735_COLOR565(0x20,0x20,0x20));
 
     ST7735_WriteString(72, 10, "STM-Project",   Font_16x26, ST7735_MAGENTA, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString(94, 50, "Sandwitch v1",   Font_11x18, ST7735_WHITE, ST7735_COLOR565(0x20,0x20,0x20));
+    ST7735_WriteString((ST7735_WIDTH - 11 * (sizeof("Sandwitch v" HTTP_UI_VERSION) - 1)) / 2, 50, "Sandwitch v" HTTP_UI_VERSION,   Font_11x18, ST7735_WHITE, ST7735_COLOR565(0x20,0x20,0x20));
 
     // Display test image 128x128 pixel by pixel
   /*  for(int x = 96; x < 96+240-1; x++) {

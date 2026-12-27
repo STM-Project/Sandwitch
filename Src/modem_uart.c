@@ -6437,10 +6437,11 @@ if(email==0){
                 ResumptionReceiveDataFromWifi();
             goto omin_ipd;
         }
-        // A queued GET contains just the request line, without headers.
-        for(int wait = 0; wait < 50 && !strstr(ptr, "\r\n\r\n"); ++wait)
+        // /ir is never queued. A short request line can precede Basic auth.
+        int irGet=getPort && !strncmp(ptr1,"GET /ir",7) && (ptr1[7]==' ' || ptr1[7]=='/');
+        for(int wait=0; wait<(irGet ? 120 : 50) && !strstr(ptr, "\r\n\r\n"); ++wait)
         {
-            if(strstr(ptr, " HTTP/1.1\r\n") && strlen(ptr) < 50) break;
+            if(!irGet && strstr(ptr, " HTTP/1.1\r\n") && strlen(ptr)<50) break;
             HAL_Delay(2);
         }
         delay_funkc[31]=0;    //Test wifi komend¹ AT  czy ok
