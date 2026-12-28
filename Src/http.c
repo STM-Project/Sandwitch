@@ -38,6 +38,7 @@ static int timerParse(const unsigned char *text)
 
 
 #include "http.h"
+#include "packed_html.inc"
 static uint8_t loraTestId[8], loraHumidity;
 static int16_t loraTenths;
 
@@ -1764,22 +1765,44 @@ static const char *formKey(const char *source)
 
 #define CFG_OPEN "<script type=text/plain class=cfg>"
 #define CFG_CLOSE "</script>"
-static void sendChanges(const char *key, const char *source, char *html, int nr)
+// The generator checks the maximum expansion depth. Literal high bytes
+// (including Polish characters) have an empty dictionary entry.
+typedef struct {
+    const unsigned char *next;
+    unsigned char pending[16], depth, packed;
+} HtmlReader;
+
+static unsigned char htmlNext(HtmlReader *r)
 {
+    unsigned char c = r->depth ? r->pending[--r->depth] : *r->next++;
+    if(r->packed) {
+        while(c >= 128 && htmlPairs[c-128][0]) {
+            r->pending[r->depth++] = htmlPairs[c-128][1];
+            c = htmlPairs[c-128][0];
+        }
+    }
+    return c;
+}
+
+static void sendChanges(const char *key, const char *source, char *html, int nr, int packed)
+{
+    HtmlReader reader = {.next=(const unsigned char *)source, .packed=packed};
+    unsigned char original = htmlNext(&reader);
     char delta[768];
     char *p = delta + sprintf(delta, CFG_OPEN "%s", key);
     const char *limit = delta + sizeof(delta) - sizeof(CFG_CLOSE);
     int i = 0;
-    while(source[i])
+    while(original)
     {
         if(!html[i]) goto fallback;
-        if(source[i] == html[i]) { ++i; continue; }
+        if(original == (unsigned char)html[i]) { ++i; original=htmlNext(&reader); continue; }
         if(limit-p < 12) goto fallback;
         p += sprintf(p, ",%d:", i);
-        while(source[i] && source[i] != html[i])
+        while(original && original != (unsigned char)html[i])
         {
             if(limit-p < 2 || !html[i]) goto fallback;
             unsigned char c = html[i++];
+            original=htmlNext(&reader);
             *p++ = "0123456789ABCDEF"[c >> 4];
             *p++ = "0123456789ABCDEF"[c & 15];
         }
@@ -2478,7 +2501,15 @@ char* HttpParser(char*buf,int nr)   //asp
 	ekran_bit|=0x02; delay_funkc[24]=1; //wstrzymuj wyswietlanie tft
 	const char *key = formKey(buf);
     // Render literal template data. Dynamic fragments may already be in place.
-    if(buf != &buf_rx2[_Size_BufWifi]) {
+    int packed = IS_PACKED_HTML(buf);
+    if(packed) {
+        HtmlReader reader = {.next=(const unsigned char *)buf, .packed=1};
+        char *out = &buf_rx2[_Size_BufWifi];
+        for(size_t pos=0; ; ++pos) {
+            if(pos >= _Size_WskFragmentPage) return (char *)Http_PRZEKROCZONO;
+            if(!(out[pos]=htmlNext(&reader))) break;
+        }
+    } else if(buf != &buf_rx2[_Size_BufWifi]) {
         size_t length = strlen(buf);
         if(length >= _Size_WskFragmentPage) return (char *)Http_PRZEKROCZONO;
         memcpy(&buf_rx2[_Size_BufWifi], buf, length+1);
@@ -3828,7 +3859,7 @@ else if(strstr(var,"s_WE_param1")) //SELECT
 
    }while(1);
 
-	if(key) sendChanges(key, buf, &buf_rx2[_Size_BufWifi], nr);
+	if(key) sendChanges(key, buf, &buf_rx2[_Size_BufWifi], nr, packed);
     return &buf_rx2[_Size_BufWifi];
 
 
