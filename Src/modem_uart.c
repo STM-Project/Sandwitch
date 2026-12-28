@@ -1,3 +1,4 @@
+#include "hr2046.h"
 #include "smtps.h"
 /*
  * modem_uart.c
@@ -5463,6 +5464,12 @@ void modem_uart()
 
     TasksRealize();       WpisPortElement();
 #ifdef _LCD_TFT
+    int step = HR2046_Step();
+    if (step) {
+        Const.s_Poz[0].ekran = (Const.s_Poz[0].ekran + _Ile_Ekranow + step) % _Ile_Ekranow;
+        ekran_bit &= ~1;
+        lcdPagePending = 1;
+    }
     // Service HTTP page changes between ticks after the reply releases the buffers.
     if(lcdPagePending && !wsk_1s && !http_wstrz && !ekran_tymczasowy &&
        lcdMayStart(wybor_bitowy,start,Const.s_Lan[0].param,licz_htt,HAL_GetTick()))

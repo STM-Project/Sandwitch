@@ -1,3 +1,4 @@
+#include "hr2046.h"
 #include <string.h>
 #include "smtps.h"
 /**
@@ -330,6 +331,9 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   LcdGpioKonfig();
+#ifdef _LCD_TFT
+  HR2046_Init();
+#endif
 #ifdef _LCD_TFT
   LCD_init();
   LCD_setOrientation(ORIENTATION_LANDSCAPE);
@@ -1664,7 +1668,7 @@ void LoRaGpioKonfig()
 	  TM_GPIO_SetPinLow(GPIOB, GPIO_PIN_6);
 	  //TM_GPIO_SetPinLow(GPIOB, GPIO_PIN_5);
 	  TM_GPIO_SetPinLow(GPIOB, GPIO_PIN_4);
-	  TM_GPIO_SetPinLow(GPIOD, GPIO_PIN_3);
+	  TM_GPIO_SetPinHigh(GPIOD, GPIO_PIN_3);
 }
 
 void convertUnixTimeToDate(uint32_t t)
