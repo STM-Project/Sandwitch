@@ -1956,15 +1956,17 @@ void InitUartWifiHttp(void)
         SendDataToModemWifi("AT\r\n");
         while(HAL_GetTick()-start < deadline)
         {
-            if(strstr(buf_rx2,"\r\nOK\r\n"))
+            if(!strncmp(buf_rx2,"OK\r\n",4) || strstr(buf_rx2,"\r\nOK\r\n"))
             {
                 ResumptionReceiveDataFromWifi();
+                dbg3("\r\n[HTTP] ESP AT OK - bez resetu\r\n");
                 licz_htt=20;
                 return;
             }
             HAL_Delay(2);
         }
     }
+    dbg3("\r\n[HTTP] ESP brak AT OK przez 1200 ms - reset\r\n");
     RstWifi();
 }
 

@@ -5362,26 +5362,56 @@ void SprawdzZadanieGET(void)
 
 // ESP notifications share UART1 with traffic from other browser sockets.
 // A close on a different link must not cancel this response.
-static int wifiWait(const char *token, uint32_t timeoutMs)
+typedef enum {
+    ESP_WAIT, ESP_READY, ESP_CLOSED, ESP_INVALID, ESP_BUSY, ESP_ERROR,
+    ESP_SEND_FAIL, ESP_DISCONNECT, ESP_TIMEOUT
+} EspReply;
+
+// Ignore HTTP data from other sockets, even if it contains AT reply text.
+static EspReply wifiReply(const char *token)
 {
-    char closed[] = "\r\n0,CLOSED";
-    closed[2] = HttpPort;
-    uint32_t start = HAL_GetTick(), nextTimer = 250;
-    for (;;) {
-        // HAL_Delay(2) waits three ticks on this HAL, plus interrupt time.
-        // Unsigned subtraction also works across the tick counter wrap.
-        uint32_t elapsed = HAL_GetTick() - start;
-        if (elapsed >= timeoutMs) return 0;
-        if (strstr(buf_rx2, token)) return 1;
-        if (strstr(buf_rx2, closed) || !strncmp(buf_rx2, closed+2, 8) ||
-            strstr(buf_rx2, "\r\nERROR\r\n") || strstr(buf_rx2, "\r\nSEND FAIL") ||
-            strstr(buf_rx2, "WIFI DISCONNECT\r\n") ||
-            strstr(buf_rx2, "link is not valid\r\n") ||
-            strstr(buf_rx2, "busy p...\r\n") || strstr(buf_rx2, "busy s...\r\n"))
-            return 0;
-        if (elapsed >= nextTimer) {
-            nextTimer = elapsed + 250;
-            if (wybor_bitowy & 0x0400) ObslugaTimer();
+    char closed[] = "0,CLOSED";
+    closed[0] = HttpPort;
+    const char *p = buf_rx2;
+    while(*p) {
+        if(!strncmp(p,"+IPD,",5)) {
+            p += 5;
+            if(!*p || p[1]!=',') return ESP_WAIT;
+            p += 2;
+            unsigned n=0;
+            while(*p>='0' && *p<='9') {
+                n=n*10+(*p++-'0');
+                if(n>65535) return ESP_WAIT;
+            }
+            if(*p++!=':' || strlen(p)<n) return ESP_WAIT;
+            p+=n;
+            continue;
+        }
+        if(!strncmp(p,closed,8)) return ESP_CLOSED;
+        if(!strncmp(p,"link is not valid",17)) return ESP_INVALID;
+        if(!strncmp(p,"WIFI DISCONNECT",15)) return ESP_DISCONNECT;
+        if(!strncmp(p,"SEND FAIL",9)) return ESP_SEND_FAIL;
+        if(!strncmp(p,"ERROR",5)) return ESP_ERROR;
+        if(!strncmp(p,"busy ",5)) return ESP_BUSY;
+        if(!strncmp(p,token,strlen(token))) return ESP_READY;
+        p=strchr(p,'\n');
+        if(!p) break;
+        ++p;
+    }
+    return ESP_WAIT;
+}
+
+static EspReply wifiWait(const char *token, uint32_t timeoutMs)
+{
+    uint32_t start=HAL_GetTick(), nextTimer=250;
+    for(;;) {
+        EspReply reply=wifiReply(token);
+        if(reply!=ESP_WAIT) return reply;
+        uint32_t elapsed=HAL_GetTick()-start;
+        if(elapsed>=timeoutMs) return ESP_TIMEOUT;
+        if(elapsed>=nextTimer) {
+            nextTimer=elapsed+250;
+            if(wybor_bitowy & 0x0400) ObslugaTimer();
         }
         HAL_Delay(2);
     }
@@ -5391,14 +5421,17 @@ static int wifiSendPage(void)
 {
     char closed[] = "0,CLOSED";
     closed[0] = HttpPort;
+    EspReply reply;
     int waitingSend = 0;
     do
     {
         // Leave the pending one-second recorder tick for modem_uart().
-        if(!wifiWait("\r\n>", 500)) goto failed;
+        reply=wifiWait(">",1500);
+        if(reply!=ESP_READY) goto failed;
         waitingSend = 1;
         HttpDataSendService();
-        if(!wifiWait("\r\nSEND OK", 5000)) goto failed;
+        reply=wifiWait("SEND OK",5000);
+        if(reply!=ESP_READY) goto failed;
         waitingSend = 0;
         // A slow transfer can span the watchdog period. Feed only on progress.
         HAL_IWDG_Refresh(&hiwdg);
@@ -5413,14 +5446,36 @@ static int wifiSendPage(void)
     return 1;
 
 failed:
-    dbg3(waitingSend ? "\r\n[HTTP] ESP missing SEND OK\r\n" : "\r\n[HTTP] ESP missing prompt\r\n");
-    if(strstr(buf_rx2,closed) || strstr(buf_rx2,"link is not valid\r\n")) {
-        // ESP is responsive, only this socket is gone.
+    {
+        static const char *const reason[] = {
+            "WAIT","READY","CLOSED","invalid link","busy","ERROR",
+            "SEND FAIL","WIFI DISCONNECT","timeout"
+        };
+        char msg[80];
+        snprintf(msg,sizeof msg,"\r\n[HTTP] ESP link=%c %s: %s\r\n",
+                 HttpPort,waitingSend ? "SEND OK" : "prompt",reason[reply]);
+        dbg3(msg);
+    }
+    if(reply==ESP_CLOSED || reply==ESP_INVALID || reply==ESP_ERROR ||
+       reply==ESP_SEND_FAIL || reply==ESP_BUSY) {
+        // Never repeat a partial HTTP response. Close only the failed link.
         queueWifiReads(buf_rx2);
+        if(reply!=ESP_CLOSED && reply!=ESP_INVALID) {
+            if(reply==ESP_BUSY) HAL_Delay(100);
+            if(wifiReply(closed)!=ESP_CLOSED) {
+                ResumptionReceiveDataFromWifi();
+                sprintf(buf_p,"AT+CIPCLOSE=%c\r\n",HttpPort);
+                SendDataToModemWifi(buf_p);
+                EspReply end=wifiWait(closed,1000);
+                if(end!=ESP_CLOSED && end!=ESP_INVALID) goto recover;
+                queueWifiReads(buf_rx2);
+            }
+        }
         li_WifiCipsend[0]=li_WifiCipsend[1]=0;
         licz_htt=20;
         return 1;
     }
+recover:
     // Socket IDs may be reassigned during ESP recovery. Never replay a
     // pending request against a new client or reuse a partial response.
     memset(HttpReload, 0, sizeof HttpReload);
