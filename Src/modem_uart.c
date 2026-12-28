@@ -6152,7 +6152,7 @@ if(email==0){
 #else
     strcpy((char *)Const.s_Lan[0].ip, (char *)buf_p);
     if(strcmp((char *)buf_p,"0.0.0.0")) {
-        sprintf(&buf_p[100],"WiFi IP: %s",buf_p);
+        sprintf(&buf_p[100],"WiFi: %s",buf_p);
         lcd_tft(&buf_p[100],ST7735_WHITE);
     } else {
         lcd_tft("WiFi: brak IP",ST7735_RED);
@@ -6334,8 +6334,8 @@ if(email==0){
 
 #ifdef _LCD_TFT
          if(Const.s_Lan[0].param & 0x04) {
-             char joining[52];
-             snprintf(joining,sizeof joining,"Lacze: %.40s",Const.s_Wifi[0].ssid);
+             char joining[56];
+             snprintf(joining,sizeof joining,"WiFi: %.44s",Const.s_Wifi[0].ssid);
              lcd_tft(joining,ST7735_YELLOW);
          }
 #endif
