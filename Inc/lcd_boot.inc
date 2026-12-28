@@ -1,6 +1,7 @@
 // Retained SRAM, outside .bss. No Flash writes or LCD access in exception handlers.
 #ifdef _LCD_TFT
 void LCD_init(void);
+void LCD_show(void);
 void LCD_setOrientation(uint8_t orientation);
 void DrawImageStart(void);
 static volatile uint32_t bootRecord __attribute__((section(".fault_record")));

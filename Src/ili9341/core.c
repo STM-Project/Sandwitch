@@ -137,6 +137,10 @@ void dmaFill16(uint16_t color, uint32_t n) {
 void LCD_exitStandby() {
     dmaSendCmd(LCD_SLEEP_OUT);
     HAL_Delay(150);
+}
+
+// Keep GRAM hidden only on cold start, until the splash is complete.
+void LCD_show(void) {
     dmaSendCmd(LCD_DISPLAY_ON);
 }
 void LCD_setOrientation(uint8_t o) {

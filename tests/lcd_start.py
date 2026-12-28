@@ -38,6 +38,8 @@ void dmaSendCmd(uint8_t c){
 int main(void){
     LCD_init();
     LCD_setOrientation(ORIENTATION_LANDSCAPE);
+    assert(!enabled);
+    LCD_show();
     assert(enabled && !selected && screen_width==320 && screen_height==240);
 }
 '''
@@ -48,7 +50,7 @@ with tempfile.TemporaryDirectory() as tmp:
 print('ILI9341 startup timing, pixel format and orientation OK')
 
 main = Path('Src/main.c').read_text(encoding='latin1').split('int main(void)',1)[1]
-assert main.index('MX_GPIO_Init();') < main.index('LCD_init();') < main.index('DrawImageStart();') < main.index('MX_DMA_Init();')
+assert main.index('MX_GPIO_Init();') < main.index('LCD_init();') < main.index('DrawImageStart();') < main.index('LCD_show();') < main.index('MX_DMA_Init();')
 assert main.index('bootStage(0);') < main.index('ir_learn_service();')
 trace = r'''
 #include <stdint.h>

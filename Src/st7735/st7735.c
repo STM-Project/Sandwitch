@@ -337,6 +337,60 @@ void ST7735_FillRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16
 }
 
 
+
+// Each tile contains at most three opaque strings. Paint them directly,
+// then fill only the uncovered bands, without a blank intermediate tile.
+typedef struct { uint16_t left, top, right, bottom; } LcdBox;
+typedef struct { LcdBox text[6]; unsigned count; } LcdTile;
+
+static void tileText(LcdTile *tile, uint16_t x, uint16_t y, const char *s,
+                     int font, uint16_t fg, uint16_t bg)
+{
+    const GlyphRange *face = &ranges[font-1];
+    // Mirror WriteString's wrap rule, including the skipped leading space.
+    unsigned col=x, row=y;
+    for (const char *c=s; *c; ++c) {
+        if (col+face->width >= ST7735_WIDTH) {
+            col=0;
+            row+=face->height;
+            if (row+face->height >= ST7735_HEIGHT) break;
+            if (*c==' ') continue;
+        }
+        LcdBox *last=tile->count ? &tile->text[tile->count-1] : NULL;
+        if (last && last->right==col && last->top==row && last->bottom==row+face->height)
+            last->right+=face->width;
+        else if (tile->count < sizeof tile->text / sizeof tile->text[0])
+            tile->text[tile->count++]=(LcdBox){col,row,col+face->width,row+face->height};
+        col+=face->width;
+    }
+    ST7735_WriteString(x,y,s,font,fg,bg);
+}
+
+static void tileBackground(const LcdTile *tile, int x, int y, int w, int h)
+{
+    const int right=x+w-1, bottom=y+h-1;
+    for (int top=y+1; top<bottom;) {
+        int end=bottom;
+        for (int left=x+1; left<right;) {
+            int next=right, covered=left;
+            for (unsigned i=0; i<tile->count; ++i) {
+                LcdBox b=tile->text[i];
+                if (b.top>top && b.top<end) end=b.top;
+                if (b.bottom>top && b.bottom<end) end=b.bottom;
+                if (top<b.top || top>=b.bottom) continue;
+                if (b.left>left && b.left<next) next=b.left;
+                if (b.left<=left && b.right>covered) covered=b.right;
+            }
+            if (covered>left) left=covered;
+            else {
+                ST7735_FillRectangle(left,top,next-left,end-top,ST7735_COLOR565(0x20,0x20,0x20));
+                left=next;
+            }
+        }
+        top=end;
+    }
+}
+
 uint32_t DrawWindowTempBig(int x_start, int y_start, int width, int height, char *temp, int fontcolor, char *info)
 {
 	uint32_t xout,yout;
@@ -345,17 +399,18 @@ uint32_t DrawWindowTempBig(int x_start, int y_start, int width, int height, char
 	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
 	else   j= (width-7*len)/2;
 	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
+    LcdTile tile={0};
     xout= x_start+(width-32*strlen(temp))/2;
     yout= y_start+8;
 
     if(temp[4]=='%') temp[3]=0;
-    ST7735_WriteString(xout    , yout,        temp,  Font_32x64, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout    , yout,        temp,  Font_32x64, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
 
-    if(temp[4]=='%'){    buf_p[80]='%';buf_p[81]=0; ST7735_WriteString(xout+125, yout+35, &buf_p[80],   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));  }
-    else                                            ST7735_WriteString(xout+175, yout+35, "`C",   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
+    if(temp[4]=='%'){    buf_p[80]='%';buf_p[81]=0; tileText(&tile, xout+125, yout+35, &buf_p[80],   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));  }
+    else                                            tileText(&tile, xout+175, yout+35, "`C",   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
 
-    ST7735_WriteString(x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileBackground(&tile,x_start,y_start,width,height);
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
 }
 
@@ -367,14 +422,15 @@ uint32_t DrawWindowTempBigPt(int x_start, int y_start, int width, int height, ch
 	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
 	else   j= (width-7*len)/2;
 	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
+    LcdTile tile={0};
     xout= x_start+(width-32*strlen(temp))/2;
     yout= y_start+8;
 
-    ST7735_WriteString(xout    , yout,        temp,  Font_32x64, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString(xout+145, yout+35, "`C",   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout    , yout,        temp,  Font_32x64, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout+145, yout+35, "`C",   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
 
-    ST7735_WriteString(x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileBackground(&tile,x_start,y_start,width,height);
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
 }
 
@@ -386,17 +442,18 @@ uint32_t DrawWindowTempSmall(int x_start, int y_start, int width, int height, ch
 	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
 	else   j= (width-7*len)/2;
 	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
+    LcdTile tile={0};
     xout= x_start+(width-11*strlen(temp))/2;
     yout= y_start+1;
 
     if(temp[4]=='%') temp[3]=0;
-    ST7735_WriteString(xout    , yout,        temp,  Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout    , yout,        temp,  Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
 
-    if(temp[4]=='%'){    buf_p[80]='%';buf_p[81]=0; ST7735_WriteString(xout+38, yout+6, &buf_p[80],   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));  }
-    else                                            ST7735_WriteString(xout+60, yout+6, "`C",   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
+    if(temp[4]=='%'){    buf_p[80]='%';buf_p[81]=0; tileText(&tile, xout+38, yout+6, &buf_p[80],   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));  }
+    else                                            tileText(&tile, xout+60, yout+6, "`C",   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
 
-    ST7735_WriteString(x_start+j,     y_start+height-11, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, x_start+j,     y_start+height-11, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileBackground(&tile,x_start,y_start,width,height);
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
 
 }
@@ -408,11 +465,12 @@ uint32_t DrawWindowTempSmallZegar(int x_start, int y_start, int width, int heigh
 	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
 	else   j= (width-7*len)/2;
 	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
+    LcdTile tile={0};
     xout= x_start+(width-11*strlen(temp))/2;
     yout= y_start+1;
-    ST7735_WriteString(xout    , yout,        temp,  Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString(x_start+j,     y_start+height-11, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout    , yout,        temp,  Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, x_start+j,     y_start+height-11, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileBackground(&tile,x_start,y_start,width,height);
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
 
 }
@@ -424,14 +482,15 @@ uint32_t DrawWindowTempSmallPt(int x_start, int y_start, int width, int height, 
 	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
 	else   j= (width-7*len)/2;
 	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
+    LcdTile tile={0};
     xout= x_start+(width-11*strlen(temp))/2;
     yout= y_start+1;
 
-    ST7735_WriteString(xout    , yout,        temp,  Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString(xout+49, yout+6, "`C",   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout    , yout,        temp,  Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout+49, yout+6, "`C",   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
 
-    ST7735_WriteString(x_start+j,     y_start+height-11, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, x_start+j,     y_start+height-11, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileBackground(&tile,x_start,y_start,width,height);
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
 
 }
@@ -446,9 +505,10 @@ void DrawWindowWESmall(int x_start, int y_start, int width, int height, char *tx
 	  if(11*strlen(txt)>width-2*5){ buf_p1[(width-2*5)/11-1]=0; j1=2+3; }
 	  else   j1= (width-2*5-11*len1)/2;
     ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString(x_start+j1 ,   y_start+1,        buf_p1,             Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString(x_start+j,   y_start+height-11, buf_p, Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    LcdTile tile={0};
+    tileText(&tile, x_start+j1 ,   y_start+1,        buf_p1,             Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, x_start+j,   y_start+height-11, buf_p, Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileBackground(&tile,x_start,y_start,width,height);
 }
 
 
@@ -461,17 +521,18 @@ uint32_t DrawWindowTemp(int x_start, int y_start, int width, int height, char *t
 	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
 	else   j= (width-7*len)/2;
 	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
+    LcdTile tile={0};
      xout= x_start+(width-16*strlen(temp))/2;
      yout= y_start+8;
 
     if(temp[4]=='%') temp[3]=0;
-    ST7735_WriteString(xout    , yout,        temp,  Font_16x26, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout    , yout,        temp,  Font_16x26, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
 
-    if(temp[4]=='%'){    buf_p[80]='%';buf_p[81]=0; ST7735_WriteString(xout+58, yout+6, &buf_p[80],   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));  }
-    else                                            ST7735_WriteString(xout+85, yout+6, "`C",   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
+    if(temp[4]=='%'){    buf_p[80]='%';buf_p[81]=0; tileText(&tile, xout+58, yout+6, &buf_p[80],   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));  }
+    else                                            tileText(&tile, xout+85, yout+6, "`C",   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
 
-    ST7735_WriteString(x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileBackground(&tile,x_start,y_start,width,height);
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
 }
 
@@ -483,14 +544,15 @@ uint32_t DrawWindowTempPt(int x_start, int y_start, int width, int height, char 
 	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
 	else   j= (width-7*len)/2;
 	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
+    LcdTile tile={0};
      xout= x_start+(width-16*strlen(temp))/2;
      yout= y_start+8;
 
-    ST7735_WriteString(xout    , yout,        temp,  Font_16x26, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString(xout+70, yout+6, "`C",   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout    , yout,        temp,  Font_16x26, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, xout+70, yout+6, "`C",   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
 
-    ST7735_WriteString(x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileBackground(&tile,x_start,y_start,width,height);
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
 }
 
@@ -548,9 +610,10 @@ void DrawWindowWE(int x_start, int y_start, int width, int height, char *txt, in
 		if(11*strlen(txt)>width-2*5){ buf_p1[(width-2*5)/11-1]=0; j1=2+3; }
 		else   j1= (width-2*5-11*len1)/2;
     ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    ST7735_FillRectangle(x_start+1, y_start+1, width-2, height-2, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString(x_start+j1 ,   y_start+9,  buf_p1,   Font_11x18, fontcolor1, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString(x_start+j,    y_start+height-15, buf_p, Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    LcdTile tile={0};
+    tileText(&tile, x_start+j1 ,   y_start+9,  buf_p1,   Font_11x18, fontcolor1, ST7735_COLOR565(0x20,0x20,0x20));
+    tileText(&tile, x_start+j,    y_start+height-15, buf_p, Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
+    tileBackground(&tile,x_start,y_start,width,height);
 }
 
 

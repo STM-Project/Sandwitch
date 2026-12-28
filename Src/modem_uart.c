@@ -5094,7 +5094,7 @@ void RstWifi(void)
     wybor_bitowy &= ~0x8000;
     delay_funkc[4]=delay_funkc[21]=delay_funkc[31]=0;
 #ifdef _LCD_TFT
-    ST7735_FillScreen(ST7735_BLACK);
+    // DrawImageStart covers the whole panel.
     DrawImageStart();
     YlcdWpis=41;
     ekran_bit&=~0x01;

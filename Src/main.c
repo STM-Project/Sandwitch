@@ -334,6 +334,7 @@ int main(void)
   LCD_init();
   LCD_setOrientation(ORIENTATION_LANDSCAPE);
   DrawImageStart();
+  LCD_show();
   YlcdWpis=41;
   unsigned previous=interruptedStage();
 #endif
