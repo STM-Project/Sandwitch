@@ -277,7 +277,7 @@ div { margin: 20px; }\x0D\x0A\
     color: #000000;\x0D\x0A\
     text-decoration: none;\x0D\x0A\
 }\x0D\x0A\
-.menu li ul {\x0D\x0A\
+.menu li ul {border-radius:0 7px 7px 7px;max-height:calc(100dvh - 80px);overflow:auto;\x0D\x0A\
     background: #e0e0e0;\x0D\x0A\
     border-left: 2px solid #a80329;\x0D\x0A\
     border-right: 2px solid #a80329;\x0D\x0A\
@@ -291,7 +291,7 @@ div { margin: 20px; }\x0D\x0A\
     z-index: 100;\x0D\x0A\
     \x0D\x0A\
 }\x0D\x0A\
-.menu li:hover ul {\x0D\x0A\
+.menu:not(.blue) small{display:block;text-align:center;font:14px/36px Arial;color:#222;white-space:nowrap}.menu li:hover ul {\x0D\x0A\
     display: block;\x0D\x0A\
 }\x0D\x0A\
 .menu li li {\x0D\x0A\
@@ -313,7 +313,7 @@ div { margin: 20px; }\x0D\x0A\
     opacity: 1.0;\x0D\x0A\
     filter: alpha(opacity=100);\x0D\x0A\
 }\x0D\x0A\
-.menu #current {\x0D\x0A\
+.menu #current {border-radius:7px;\x0D\x0A\
     background: url(data:image/gif;base64,R0lGODlhAQArAJEAALk1VHsMJqgDKQAAACH5BAAAAAAALAAAAAABACsAAAIHFISpy+0aCgA7) top left repeat-x;\x0D\x0A\
     color: #ffffff;\x0D\x0A\
 }\x0D\x0A\
