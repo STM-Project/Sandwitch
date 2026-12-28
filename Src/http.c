@@ -1124,21 +1124,10 @@ char *HttpPortRows(int *cursor)
         const unsigned char *name = Const.s_GPIO[p-1].nazwa;
         const unsigned char *second = NULL;
         int mode = Const.s_GPIO[p-1].val;
-        if(WhichPage == 6)
+        if(WhichPage == 6 && mode == 9)
         {
-            if(wy >= 0 && (mode == 0 || mode == 8 || mode == 10 || mode == 11))
-                name = Const.s_PK[wy].nazwa;
-            if(we >= 0 && (mode == 4 || mode == 13)) name = Const.s_WE[we].nazwa;
-            if(mode == 2 || mode == 3 || mode == 9)
-            {
-                int sensor = WyszukajNrCzujkiDlaPortu(p);
-                if(sensor >= 0) name = Const.s_Czujki[sensor].nazwa;
-                if(mode == 9)
-                {
-                    sensor = WyszukajNrCzujkiDlaPortu_2(p);
-                    if(sensor >= 0) second = Const.s_Czujki[sensor].nazwa;
-                }
-            }
+            int sensor = WyszukajNrCzujkiDlaPortu_2(p);
+            if(sensor >= 0) second = Const.s_Czujki[sensor].nazwa;
         }
         out = portText(out, name, 30);
         out = portText(out, wy < 0 ? NULL : Const.s_PK[wy].nazwa_on, 20);
