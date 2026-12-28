@@ -254,11 +254,11 @@ static const GlyphRange ranges[] = {
     {0, 7, 10, 95}, {95, 11, 18, 95}, {190, 16, 26, 95}, {285, 32, 64, 32}
 };
 
-static void ST7735_WriteChar(uint16_t x, uint16_t y, unsigned char ch,
-                             const GlyphRange *face, uint16_t color, uint16_t bgcolor)
+static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
+                             const GlyphRange *face, uint16_t color, uint16_t bgcolor, unsigned visibleWidth)
 {
     // Stream all rows of this glyph into one controller window.
-    ST7735_SetAddressWindow(x, y, x+face->width-1, y+face->height-1);
+    ST7735_SetAddressWindow(x, y, x+visibleWidth-1, y+face->height-1);
     HAL_GPIO_WritePin(ST7735_DC_GPIO_Port, ST7735_DC_Pin, GPIO_PIN_SET);
     unsigned glyph = ch - 32u;
     if(glyph >= face->count) glyph = 0;
@@ -275,12 +275,18 @@ static void ST7735_WriteChar(uint16_t x, uint16_t y, unsigned char ch,
             bits = face->width == 32 ? largeRow[row] : (uint32_t)smallRow[row] << 16;
         }
         --repeat;
-        for(unsigned j=0; j<face->width; ++j) {
+        for(unsigned j=0; j<visibleWidth; ++j) {
             uint16_t pixel = ((bits << j) & 0x80000000u) ? color : bgcolor;
             SPI_Transmit(pixel >> 8);
             SPI_Transmit(pixel & 0xff);
         }
     }
+}
+
+static void ST7735_WriteChar(uint16_t x, uint16_t y, unsigned char ch,
+                             const GlyphRange *face, uint16_t color, uint16_t bgcolor)
+{
+    ST7735_WriteCharClipped(x,y,ch,face,color,bgcolor,face->width);
 }
 
 void ST7735_WriteString(uint16_t x, uint16_t y, const char* str, int nr_font, uint16_t color, uint16_t bgcolor)
@@ -597,8 +603,10 @@ static void lcd_log_line(const char *text, uint16_t color)
     const GlyphRange *face=&ranges[Font_11x18-1];
     ST7735_FillRectangle(1,YlcdWpis,ST7735_WIDTH-2,face->height,bg);
     ST7735_Select();
-    while(*text && x+face->width<=ST7735_WIDTH-3) {
-        ST7735_WriteChar(x,YlcdWpis,*text++,face,color,bg);
+    while(*text && x<ST7735_WIDTH-3) {
+        unsigned width=ST7735_WIDTH-3-x;
+        if(width>face->width) width=face->width;
+        ST7735_WriteCharClipped(x,YlcdWpis,*text++,face,color,bg,width);
         x+=face->width;
     }
     ST7735_Unselect();
