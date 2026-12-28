@@ -4385,8 +4385,9 @@ char *CGI_Wpis2(char *ptr1, char *zm, const char *lanValue)
 
     	  //if((Const.s_GPIO[m].val!=0)&&(Var.gpio[m]==0)){   Const.s_WY[0].val&=~(1<<m);  }
           resetPortDelay(m);
+          Wybierz_Tryb_Portu(m+1);
+          // A PWM/ETR conflict can reject the requested mode.
           Var.gpio[m]=Const.s_GPIO[m].val;
-    	  Wybierz_Tryb_Portu(m+1);
 
         /*
     	  if(m==ddo-1)   //TIM4 i TIM3  obsluguje ETR i PWM  jedno musi wykluczac drugi

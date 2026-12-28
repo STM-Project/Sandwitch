@@ -110,6 +110,14 @@ static void MX_TIM1_ETR_Init__moj(void)
 
 static void MX_TIM3_ETR_Init__moj(void)
 {
+      // Stop the shared PWM channel and discard its internal clock setup.
+      __HAL_RCC_TIM3_CLK_ENABLE();
+      CLEAR_BIT(TIM3->CCER, TIM_CCER_CC2E);
+      CLEAR_BIT(TIM3->CR1, TIM_CR1_CEN);
+      __HAL_RCC_TIM3_FORCE_RESET();
+      __HAL_RCC_TIM3_RELEASE_RESET();
+      __HAL_TIM_RESET_HANDLE_STATE(&htim3);
+
 
 	  Set_input(GPIOD,GPIO_PIN_2);
 
@@ -156,6 +164,14 @@ static void MX_TIM3_ETR_Init__moj(void)
 
 static void MX_TIM4_ETR_Init__moj(void)
 {
+      // Stop the shared PWM channel and discard its internal clock setup.
+      __HAL_RCC_TIM4_CLK_ENABLE();
+      CLEAR_BIT(TIM4->CCER, TIM_CCER_CC4E);
+      CLEAR_BIT(TIM4->CR1, TIM_CR1_CEN);
+      __HAL_RCC_TIM4_FORCE_RESET();
+      __HAL_RCC_TIM4_RELEASE_RESET();
+      __HAL_TIM_RESET_HANDLE_STATE(&htim4);
+
 
 	  Set_input(GPIOE,GPIO_PIN_0);
 
