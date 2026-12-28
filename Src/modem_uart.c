@@ -6113,7 +6113,8 @@ if(email==0){
   if(ptr=strstr(&buf_rx2[0],"+CIFSR:"))
   {
 	  if(licz_htt==5)
-	  {   if((ekran_bit&0x01)>0){ ekran_bit&=~0x01;  DrawImageStart(); YlcdWpis=41; }
+	  {   // Preserve already displayed Ethernet/GSM startup confirmations.
+          ekran_bit&=~0x01;
 		  if(ptr=strstr(&buf_rx2[0],"+CIFSR:STAIP"))
 		  {
 			  HAL_Delay(200);

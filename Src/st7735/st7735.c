@@ -589,7 +589,7 @@ void DrawInfoE(char *txt)
 
 }
 
-void lcd_tft(char *txt, int color)
+void lcd_ethernet_init(void)
 {
 	if(YlcdWpis==41)
 	{
@@ -603,29 +603,36 @@ void lcd_tft(char *txt, int color)
 		   (ETHADDRESS[5]==enc28j60Read(MAADR0))  )
 		{
 			 sprintf(buf_p,"LAN: %s",Const.s_Lan[1].ip);
-			 ST7735_WriteString(20, YlcdWpis, buf_p,   Font_11x18, ST7735_COLOR565(0xAA,0xAA,0xAA), ST7735_COLOR565(0x20,0x20,0x20));
+			 ST7735_WriteString(0, YlcdWpis, buf_p,   Font_11x18, ST7735_COLOR565(0xAA,0xAA,0xAA), ST7735_COLOR565(0x20,0x20,0x20));
 			 YlcdWpis+=20;
 			   sprintf(buf_p,"LAN: port %s",Const.s_Lan[1].port);
-			   ST7735_WriteString(20, YlcdWpis, buf_p,   Font_11x18, ST7735_COLOR565(0xAA,0xAA,0xAA), ST7735_COLOR565(0x20,0x20,0x20));
+			   ST7735_WriteString(0, YlcdWpis, buf_p,   Font_11x18, ST7735_COLOR565(0xAA,0xAA,0xAA), ST7735_COLOR565(0x20,0x20,0x20));
 			   YlcdWpis+=20;
 		}
 		else
 		{
-			ST7735_WriteString(20, YlcdWpis, "LAN: ERROR",   Font_11x18, ST7735_RED, ST7735_COLOR565(0x20,0x20,0x20));
+			ST7735_WriteString(0, YlcdWpis, "LAN: ERROR",   Font_11x18, ST7735_RED, ST7735_COLOR565(0x20,0x20,0x20));
 		    YlcdWpis+=20;
 		}
 	}
-	ST7735_WriteString(20, YlcdWpis, txt,   Font_11x18, color, ST7735_COLOR565(0x20,0x20,0x20));
+}
+
+void lcd_tft(char *txt, int color)
+{
+    lcd_ethernet_init();
+    if(YlcdWpis+18 > ST7735_HEIGHT) {
+        EraseImageStart();
+        YlcdWpis=41;
+    }
+	ST7735_WriteString(0, YlcdWpis, txt,   Font_11x18, color, ST7735_COLOR565(0x20,0x20,0x20));
 	YlcdWpis+=20;
 }
 
 void EraseImageStart()
 {
-    ST7735_WriteString(94, 50, "            ",   Font_11x18, ST7735_WHITE, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_FillRectangle(96, 99, 128, 128, ST7735_COLOR565(0x20,0x20,0x20));
+    // Clear the entire log area, including the centered version string.
+    ST7735_FillRectangle(0, 41, ST7735_WIDTH, ST7735_HEIGHT-41, ST7735_COLOR565(0x20,0x20,0x20));
 }
-
-
 
 void ST7735_FillScreen(uint16_t color) {
     ST7735_FillRectangle(0, 0, ST7735_WIDTH, ST7735_HEIGHT, color);

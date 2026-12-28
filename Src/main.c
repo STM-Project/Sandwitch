@@ -290,6 +290,7 @@ void loop() {
   * @retval None
   */
 void LcdGpioKonfig(void);
+void lcd_ethernet_init(void);
 #include "lcd_boot.inc"
 
 int main(void)
@@ -528,6 +529,9 @@ int main(void)
 			netstackInit(IPADDRESS, NETMASK, GATEWAY);     ip_addr_dest=GATEWAY;
 		  	enc28j60RegDump();
 		  	dbg3("\r\nKoniec init_ENC28 \r\n");
+#ifdef _LCD_TFT
+            lcd_ethernet_init();
+#endif
 
 		  for(i=0; i<HTTP_task_LEN; i++)  replay_packet[i]=200;
 		  //dhcpInit();
