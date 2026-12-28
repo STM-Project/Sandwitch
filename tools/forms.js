@@ -279,12 +279,18 @@
    field('hist').defaultValue=hysteresis;
    field('czas_reak').defaultValue=delay;
    const sensor=field('seltempwilg');
+   const units=['prog','hist'].map(key=>field(key).nextElementSibling);
+   function updateUnits(){
+    for(const unit of units)unit.textContent=sensor.value.startsWith('W')?'%':'\u00b0C';
+   }
+   sensor.addEventListener('change',updateUnits);
    sensor.replaceChildren(...[0,...ports.map(Number)].map(code=>{
     const port=code&127;
     const prefix=code&128?'W':'T';
     const label=code&128?'Wilgot. port ':'Temp. port ';
     return new Option(port?label+port:' ---- ',prefix+String(port).padStart(2,'0'),+selected===code,+selected===code);
    }));
+   updateUnits();
   }
   let draw=false,matrix;
   for(const node of nodes){

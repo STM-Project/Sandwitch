@@ -42,8 +42,8 @@ v_seltempwilg                                          \x0D\x0A\
                                                        \x0D\x0A\
  </select></div></td></tr></table>\x0D\x0A\
   <font class=\"css-font-style2\">Dla portu nr </font><font size=\"5\" color=\"#eeeeee\" id=\"n_s_Term_nr_wy_000\">00</font><br><br>\x0D\x0A\
-  <font class=\"css-font-style2\">Prog &nbsp;on-off</font><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Term_prog_000\" size=\"5\" maxlength=\"5\" value=\"+00.0\"  onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">°C (x@)</font><br>\x0D\x0A\
-  <font class=\"css-font-style2\">Histereza</font><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Term_hist_000\" size=\"5\" maxlength=\"5\" value=\"+00.0\" onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">°C (x@)</font><br>\x0D\x0A\
+  <font class=\"css-font-style2\">Prog &nbsp;on-off</font><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Term_prog_000\" size=\"5\" maxlength=\"5\" value=\"+00.0\"  onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">&deg;C</font><br>\x0D\x0A\
+  <font class=\"css-font-style2\">Histereza</font><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Term_hist_000\" size=\"5\" maxlength=\"5\" value=\"+00.0\" onkeypress=\"return maskujKlawisze(event, '+-.0123456789');\"><font class=\"css-font-style2\">&deg;C</font><br>\x0D\x0A\
   <font class=\"css-font-style2\">Czas zwloki</font><input type=\"text\" class=\"textbox\" style=\"width:50px;\" name=\"n_s_Term_czas_reak_000\" size=\"5\" maxlength=\"5\" value=\"00:00\"  onkeypress=\"return maskujKlawisze(event, ':0123456789');\"><font class=\"css-font-style2\">m:s</font><br>\x0D\x0A\
 </div></div>\x0D\x0A\
 ";
