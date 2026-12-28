@@ -1,5 +1,6 @@
 #include "stm32f1xx_hal.h"
 #include "hr2046.h"
+#include "session_log.h"
 
 #define PEN GPIO_PIN_12
 #define CS GPIO_PIN_13
@@ -7,6 +8,7 @@
 #define DIN GPIO_PIN_4
 #define DOUT GPIO_PIN_5
 #define HORIZONTAL 0xD0u /* X, 12 bits, differential, PENIRQ enabled after conversion */
+#define VERTICAL 0x90u
 static volatile uint8_t pressed;
 
 void HR2046_Init(void)
@@ -32,7 +34,7 @@ void EXTI15_10_IRQHandler(void)
 {
     if (EXTI->PR & PEN) {
         EXTI->PR = PEN;
-        pressed = 1;
+        pressed = 2;
     }
 }
 
@@ -41,9 +43,9 @@ static void halfClock(void)
     for (volatile unsigned i=0; i<6; ++i) __NOP();
 }
 
-static int readX(void)
+static int readAxis(unsigned cmd)
 {
-    unsigned cmd = HORIZONTAL, raw = 0;
+    unsigned raw = 0;
     for (unsigned i=0; i<24; ++i) {
         GPIOB->BSRR = (cmd & 128) ? DIN : ((uint32_t)DIN << 16);
         cmd <<= 1;
@@ -57,42 +59,80 @@ static int readX(void)
 }
 
 /* Called only between LCD and radio transactions in the foreground. */
-static int position(void)
+static int axis(unsigned cmd, int *value)
 {
-    if (!(GPIOE->ODR & GPIO_PIN_1) || !(GPIOD->ODR & GPIO_PIN_3)) return -1;
-    GPIOB->BRR = CLK;
-    GPIOE->BRR = CS;
-    halfClock();
-    readX(); /* discard settling sample */
-    int a = readX(), b = readX(), c = readX();
-    halfClock();
-    GPIOE->BSRR = CS;
-    halfClock();
-    if (a < 40 || a > 4055 || b-a > 120 || a-b > 120 ||
-        c-a > 120 || a-c > 120 || (GPIOE->IDR & PEN)) return -1;
-    return (a+b+c)/3;
+    readAxis(cmd); /* discard first conversion after switching axis */
+    int a = readAxis(cmd), b = readAxis(cmd), c = readAxis(cmd);
+    *value = (a+b+c)/3;
+    return a >= 40 && a <= 4055 && b-a <= 120 && a-b <= 120 &&
+           c-a <= 120 && a-c <= 120;
 }
 
 int HR2046_Step(void)
 {
     static uint32_t last;
-    static uint8_t held, released;
-    if (!pressed && !held) return 0;
+    static uint8_t held, released, retry, started, reported;
+    if (started && !pressed && !held && !retry) return 0;
     uint32_t now = HAL_GetTick();
     if (now-last < 10) return 0;
     last = now;
+    if (!started) {
+        started = 1;
+        dbg3("\r\n[Touch] HR2046 SPI GPIO CS=PE13 IRQ=PE12 EXTI12\r\n");
+        dbg3((GPIOE->IDR & PEN) ? "[Touch] IRQ HIGH, oczekiwanie na dotyk\r\n" :
+                                   "[Touch] IRQ LOW przy starcie\r\n");
+    }
+    uint32_t mask = __get_PRIMASK();
+    __disable_irq();
+    uint8_t event = pressed;
     pressed = 0;
+    __set_PRIMASK(mask);
+    if (event == 2 && !held && !retry)
+        dbg3("\r\n[Touch] IRQ EXTI12 zbocze opadajace\r\n");
     if (GPIOE->IDR & PEN) {
-        if (held && ++released >= 4) held = 0;
+        if (held && ++released >= 4) {
+            held = 0;
+            dbg3("\r\n[Touch] Zwolniono\r\n");
+        }
+        if (!held && (event || retry))
+            dbg3("[Touch] IRQ HIGH przed pomiarem\r\n");
+        retry = reported = 0;
         return 0;
     }
     released = 0;
     if (held) return 0;
-    int x = position();
-    if (x < 0) {
-        pressed = 1;
+    retry = 1;
+    if (!(GPIOE->ODR & GPIO_PIN_1) || !(GPIOD->ODR & GPIO_PIN_3)) {
+        if (reported != 1) dbg3("[Touch] SPI zajete LCD/LoRa\r\n");
+        reported = 1;
         return 0;
     }
+    GPIOB->BRR = CLK;
+    GPIOE->BRR = CS;
+    halfClock();
+    int x, y;
+    int stableX = axis(HORIZONTAL, &x);
+    int stableY = axis(VERTICAL, &y);
+    halfClock();
+    GPIOE->BSRR = CS;
+    halfClock();
+    int ok = stableX && stableY && !(GPIOE->IDR & PEN);
+    if (ok || reported != 2) {
+        char line[80];
+        if (ok)
+            snprintf(line,sizeof line,"[Touch] SPI OK raw X=%d Y=%d LCD~ X=%d Y=%d px\r\n",
+                     x,y,(x*320)>>12,(y*240)>>12);
+        else
+            snprintf(line,sizeof line,"[Touch] SPI raw X=%d Y=%d brak stabilnego pomiaru\r\n",x,y);
+        dbg3(line);
+    }
+    if (!ok) {
+        reported = 2;
+        return 0;
+    }
+    retry = reported = 0;
     held = 1;
+    dbg3(x < 2048 ? "[Touch] Wykryto dotyk LEWO, poprzedni ekran\r\n" :
+                    "[Touch] Wykryto dotyk PRAWO, nastepny ekran\r\n");
     return x < 2048 ? -1 : 1;
 }
