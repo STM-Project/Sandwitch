@@ -58,8 +58,6 @@
 ".dashboard.modern output .m.hot{color:#ff8585!important}\n"
 ".dashboard.modern output .m.cold{color:#90d7ff!important}\n"
 ".dashboard.modern button.c{border:0;border-radius:9px;padding:10px 24px;font:bold 18px Arial;background:#67c6ff;max-width:100%;overflow-wrap:anywhere}\n"
-".dashboard.modern button.c[aria-pressed=true]{background:#2f9e57;color:#fff}\n"
-".dashboard.modern button.c[aria-pressed=false]{background:#a83d47;color:#fff}\n"
 ".modern section>footer:first-of-type{display:none}\n"
 ".dashboard.modern footer{font:16px/1.3 Arial;color:#cedae2;overflow-wrap:anywhere}\n"
 ".modern section>footer:first-of-type,.modern .climate-captions{border-top:1px solid #46515b;margin-top:16px;padding-top:14px}\n"
