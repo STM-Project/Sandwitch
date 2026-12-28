@@ -95,14 +95,14 @@ static const uint8_t
 
 
 // PB4 data, PB6 clock. Only touch these two pins, even across IRQs.
-// At 72 MHz allow at least three core cycles per half-period plus GPIO writes.
+// At 64 MHz two NOPs plus each APB2 GPIO write pace the ILI9341 clock.
 static inline __attribute__((always_inline)) void lcdBit(unsigned one)
 {
     GPIOB->BSRR = ((uint32_t)GPIO_PIN_6 << 16) |
                   (one ? GPIO_PIN_4 : ((uint32_t)GPIO_PIN_4 << 16));
-    __NOP(); __NOP(); __NOP();
+    __NOP(); __NOP();
     GPIOB->BSRR = GPIO_PIN_6;
-    __NOP(); __NOP(); __NOP();
+    __NOP(); __NOP();
 }
 
 static inline __attribute__((always_inline)) void lcdByte(uint8_t data)
@@ -129,6 +129,10 @@ static void lcdSolid(uint16_t color, uint32_t count)
         while (count--) { lcdByte(0); lcdByte(0); }
     } else if (color == ST7735_COLOR565(0x20,0x20,0x20)) {
         while (count--) { lcdByte(0x21); lcdByte(0x04); }
+    } else if (color == ST7735_BLUE) {
+        while (count--) { lcdByte(ST7735_BLUE >> 8); lcdByte(ST7735_BLUE & 255); }
+    } else if (color == ST7735_COLOR565(0x60,0x60,0x60)) {
+        while (count--) { lcdByte(color >> 8); lcdByte(color); }
     } else {
         while (count--) {
             SPI_Transmit(color >> 8);
@@ -254,6 +258,7 @@ static const GlyphRange ranges[] = {
     {0, 7, 10, 95}, {95, 11, 18, 95}, {190, 16, 26, 95}, {285, 32, 64, 32}
 };
 
+__attribute__((optimize("O2")))
 static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
                              const GlyphRange *face, uint16_t color, uint16_t bgcolor, unsigned visibleWidth)
 {
@@ -277,10 +282,15 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
         --repeat;
         for(unsigned j=0; j<visibleWidth; ++j) {
             uint16_t pixel = ((bits << j) & 0x80000000u) ? color : bgcolor;
-            SPI_Transmit(pixel >> 8);
-            SPI_Transmit(pixel & 0xff);
+            if (pixel == ST7735_COLOR565(0x20,0x20,0x20)) {
+                lcdByte(0x21); lcdByte(0x04);
+            } else {
+                SPI_Transmit(pixel >> 8);
+                SPI_Transmit(pixel & 0xff);
+            }
         }
     }
+    GPIOB->BSRR = (uint32_t)GPIO_PIN_6 << 16;
 }
 
 static void ST7735_WriteChar(uint16_t x, uint16_t y, unsigned char ch,

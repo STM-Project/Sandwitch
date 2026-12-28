@@ -12,6 +12,11 @@ spi = (directory/'st7735.c').read_text('latin1')
 code = r'''
 #include <assert.h>
 #include "fonts.h"
+#define ST7735_COLOR565(r,g,b) (((r & 248)<<8)|((g & 252)<<3)|(b>>3))
+#define lcdByte SPI_Transmit
+static struct { uint32_t BSRR; } mockPort;
+#define GPIOB (&mockPort)
+#define GPIO_PIN_6 64u
 #define ST7735_WIDTH 160
 #define ST7735_HEIGHT 128
 #define dbg3(x)

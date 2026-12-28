@@ -3884,12 +3884,14 @@ void RRRRRWIFI()
 
 #ifdef _LCD_TFT
 static uint32_t wifiLcdRestartUntil;
+static unsigned char lcdPagePending;
 #endif
 void wyswietl_ekran()   //ekr
 {
 #ifdef _LCD_TFT
     if(wifiLcdRestartUntil && (int32_t)(wifiLcdRestartUntil-HAL_GetTick())>0) return;
     wifiLcdRestartUntil=0;
+    if(!ekran_tymczasowy) lcdPagePending=0;
 #endif
 
 	int lo,k,i,j,o,poz,x,y;   lo=0;         if((wybor_bitowy&0x4000)>0) wybor_bitowy&=~0x4000;  else wybor_bitowy|=0x4000;
@@ -5270,6 +5272,9 @@ void zmiana_ekranu()
 			 Const.s_Poz[0].ekran++; ekran_bit&=~0x01;  if(Const.s_Poz[0].ekran>(_Ile_Ekranow-1)) Const.s_Poz[0].ekran=0;
 			ZapiszFlash();
 			WhichPage=79;
+#ifdef _LCD_TFT
+            lcdPagePending=1;
+#endif
 		 }
 }
 
@@ -5457,6 +5462,12 @@ void modem_uart()
 
 
     TasksRealize();       WpisPortElement();
+#ifdef _LCD_TFT
+    // Service HTTP page changes between ticks after the reply releases the buffers.
+    if(lcdPagePending && !wsk_1s && !http_wstrz && !ekran_tymczasowy &&
+       lcdMayStart(wybor_bitowy,start,Const.s_Lan[0].param,licz_htt,HAL_GetTick()))
+        wyswietl_ekran();
+#endif
 
 
 
@@ -6140,13 +6151,14 @@ if(email==0){
     StringFont5x7(buf_p,strlen(buf_p));  NewLineFont5x7(strlen(buf_p)-1,0);
 #else
     strcpy((char *)Const.s_Lan[0].ip, (char *)buf_p);
-    sprintf(&buf_p[100],"Wifi: %s",buf_p);
-	lcd_tft(&buf_p[100],ST7735_WHITE);
-    sprintf(&buf_p[100],"Wifi: %s",Const.s_Wifi[0].ssid);
-    lcd_tft(&buf_p[100],ST7735_YELLOW);
+    if(strcmp((char *)buf_p,"0.0.0.0")) {
+        sprintf(&buf_p[100],"WiFi IP: %s",buf_p);
+        lcd_tft(&buf_p[100],ST7735_WHITE);
+    } else {
+        lcd_tft("WiFi: brak IP",ST7735_RED);
+    }
 
-
-	          if(ptr=strstr(&buf_rx2[0],"+CIFSR:APIP"))
+              if(ptr=strstr(&buf_rx2[0],"+CIFSR:APIP"))
 			  {
 				  HAL_Delay(200);
 				  if(!wifiIpField(ptr+11)) goto wifiStartServer;
@@ -6319,7 +6331,15 @@ if(email==0){
   	  {
   		 dbg3("\r\nWIFI:  ");
   		 ResumptionReceiveDataFromWifi();
-  		 if((Const.s_Lan[0].param&0x0C)==0x08) sprintf(&buf_rx2[_Size_BufWifi],"AT+CWJAP_CUR=\"aaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbb\"\x0D\x0A");
+
+#ifdef _LCD_TFT
+         if(Const.s_Lan[0].param & 0x04) {
+             char joining[52];
+             snprintf(joining,sizeof joining,"Lacze: %.40s",Const.s_Wifi[0].ssid);
+             lcd_tft(joining,ST7735_YELLOW);
+         }
+#endif
+         if((Const.s_Lan[0].param&0x0C)==0x08) sprintf(&buf_rx2[_Size_BufWifi],"AT+CWJAP_CUR=\"aaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbb\"\x0D\x0A");
   		 else                                  sprintf(&buf_rx2[_Size_BufWifi],"AT+CWJAP_CUR=\"%s\",\"%s\"\x0D\x0A",Const.s_Wifi[0].ssid, Const.s_Wifi[0].haslo);
   		//sprintf(&buf_rx2[_Size_BufWifi],"AT\x0D\x0A",Const.s_Wifi[0].ssid, Const.s_Wifi[0].haslo);
   	     dbg3(&buf_rx2[_Size_BufWifi]);
