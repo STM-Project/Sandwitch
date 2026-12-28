@@ -1104,8 +1104,8 @@ char *HttpPortRows(int *cursor)
         out += sprintf(out, "<script id=ports type=text/plain data-page=%d data-recording=%u data-refresh=%u>\n", WhichPage,
                        Const.s_Rej[0].param & 1u, (unsigned)Const.s_Poz[0].refr * 1000);
 
-    // At most 320 hex characters, 12 numbers and delimiters per row.
-    while(*cursor < ddo && out - start + 420 < _Size_WskFragmentPage)
+    // At most 380 hex characters, 12 numbers and delimiters per row.
+    while(*cursor < ddo && out - start + 480 < _Size_WskFragmentPage)
     {
         int p = panelPort((*cursor)++);
         if(!p){ *cursor=ddo; break; }
@@ -1124,10 +1124,21 @@ char *HttpPortRows(int *cursor)
         const unsigned char *name = Const.s_GPIO[p-1].nazwa;
         const unsigned char *second = NULL;
         int mode = Const.s_GPIO[p-1].val;
-        if(WhichPage == 6 && mode == 9)
+        if(WhichPage == 6)
         {
-            int sensor = WyszukajNrCzujkiDlaPortu_2(p);
-            if(sensor >= 0) second = Const.s_Czujki[sensor].nazwa;
+            if(wy >= 0 && (mode == 0 || mode == 8 || mode == 10 || mode == 11))
+                name = Const.s_PK[wy].nazwa;
+            if(we >= 0 && (mode == 4 || mode == 13)) name = Const.s_WE[we].nazwa;
+            if(mode == 2 || mode == 3 || mode == 9)
+            {
+                int sensor = WyszukajNrCzujkiDlaPortu(p);
+                if(sensor >= 0) name = Const.s_Czujki[sensor].nazwa;
+                if(mode == 9)
+                {
+                    sensor = WyszukajNrCzujkiDlaPortu_2(p);
+                    if(sensor >= 0) second = Const.s_Czujki[sensor].nazwa;
+                }
+            }
         }
         out = portText(out, name, 30);
         out = portText(out, wy < 0 ? NULL : Const.s_PK[wy].nazwa_on, 20);
@@ -1135,7 +1146,11 @@ char *HttpPortRows(int *cursor)
         out = portText(out, we < 0 ? NULL : Const.s_WE[we].nazwa_zw, 20);
         out = portText(out, we < 0 ? NULL : Const.s_WE[we].nazwa_ro, 20);
         out = portText(out, eol < 0 ? NULL : Const.s_WE[eol].nazwa_uszk, 20);
-        if(second) out = portText(out, second, 30);
+        if(WhichPage == 6)
+        {
+            out = portText(out, second, 30);
+            out = portText(out, Const.s_GPIO[p-1].nazwa, 30);
+        }
         *out++ = '\n';
     }
     if(*cursor == ddo) strcpy(out, "</script></body></html>");
