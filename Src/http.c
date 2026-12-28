@@ -4181,9 +4181,9 @@ void Wybierz_Tryb_Portu(int port)  //tryb
 	}
 	else if(Const.s_GPIO[p].val==1)   //Sterowanie PWM
 	{
-	        if(port==__Port_PWM_1){ if(Const.s_GPIO[__Port_Ogoln_Etr_4-1].val!=7) PWM_1(Const.s_PWM[0].freq, Const.s_PWM[0].duty); else { Const.s_GPIO[__Port_PWM_1-1].val=6; Var.gpio[__Port_PWM_1-1]=6; }  }
+	        if(port==__Port_PWM_1){ if(Const.s_GPIO[__Port_Ogoln_Etr_4-1].val!=7) PWM_1(Const.s_PWM[0].freq, Const.s_PWM[0].duty); else Const.s_GPIO[__Port_PWM_1-1].val=6;  }
 	   else if(port==__Port_PWM_2) PWM_2(Const.s_PWM[1].freq, Const.s_PWM[1].duty);
-	   else if(port==__Port_PWM_3){ if(Const.s_GPIO[__Port_Ogoln_Etr_3-1].val!=7) PWM_3(Const.s_PWM[2].freq, Const.s_PWM[2].duty); else { Const.s_GPIO[__Port_PWM_3-1].val=6; Var.gpio[__Port_PWM_3-1]=6; }  }
+	   else if(port==__Port_PWM_3){ if(Const.s_GPIO[__Port_Ogoln_Etr_3-1].val!=7) PWM_3(Const.s_PWM[2].freq, Const.s_PWM[2].duty); else Const.s_GPIO[__Port_PWM_3-1].val=6;  }
 
 	}
 	else if(Const.s_GPIO[p].val==7)  //Licznik Impulsow
@@ -4385,9 +4385,8 @@ char *CGI_Wpis2(char *ptr1, char *zm, const char *lanValue)
 
     	  //if((Const.s_GPIO[m].val!=0)&&(Var.gpio[m]==0)){   Const.s_WY[0].val&=~(1<<m);  }
           resetPortDelay(m);
-          Wybierz_Tryb_Portu(m+1);
-          // Record the effective mode after PWM/ETR conflict resolution.
           Var.gpio[m]=Const.s_GPIO[m].val;
+    	  Wybierz_Tryb_Portu(m+1);
 
         /*
     	  if(m==ddo-1)   //TIM4 i TIM3  obsluguje ETR i PWM  jedno musi wykluczac drugi
