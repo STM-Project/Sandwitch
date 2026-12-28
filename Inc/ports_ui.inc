@@ -14,6 +14,8 @@
 ".port-detail.modern :is(form button,.css_button,.shiny-button,input[type=submit]){background:#67c6ff;color:#092238;border:0;border-radius:9px;padding:10px 16px;font:bold 16px Arial;cursor:pointer;box-shadow:none;text-shadow:none}\n"
 ".port-detail.modern form :focus-visible{outline:2px solid #90d7ff}\n"
 ".port-detail.modern table{margin-inline:auto;color:#cedae2;font:16px Arial}\n"
+".port-detail.modern .timer-activation{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px auto 0;color:#cedae2;font:16px Arial}\n"
+".port-detail.modern .timer-activation select{min-width:64px}\n"
 "`;\n"
 "function installStyle(grid,dashboard){\n"
 "const styleKey=dashboard?'sandwitchModern':'sandwitchConfigModern';\n"
