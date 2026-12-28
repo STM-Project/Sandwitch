@@ -3882,8 +3882,16 @@ void RRRRRWIFI()
 	  else ZmRstWifi=0;
 }
 
+#ifdef _LCD_TFT
+static uint32_t wifiLcdRestartUntil;
+#endif
 void wyswietl_ekran()   //ekr
 {
+#ifdef _LCD_TFT
+    if(wifiLcdRestartUntil && (int32_t)(wifiLcdRestartUntil-HAL_GetTick())>0) return;
+    wifiLcdRestartUntil=0;
+#endif
+
 	int lo,k,i,j,o,poz,x,y;   lo=0;         if((wybor_bitowy&0x4000)>0) wybor_bitowy&=~0x4000;  else wybor_bitowy|=0x4000;
 
 	if((wybor2_bitowy&0x0400)==0){   wybor2_bitowy|=0x0400;   czujki_timer=(_Czas_Zycia_Czujek/4);   }
@@ -5085,6 +5093,14 @@ void RstWifi(void)
     dbg3("\r\nRST wifi ");
     wybor_bitowy &= ~0x8000;
     delay_funkc[4]=delay_funkc[21]=delay_funkc[31]=0;
+#ifdef _LCD_TFT
+    ST7735_FillScreen(ST7735_BLACK);
+    DrawImageStart();
+    YlcdWpis=41;
+    ekran_bit&=~0x01;
+    wifiLcdRestartUntil=HAL_GetTick()+20000u;
+    lcd_tft("WiFi: RST",ST7735_YELLOW);
+#endif
     uartwifirst=0;
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_8, GPIO_PIN_SET);
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_RESET);
@@ -6377,6 +6393,7 @@ if(email==0){
 #else
 	sprintf(buf_p,"WiFi: Port %s",Const.s_Lan[0].port);
 	lcd_tft(buf_p,ST7735_WHITE);
+    if(wifiLcdRestartUntil) wifiLcdRestartUntil=HAL_GetTick()+3000u;
 #endif
   	     licz_htt=20;  HAL_Delay(500);
   	     wybor_bitowy|=0x0080; //zacznij mrugac

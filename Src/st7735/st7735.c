@@ -589,6 +589,21 @@ void DrawInfoE(char *txt)
 
 }
 
+// Startup log lines never wrap across the right frame.
+static void lcd_log_line(const char *text, uint16_t color)
+{
+    const uint16_t bg=ST7735_COLOR565(0x20,0x20,0x20);
+    uint16_t x=3;
+    const GlyphRange *face=&ranges[Font_11x18-1];
+    ST7735_FillRectangle(1,YlcdWpis,ST7735_WIDTH-2,face->height,bg);
+    ST7735_Select();
+    while(*text && x+face->width<=ST7735_WIDTH-3) {
+        ST7735_WriteChar(x,YlcdWpis,*text++,face,color,bg);
+        x+=face->width;
+    }
+    ST7735_Unselect();
+}
+
 void lcd_ethernet_init(void)
 {
 	if(YlcdWpis==41)
@@ -603,15 +618,15 @@ void lcd_ethernet_init(void)
 		   (ETHADDRESS[5]==enc28j60Read(MAADR0))  )
 		{
 			 sprintf(buf_p,"LAN: %s",Const.s_Lan[1].ip);
-			 ST7735_WriteString(0, YlcdWpis, buf_p,   Font_11x18, ST7735_COLOR565(0xAA,0xAA,0xAA), ST7735_COLOR565(0x20,0x20,0x20));
+			 lcd_log_line(buf_p, ST7735_COLOR565(0xAA,0xAA,0xAA));
 			 YlcdWpis+=20;
 			   sprintf(buf_p,"LAN: port %s",Const.s_Lan[1].port);
-			   ST7735_WriteString(0, YlcdWpis, buf_p,   Font_11x18, ST7735_COLOR565(0xAA,0xAA,0xAA), ST7735_COLOR565(0x20,0x20,0x20));
+			   lcd_log_line(buf_p, ST7735_COLOR565(0xAA,0xAA,0xAA));
 			   YlcdWpis+=20;
 		}
 		else
 		{
-			ST7735_WriteString(0, YlcdWpis, "LAN: ERROR",   Font_11x18, ST7735_RED, ST7735_COLOR565(0x20,0x20,0x20));
+			lcd_log_line("LAN: ERROR", ST7735_RED);
 		    YlcdWpis+=20;
 		}
 	}
@@ -624,14 +639,14 @@ void lcd_tft(char *txt, int color)
         EraseImageStart();
         YlcdWpis=41;
     }
-	ST7735_WriteString(0, YlcdWpis, txt,   Font_11x18, color, ST7735_COLOR565(0x20,0x20,0x20));
+	lcd_log_line(txt, color);
 	YlcdWpis+=20;
 }
 
 void EraseImageStart()
 {
     // Clear the entire log area, including the centered version string.
-    ST7735_FillRectangle(0, 41, ST7735_WIDTH, ST7735_HEIGHT-41, ST7735_COLOR565(0x20,0x20,0x20));
+    ST7735_FillRectangle(1, 41, ST7735_WIDTH-2, ST7735_HEIGHT-42, ST7735_COLOR565(0x20,0x20,0x20));
 }
 
 void ST7735_FillScreen(uint16_t color) {
