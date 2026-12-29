@@ -7,8 +7,8 @@
 #define CLK GPIO_PIN_6
 #define DIN GPIO_PIN_4
 #define DOUT GPIO_PIN_5
-#define HORIZONTAL 0xD0u /* X, 12 bits, differential, PENIRQ enabled after conversion */
-#define VERTICAL 0x90u
+#define RAW_X_CMD 0xD0u /* X, 12 bits, differential, PENIRQ enabled after conversion */
+#define RAW_Y_CMD 0x90u
 static volatile uint8_t pressed;
 
 void HR2046_Init(void)
@@ -68,6 +68,15 @@ static int axis(unsigned cmd, int *value)
            c-a <= 120 && a-c <= 120;
 }
 
+/* Two-point landscape calibration. Clamp before rounding to the nearest pixel. */
+static int pixel(int raw, int first, int last, int maxPixel)
+{
+    if (raw <= first) return 0;
+    if (raw >= last) return maxPixel;
+    int span = last - first;
+    return ((raw - first) * maxPixel + span / 2) / span;
+}
+
 int HR2046_Step(void)
 {
     static uint32_t last;
@@ -111,17 +120,19 @@ int HR2046_Step(void)
     GPIOE->BRR = CS;
     halfClock();
     int x, y;
-    int stableX = axis(HORIZONTAL, &x);
-    int stableY = axis(VERTICAL, &y);
+    int stableX = axis(RAW_X_CMD, &x);
+    int stableY = axis(RAW_Y_CMD, &y);
     halfClock();
     GPIOE->BSRR = CS;
     halfClock();
     int ok = stableX && stableY && !(GPIOE->IDR & PEN);
+    int lcdX = pixel(y, 206, 3687, 319);
+    int lcdY = pixel(x, 354, 3689, 239);
     if (ok || reported != 2) {
         char line[80];
         if (ok)
-            snprintf(line,sizeof line,"[Touch] SPI OK raw X=%d Y=%d LCD~ X=%d Y=%d px\r\n",
-                     x,y,(x*320)>>12,(y*240)>>12);
+            snprintf(line,sizeof line,"[Touch] SPI OK raw X=%d Y=%d LCD X=%d Y=%d px\r\n",
+                     x,y,lcdX,lcdY);
         else
             snprintf(line,sizeof line,"[Touch] SPI raw X=%d Y=%d brak stabilnego pomiaru\r\n",x,y);
         dbg3(line);
@@ -132,7 +143,7 @@ int HR2046_Step(void)
     }
     retry = reported = 0;
     held = 1;
-    dbg3(x < 2048 ? "[Touch] Wykryto dotyk LEWO, poprzedni ekran\r\n" :
+    dbg3(lcdX < 160 ? "[Touch] Wykryto dotyk LEWO, poprzedni ekran\r\n" :
                     "[Touch] Wykryto dotyk PRAWO, nastepny ekran\r\n");
-    return x < 2048 ? -1 : 1;
+    return lcdX < 160 ? -1 : 1;
 }

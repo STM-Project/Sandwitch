@@ -581,23 +581,29 @@ void DrawWindowPK(int x, int y, int w, int h, const char *txt, int color, const 
     }
     memcpy(label, txt, n);
     label[n] = 0;
+    LcdTile tile={0};
     if (!refresh) {
         ST7735_DrawRectangle(x, y, w, h, ST7735_COLOR565(0x60,0x60,0x60));
-        ST7735_FillRectangle(x+1, y+1, w-2, h-2, bg);
-        ST7735_FillRectangle(x+5, y+(small ? 2 : 8), w-10, small ? 17 : 22, ST7735_BLUE);
+        // Reserve the blue band so the background pass skips it.
+        int band = y+(small ? 2 : 8);
+        tile.text[tile.count++] = (LcdBox){x+5,band,x+w-5,band+(small ? 17 : 22)};
+        if (!small) {
+            ST7735_FillRectangle(x+5,band,w-10,2,ST7735_BLUE);
+            ST7735_FillRectangle(x+5,top+18,w-10,2,ST7735_BLUE);
+        }
     }
+    int right = left + 11*n;
+    int rows = small ? 17 : 18;
+    if (left > 5) ST7735_FillRectangle(x+5, top, left-5, rows, ST7735_BLUE);
+    if (right < w-5) ST7735_FillRectangle(x+right, top, w-5-right, rows, ST7735_BLUE);
     if (refresh) {
-        // Restore only the margins exposed when the new text is shorter.
-        int right = left + 11*n;
-        if (left > 5) ST7735_FillRectangle(x+5, top, left-5, 18, ST7735_BLUE);
-        if (right < w-5) ST7735_FillRectangle(x+right, top, w-5-right, 18, ST7735_BLUE);
         if (left > 1) ST7735_FillRectangle(x+1, top, (left < 5 ? left : 5)-1, 18, bg);
-
-        // The small caption overlaps the final row of the state text.
         if (small) ST7735_FillRectangle(x+1, top+17, w-2, 1, bg);
+        ST7735_WriteString(x+left, top, label, Font_11x18, color, ST7735_BLUE);
+        if (!small) return;
+    } else {
+        tileText(&tile,x+left,top,label,Font_11x18,color,ST7735_BLUE);
     }
-    ST7735_WriteString(x+left, top, label, Font_11x18, color, ST7735_BLUE);
-    if (refresh && !small) return;
     n = strlen(info);
     left = (w-7*n)/2;
     if (7*n > w) {
@@ -606,7 +612,8 @@ void DrawWindowPK(int x, int y, int w, int h, const char *txt, int color, const 
     }
     memcpy(label, info, n);
     label[n] = 0;
-    ST7735_WriteString(x+left, y+h-(small ? 11 : 14), label, Font_7x10, ST7735_GREEN, bg);
+    tileText(&tile,x+left,y+h-(small ? 11 : 14),label,Font_7x10,ST7735_GREEN,bg);
+    if (!refresh) tileBackground(&tile,x,y,w,h);
 }
 
 void DrawWindowWE(int x_start, int y_start, int width, int height, char *txt, int fontcolor1, char *info)
