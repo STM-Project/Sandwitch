@@ -1812,12 +1812,11 @@ void ResetFlash()  //rst
  	   	sprintf(Const.s_Lan[0].br,"192.168.1.1");
  	   	sprintf(Const.s_Lan[0].mask,"255.255.255.0");
  	   	sprintf(Const.s_Lan[0].port,"80");
- 	   	Const.s_Lan[0].param=0x01|0x0C;
- 	    Const.s_Lan[0].param&=~0x04;   //0x04-STA tak/nie
+        Const.s_Lan[0].param=0x01; // Factory reset: Wi-Fi STA and AP disabled
 
  	   sprintf(Const.s_Lan[1].eth,"a020a632c275");   //LAN
- 	   	   	sprintf(Const.s_Lan[1].ip,"192.168.1.32");
- 	   	   	sprintf(Const.s_Lan[1].br,"192.168.1.1");
+ 	   	   	sprintf(Const.s_Lan[1].ip,"192.168.2.32");
+ 	   	   	sprintf(Const.s_Lan[1].br,"192.168.2.1");
  	   	   	sprintf(Const.s_Lan[1].mask,"255.255.255.0");
  	   	   	sprintf(Const.s_Lan[1].port,"80");
  	   	   	Const.s_Lan[1].param=0x55;
