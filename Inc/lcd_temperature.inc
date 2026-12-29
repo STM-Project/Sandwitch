@@ -1,7 +1,7 @@
 // Foreground only. Keep the editable copy separate until Save.
 static struct s_Czujki_info original, draft;
-static int editing, field, pt, upperCase;
-static const unsigned short card=0x2125, blue=0x663f, ink=0x1082;
+static int editing, field, pt, humidity, upperCase;
+static const unsigned short lime=0xafe0, card=0x2125, blue=0x663f, ink=0x1082;
 static void box(int x,int y,int w,int h,const char *s,int active)
 {
     int bg=active?blue:ink;
@@ -44,31 +44,65 @@ static const char keys[]="1234567890qwertyuiopasdfghjkl-zxcvbnm._/";
 static void showEditor(void)
 {
     char s[32];
-    ST7735_FillScreen(card);
-    if(field<0) sprintf(s,"Temperatura  P%d  T%d",draft.addr_DS[8],editing);
-    else sprintf(s,"%s (%s)",titles[field],field==7?"mm:ss":field?"C":"30 znakow");
-    ST7735_WriteString(9,4,s,Font_11x18,blue,card);
+    // Paint only the gaps around opaque controls, without a full-screen wipe.
+    ST7735_FillRectangle(0,0,320,26,card);
+    if(field<=0){
+        ST7735_FillRectangle(0,26,6,30,card);
+        ST7735_FillRectangle(314,26,6,30,card);
+    }
+    if(field<0) sprintf(s,"%s  P%d  T%d",humidity?"Wilgotnosc %":"Temperatura C",draft.addr_DS[8],editing);
+    else sprintf(s,"%s (%s)",titles[field],field==7?"mm:ss":field?(humidity?"%":"C"):"30 znakow");
+    ST7735_WriteString(9,4,s,Font_11x18,lime,card);
     if(field<=0) nameBox();
     if(field<0){
+        ST7735_FillRectangle(0,56,320,2,card);
         for(int i=1;i<=7;i++){
             int y=58+(i<5?(i-1)/2:i-3)*27;
-            if(i%2 || i==6) ST7735_WriteString(8,y+6,i==1?"Prog max":i==3?"Prog min":i==5?"Histereza":i==6?"Korekta":"Zwloka",Font_11x18,ST7735_WHITE,card);
+            if(i%2 || i==6){
+                ST7735_FillRectangle(0,y,114,25,card);
+                ST7735_FillRectangle(210,y,5,25,card);
+                ST7735_FillRectangle(311,y,9,25,card);
+                if(i>=5) ST7735_FillRectangle(215,y,96,25,card);
+                ST7735_FillRectangle(0,y+25,320,2,card);
+            }
+            if(i%2 || i==6) ST7735_WriteString(8,y+6,i==1?"Prog max":i==3?"Prog min":i==5?"Histereza":i==6?"Korekta":"Zwloka",Font_11x18,lime,card);
             formatSetting(s,i);
             box(114+101*(i<5?(i-1)%2:0),y,96,25,s,0);
         }
-        ST7735_WriteString(229,173,"mm:ss",Font_7x10,blue,card);
+        ST7735_FillRectangle(0,193,320,5,card);
+        ST7735_FillRectangle(0,198,6,38,card);
+        ST7735_FillRectangle(156,198,8,38,card);
+        ST7735_FillRectangle(314,198,6,38,card);
+        ST7735_WriteString(229,173,"mm:ss",Font_7x10,lime,card);
         box(6,198,150,38,"Zapisz",1);
         box(164,198,150,38,"Wyjdz",0);
     }else if(!field){
+        ST7735_FillRectangle(0,56,320,4,card);
         for(int i=0;i<40;i++){
+            ST7735_FillRectangle(i%10*32+30,60+i/10*34,2,32,card);
+            if(i%10==0) ST7735_FillRectangle(0,92+i/10*34,320,2,card);
             char c=keys[i];
             if(upperCase && c>='a' && c<='z') c-=32;
             s[0]=c;s[1]=0;
             box(i%10*32,60+i/10*34,30,32,s,0);
         }
+        ST7735_FillRectangle(0,196,320,2,card);
+        for(int i=0;i<4;i++) ST7735_FillRectangle(i*80+78,198,2,38,card);
         const char *a[]={"Aa","Spacja","Usun","OK"};
         for(int i=0;i<4;i++) box(i*80,198,78,38,a[i],i==3);
     }else{
+        ST7735_FillRectangle(0,26,320,11,card);
+        ST7735_FillRectangle(0,37,60,40,card);
+        ST7735_FillRectangle(260,37,60,40,card);
+        ST7735_FillRectangle(0,77,320,9,card);
+        for(int y=86;y<=140;y+=54){
+            ST7735_FillRectangle(0,y,5,48,card);
+            for(int i=0;i<3;i++) ST7735_FillRectangle(104+105*i,y,6,48,card);
+            ST7735_FillRectangle(0,y+48,320,6,card);
+        }
+        ST7735_FillRectangle(0,194,320,4,card);
+        ST7735_FillRectangle(0,198,6,38,card);
+        ST7735_FillRectangle(314,198,6,38,card);
         formatSetting(s,field);
         box(60,37,200,40,s,0);
         const char *a[]={"10","1","0.1"};
@@ -80,6 +114,7 @@ static void showEditor(void)
         }
         box(6,198,308,38,"OK",1);
     }
+    ST7735_FillRectangle(0,236,320,4,card);
 }
 static int editorHit(int x,int y)
 {
@@ -135,6 +170,7 @@ static void editorAction(int event)
         unsigned port=draft.addr_DS[8];
         if(!port || port>_Size__s_gpio) return;
         pt=Const.s_GPIO[port-1].val==3;
+        humidity=Const.s_GPIO[port-1].val==9 && WyszukajNrCzujkiDlaPortu_2(port)==index;
         editing=index+1;
         field=-1;
     }else if(field<0){

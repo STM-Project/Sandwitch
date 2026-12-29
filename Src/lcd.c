@@ -310,7 +310,8 @@ void EkranLcdTempBigStart()
 		    	if(j!=-1)
 		    	{
 		    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]=0;
-			    	XYpom[k]=DrawWindowTempBig(Xtft,Ytft,320,90,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
+                sensorBox(Xtft,Ytft,320,90,j);
+                XYpom[k]=DrawWindowTempBig(Xtft,Ytft,320,90,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
 			    	Ytft+=120;
 		    	}
 			}
@@ -364,7 +365,8 @@ void EkranLcdTempStart()
 		    	if(j!=-1)
 		    	{
 		    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]=0;
-			    	XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
+                sensorBox(Xtft,Ytft,155,50,j);
+                XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
 			    	if((k%2)==0){ Xtft=0; Ytft+=60; }  else Xtft=165;
 		    	}
 			}
@@ -441,6 +443,7 @@ void EkranLcdZgrTempWeWyStart()
 		    	{
 		    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]=0;
                 used[0] |= (Xtft ? 4u : 1u);
+                sensorBox(Xtft,Ytft,155,50,j);
                 XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
 			    	if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60;  }
 			    	f++; if(f>1) goto omin23434dd;
@@ -661,7 +664,8 @@ void EkranLcdTempSmallStart(int ile)
 		    	if(j!=-1)
 		    	{
 		    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]=0;
-				XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
+                sensorBox(Xtft,Ytft,155,30,j);
+                XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
 			    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
 		    	}
 			}
