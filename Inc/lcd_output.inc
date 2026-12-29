@@ -86,7 +86,7 @@ static void drawOutput(void)
             }
             s[k]=0;
             int y=50+i*55;
-            editorText(7,y+1,306,28,5,9,s,Font_7x10,ST7735_WHITE,keyGray);
+            editorText(7,y+1,306,28,5,9,s,Font_7x10,ST7735_WHITE,ink);
             ST7735_DrawRectangle(6,y,308,30,frame);
         }
     }else if(outputMode==10 && subItem>=0){
@@ -96,7 +96,7 @@ static void drawOutput(void)
         const char *units[]={"1 h","1 min","1 s"};
         for(int i=0;i<6;i++){
             sprintf(s,"%c%s",i<3?'+':'-',units[i%3]);
-            box(5+i%3*105,83+i/3*54,99,48,s,0);
+            editorKey(5+i%3*105,83+i/3*54,99,48,s);
         }
         box(6,198,150,38,"Wyczysc",0);
         box(164,198,150,38,"OK",1);

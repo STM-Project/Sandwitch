@@ -2,7 +2,7 @@
 static struct s_Czujki_info original, draft;
 static int nameLimit=30;
 static int editing, field, pt, humidity, upperCase;
-static const unsigned short lime=0x96a0, frame=0x6bce, card=0x2125, blue=0x663f, ink=0x1082, keyGray=0x4208;
+static const unsigned short lime=0x96a0, frame=0x6bce, card=0x2125, blue=0x663f, ink=0x1082, keyGray=0x2945;
 // The font renderer writes opaque glyphs. Send only the four margins around them.
 static void editorText(int x,int y,int w,int h,int left,int top,const char *s,
                        int font,int fg,int bg)
@@ -26,7 +26,11 @@ static void degreeMark(int x,int y,int color)
 }
 static void box(int x,int y,int w,int h,const char *s,int active)
 {
-    editorText(x,y,w,h,-1,(h-18)/2,s,Font_11x18,active?ink:ST7735_WHITE,active?blue:keyGray);
+    editorText(x,y,w,h,-1,(h-18)/2,s,Font_11x18,active?ink:ST7735_WHITE,active?blue:ink);
+}
+static void editorKey(int x,int y,int w,int h,const char *s)
+{
+    editorText(x,y,w,h,-1,(h-18)/2,s,Font_11x18,ST7735_WHITE,keyGray);
 }
 static void valueBox(int x,int y,int w,int h,const char *s)
 {
@@ -62,7 +66,7 @@ static void nameBox(void)
     s[30]=0;
     for(int i=0;s[i];i++) if((unsigned char)s[i]<32 || (unsigned char)s[i]>126) s[i]='?';
     ST7735_DrawRectangle(6,26,308,30,frame);
-    editorText(7,27,306,28,5,9,*s?s:"Nazwa czujnika",Font_7x10,ST7735_WHITE,keyGray);
+    editorText(7,27,306,28,5,9,*s?s:"Nazwa czujnika",Font_7x10,ST7735_WHITE,ink);
 }
 static const char *const titles[]={"Nazwa","Prog max 1","Prog max 2","Prog min 1","Prog min 2","Histereza","Korekta","Zwloka"};
 static const char keys[]="1234567890qwertyuiopasdfghjkl-zxcvbnm._/";
@@ -109,12 +113,13 @@ static void showEditor(void)
             char c=keys[i];
             if(upperCase && c>='a' && c<='z') c-=32;
             s[0]=c;s[1]=0;
-            box(i%10*32,60+i/10*34,30,32,s,0);
+            editorKey(i%10*32,60+i/10*34,30,32,s);
         }
         ST7735_FillRectangle(0,196,320,2,card);
         for(int i=0;i<4;i++) ST7735_FillRectangle(i*80+78,198,2,38,card);
         const char *a[]={"Aa","Spacja","Usun","OK"};
-        for(int i=0;i<4;i++) box(i*80,198,78,38,a[i],i==3);
+        for(int i=0;i<3;i++) editorKey(i*80,198,78,38,a[i]);
+        box(240,198,78,38,a[3],1);
     }else{
         ST7735_FillRectangle(0,26,320,11,card);
         ST7735_FillRectangle(0,37,60,40,card);
@@ -135,7 +140,7 @@ static void showEditor(void)
         const char *c[]={"1 min","10 s","1 s"};
         for(int i=0;i<6;i++){
             sprintf(s,"%c%s",i<3?'+':'-',(field==7?c:pt?b:a)[i%3]);
-            box(5+i%3*105,86+i/3*54,99,48,s,0);
+            editorKey(5+i%3*105,86+i/3*54,99,48,s);
         }
         box(6,198,308,38,"OK",1);
     }
