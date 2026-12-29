@@ -61,7 +61,7 @@ static void drawTimerToggle(int bit)
     static const char days[7][3]={"Pn","Wt","Sr","Cz","Pt","So","Nd"};
     int active=pending.timer.akt & (1u<<bit);
     if(bit==7){
-        box(110,27,100,22,active?"Akt. TAK":"Akt. NIE",active);
+        box(110,27,100,22,active?"Akt.TAK":"Akt.NIE",active);
     }else{
         int x=4+bit*45;
         box(x+1,161,40,30,days[bit],active);
@@ -86,7 +86,7 @@ static void drawOutput(void)
             }
             s[k]=0;
             int y=50+i*55;
-            editorText(7,y+1,306,28,5,9,s,Font_7x10,ST7735_WHITE,ink);
+            editorText(7,y+1,306,28,5,9,s,Font_7x10,ST7735_WHITE,keyGray);
             ST7735_DrawRectangle(6,y,308,30,frame);
         }
     }else if(outputMode==10 && subItem>=0){
@@ -119,7 +119,8 @@ static void drawOutput(void)
             outputLabel(8,82+i*41,i==0?"Prog":i==1?"Histereza":"Zwloka");
             formatSetting(s,i==0?1:i==1?5:7);
             valueBox(114,73+i*41,130,34,s);
-            outputLabel(252,82+i*41,i==2?"mm:ss":humidity?"%":"C");
+            outputLabel(252,82+i*41,i==2?"mm:ss":humidity?"%":" C");
+            if(i<2 && !humidity) degreeMark(255,84+i*41,lime);
         }
     }
     if(namesPage || outputMode!=10 || subItem<0){

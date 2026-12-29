@@ -130,7 +130,7 @@ static const uint32_t *lcdPattern(uint16_t c)
 {
     static const uint32_t pattern[][16]={
         LCD_WORD(0x2125),LCD_WORD(0x1082),LCD_WORD(0x663f),
-        LCD_WORD(0x6bce),LCD_WORD(0x96a0),LCD_WORD(0xffff)
+        LCD_WORD(0x6bce),LCD_WORD(0x96a0),LCD_WORD(0xffff),LCD_WORD(0x4208)
     };
     switch(c){
     case 0x2125:return pattern[0];
@@ -139,6 +139,7 @@ static const uint32_t *lcdPattern(uint16_t c)
     case 0x6bce:return pattern[3];
     case 0x96a0:return pattern[4];
     case 0xffff:return pattern[5];
+    case 0x4208:return pattern[6];
     default:return NULL;
     }
 }

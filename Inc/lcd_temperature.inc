@@ -2,7 +2,7 @@
 static struct s_Czujki_info original, draft;
 static int nameLimit=30;
 static int editing, field, pt, humidity, upperCase;
-static const unsigned short lime=0x96a0, frame=0x6bce, card=0x2125, blue=0x663f, ink=0x1082;
+static const unsigned short lime=0x96a0, frame=0x6bce, card=0x2125, blue=0x663f, ink=0x1082, keyGray=0x4208;
 // The font renderer writes opaque glyphs. Send only the four margins around them.
 static void editorText(int x,int y,int w,int h,int left,int top,const char *s,
                        int font,int fg,int bg)
@@ -16,9 +16,17 @@ static void editorText(int x,int y,int w,int h,int left,int top,const char *s,
     if(w>left+tw) ST7735_FillRectangle(x+left+tw,y+top,w-left-tw,th,bg);
     if(h>top+th) ST7735_FillRectangle(x,y+top+th,w,h-top-th,bg);
 }
+// The LCD font has no UTF-8 degree glyph. Draw a ring in the reserved space.
+static void degreeMark(int x,int y,int color)
+{
+    ST7735_FillRectangle(x+1,y,4,1,color);
+    ST7735_FillRectangle(x+1,y+5,4,1,color);
+    ST7735_FillRectangle(x,y+1,1,4,color);
+    ST7735_FillRectangle(x+5,y+1,1,4,color);
+}
 static void box(int x,int y,int w,int h,const char *s,int active)
 {
-    editorText(x,y,w,h,-1,(h-18)/2,s,Font_11x18,active?ink:ST7735_WHITE,active?blue:ink);
+    editorText(x,y,w,h,-1,(h-18)/2,s,Font_11x18,active?ink:ST7735_WHITE,active?blue:keyGray);
 }
 static void valueBox(int x,int y,int w,int h,const char *s)
 {
@@ -54,7 +62,7 @@ static void nameBox(void)
     s[30]=0;
     for(int i=0;s[i];i++) if((unsigned char)s[i]<32 || (unsigned char)s[i]>126) s[i]='?';
     ST7735_DrawRectangle(6,26,308,30,frame);
-    editorText(7,27,306,28,5,9,*s?s:"Nazwa czujnika",Font_7x10,ST7735_WHITE,ink);
+    editorText(7,27,306,28,5,9,*s?s:"Nazwa czujnika",Font_7x10,ST7735_WHITE,keyGray);
 }
 static const char *const titles[]={"Nazwa","Prog max 1","Prog max 2","Prog min 1","Prog min 2","Histereza","Korekta","Zwloka"};
 static const char keys[]="1234567890qwertyuiopasdfghjkl-zxcvbnm._/";
@@ -66,9 +74,11 @@ static void showEditor(void)
         ST7735_FillRectangle(0,26,6,30,card);
         ST7735_FillRectangle(314,26,6,30,card);
     }
-    if(field<0) sprintf(s,"%s  P%d  T%d",humidity?"Wilgotnosc %":"Temperatura C",draft.addr_DS[8],editing);
-    else sprintf(s,"%s (%s)",editing<0 && field==1?"Prog ON/OFF":titles[field],field==7?"mm:ss":field?(humidity?"%":"C"):nameLimit==20?"20 znakow":"30 znakow");
+    if(field<0) sprintf(s,"%s  P%d  T%d",humidity?"Wilgotnosc %":"Temperatura  C",draft.addr_DS[8],editing);
+    else sprintf(s,"%s (%s)",editing<0 && field==1?"Prog ON/OFF":titles[field],field==7?"mm:ss":field?(humidity?"%":" C"):nameLimit==20?"20 znakow":"30 znakow");
     editorText(0,0,320,26,9,4,s,Font_11x18,blue,card);
+    if(!humidity && field!=0 && field!=7)
+        degreeMark(9+11*(strchr(s,'C')-s)-8,6,blue);
     if(field<=0) nameBox();
     if(field<0){
         ST7735_FillRectangle(0,56,320,2,card);
