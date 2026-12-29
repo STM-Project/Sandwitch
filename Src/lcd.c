@@ -80,8 +80,32 @@ static void clearGridGaps(int cells, int height)
 // Full DrawWindowPK tile including caption. Zero width encodes 320 px.
 static struct { uint8_t x,y,w,h,port; } buttons[_Size_wy];
 static int buttonPage;
+static struct { uint8_t x,y,w,h,index,port; } sensors[14];
+static unsigned sensorCount;
+static void sensorBox(int x,int y,int w,int h,int index)
+{
+    if(sensorCount>=14 || (unsigned)index>=_Size__s_Czujki_info || y+h>240) return;
+    unsigned n=sensorCount++;
+    sensors[n].x=x;
+    sensors[n].y=y;
+    sensors[n].w=w==320?0:w;
+    sensors[n].h=h;
+    sensors[n].index=index;
+    sensors[n].port=Const.s_Czujki[index].addr_DS[8];
+}
+int lcdSensorAt(int x,int y)
+{
+    if(buttonPage!=Const.s_Poz[0].ekran) return -1;
+    for(unsigned n=0;n<sensorCount;n++)
+        if((unsigned)(x-sensors[n].x)<(sensors[n].w?sensors[n].w:320u) &&
+           (unsigned)(y-sensors[n].y)<sensors[n].h &&
+           sensors[n].port==Const.s_Czujki[sensors[n].index].addr_DS[8])
+            return sensors[n].index;
+    return -1;
+}
 static void resetButtons(void)
 {
+    sensorCount=0;
     buttonPage=Const.s_Poz[0].ekran;
     for(int i=0;i<_Size_wy;i++) buttons[i].port=0;
 }
@@ -264,6 +288,7 @@ void EkranLcdZegarSmall(int ile)
 
 void EkranLcdTempBigStart()
 {
+    resetButtons();
     int i,j,k;
 	Xtft=0; Ytft=15;
 
@@ -277,7 +302,8 @@ void EkranLcdTempBigStart()
 		    if(Const.s_GPIO[i].val==9)
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-		    	XYpom[k]=DrawWindowTempBig(Xtft,Ytft,320,90,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
+                sensorBox(Xtft,Ytft,320,90,j);
+                XYpom[k]=DrawWindowTempBig(Xtft,Ytft,320,90,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
 		    	Ytft+=120;
 
 		    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
@@ -298,13 +324,15 @@ void EkranLcdTempBigStart()
 		    if(Const.s_GPIO[i].val==2)
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-		    	XYpom[k]=DrawWindowTempBig(Xtft,Ytft,320,90,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
+                sensorBox(Xtft,Ytft,320,90,j);
+                XYpom[k]=DrawWindowTempBig(Xtft,Ytft,320,90,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
 		    	Ytft+=120;
 			}
 		    else if(Const.s_GPIO[i].val==3)
 			{
 		    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-		    	XYpom[k]=DrawWindowTempBigPt(Xtft,Ytft,320,90,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
+                sensorBox(Xtft,Ytft,320,90,j);
+                XYpom[k]=DrawWindowTempBigPt(Xtft,Ytft,320,90,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
 		        Ytft+=120;
 
 			}
@@ -314,6 +342,7 @@ void EkranLcdTempBigStart()
 }
 void EkranLcdTempStart()
 {
+    resetButtons();
     int i,j,k;
 	Xtft=0; Ytft=5;
 
@@ -327,7 +356,8 @@ void EkranLcdTempStart()
 		    if(Const.s_GPIO[i].val==9)
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-		    	XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
+                sensorBox(Xtft,Ytft,155,50,j);
+                XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
 		    	if((k%2)==0){ Xtft=0; Ytft+=60; }  else Xtft=165;
 
 		    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
@@ -348,13 +378,15 @@ void EkranLcdTempStart()
 		    if(Const.s_GPIO[i].val==2)
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-		    	XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
+                sensorBox(Xtft,Ytft,155,50,j);
+                XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
 		    	if((k%2)==0){ Xtft=0; Ytft+=60; }  else Xtft=165;
 			}
 		    else if(Const.s_GPIO[i].val==3)
 			{
 		    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-		    	XYpom[k]=DrawWindowTempPt(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
+                sensorBox(Xtft,Ytft,155,50,j);
+                XYpom[k]=DrawWindowTempPt(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
 		    	if((k%2)==0){ Xtft=0; Ytft+=60; }  else Xtft=165;
 
 
@@ -399,6 +431,7 @@ void EkranLcdZgrTempWeWyStart()
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
                 used[0] |= (Xtft ? 4u : 1u);
+                sensorBox(Xtft,Ytft,155,50,j);
                 XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
 		    	if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60;  }
 		    	f++; if(f>1) goto omin23434dd;
@@ -425,6 +458,7 @@ void EkranLcdZgrTempWeWyStart()
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);     // if(rrr==320) sprintf(&buf_p[100],"%s 'C", &buf_p[50]); else sprintf(&buf_p[100],"%s", &buf_p[50]);
                 used[0] |= rrr == 320 ? 7u : (Xtft ? 4u : 1u);
+                sensorBox(Xtft,Ytft,rrr,50,j);
                 XYpom[k]=DrawWindowTemp(Xtft,Ytft,rrr,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
 		    	if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60;  }
 		    	f++; if(f>1) goto omin23434dd;
@@ -433,6 +467,7 @@ void EkranLcdZgrTempWeWyStart()
 			{
 		    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);   //  if(rrr==320) sprintf(&buf_p[100],"%s 'C", &buf_p[50]); else sprintf(&buf_p[100],"%s", &buf_p[50]);
                 used[0] |= rrr == 320 ? 7u : (Xtft ? 4u : 1u);
+                sensorBox(Xtft,Ytft,rrr,50,j);
                 XYpom[k]=DrawWindowTempPt(Xtft,Ytft,rrr,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
 		    	if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60;  }
 		    	f++; if(f>1) goto omin23434dd;
@@ -604,6 +639,7 @@ void EkranLcdZgrTempWeWy()
 
 void EkranLcdTempSmallStart(int ile)
 {
+    resetButtons();
     int i,j,k;
 	Xtft=0; Ytft=0;
 
@@ -617,7 +653,8 @@ void EkranLcdTempSmallStart(int ile)
 		    if(Const.s_GPIO[i].val==9)
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-			XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
+                sensorBox(Xtft,Ytft,155,30,j);
+                XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
 		    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
 
 		    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
@@ -638,13 +675,15 @@ void EkranLcdTempSmallStart(int ile)
 		    if(Const.s_GPIO[i].val==2)
 			{
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-			XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
+                sensorBox(Xtft,Ytft,155,30,j);
+                XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
 		    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
 			}
 		    else if(Const.s_GPIO[i].val==3)
 			{
 		    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-			XYpom[k]=DrawWindowTempSmallPt(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
+                sensorBox(Xtft,Ytft,155,30,j);
+                XYpom[k]=DrawWindowTempSmallPt(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
 		    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
 
 

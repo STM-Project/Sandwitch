@@ -652,11 +652,11 @@ int Flash_read_to_BufIrda_2(void)
 }
 
 
-void FlashWsadPrg(int cel, int len)
+int saveSettingsRange(int cel, int len)
 {
     uintptr_t offset = (uintptr_t)cel - (uintptr_t)&Const;
     if (offset >= sizeof Const || len <= 0 || (unsigned)len > sizeof Const - offset)
-        return;
+        return 0;
 
     uint32_t first = offset / FLASH_PAGE_SIZE;
     uint32_t last = (offset + len - 1) / FLASH_PAGE_SIZE;
@@ -667,7 +667,12 @@ void FlashWsadPrg(int cel, int len)
         if (size > FLASH_PAGE_SIZE) size = FLASH_PAGE_SIZE;
         if (page != first) HAL_Delay(200);
         if (!writeSettings(_AdrFlashToRAM + base, (const uint8_t *)&Const + base, size))
-            return;
+            return 0;
     }
     dbg3("ok ");
+    return 1;
+}
+void FlashWsadPrg(int cel,int len)
+{
+    saveSettingsRange(cel,len);
 }

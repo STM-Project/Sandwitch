@@ -191,7 +191,7 @@
 "installStyle(grid,dashboard);\n"
 "if(dashboard){\n"
 "  frm.remove();modes.remove();readings.remove();\n"
-"  const order=[2,9,7,4,13,5,3,1,0,8,10,11];\n"
+"  const order=[2,9,4,13,5,3,1,0,8,10,11,7];\n"
 "  ports.sort((a,b)=>order.indexOf(a.mode)-order.indexOf(b.mode));\n"
 "  for(const p of ports){\n"
 "    if(!order.includes(p.mode))continue;\n"
