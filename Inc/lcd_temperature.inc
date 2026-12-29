@@ -2,7 +2,7 @@
 static struct s_Czujki_info original, draft;
 static int nameLimit=30;
 static int editing, field, pt, humidity, upperCase;
-static const unsigned short lime=0x96a0, frame=0x6bce, card=0x2125, blue=0x663f, ink=0x1082, keyGray=0x2945;
+static const unsigned short lime=0x96a0, frame=0x6bce, card=0x2125, blue=0x663f, ink=0x1082, keyGray=0x0841;
 // The font renderer writes opaque glyphs. Send only the four margins around them.
 static void editorText(int x,int y,int w,int h,int left,int top,const char *s,
                        int font,int fg,int bg)

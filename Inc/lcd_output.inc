@@ -68,6 +68,13 @@ static void drawTimerToggle(int bit)
         ST7735_DrawRectangle(x,160,42,32,frame);
     }
 }
+static void sensorArrow(int x,int up)
+{
+    ST7735_DrawRectangle(x,31,40,34,frame);
+    for(int i=0;i<9;i++)
+        ST7735_FillRectangle(x+19-i,up?41+i:54-i,2*i+2,1,ST7735_WHITE);
+    ST7735_FillRectangle(x+18,up?50:40,4,6,ST7735_WHITE);
+}
 static void drawOutput(void)
 {
     char s[32];
@@ -115,6 +122,8 @@ static void drawOutput(void)
         else strcpy(s,"Brak");
         outputLabel(8,39,"Czujnik");
         valueBox(114,31,200,34,s);
+        sensorArrow(114,1);
+        sensorArrow(274,0);
         for(int i=0;i<3;i++){
             outputLabel(8,82+i*41,i==0?"Prog":i==1?"Histereza":"Zwloka");
             formatSetting(s,i==0?1:i==1?5:7);
@@ -142,6 +151,7 @@ static int outputHit(int x,int y)
         if(y>=160 && y<192 && x>=4 && x<319) return 48+(x-4)/45;
         return y>=49 && y<157?40+(y-49)/27+4*(x>=160):0;
     }
+    if(y>=31 && y<65 && x>=114 && x<154) return 44;
     return y>=31 && y<195?40+(y-31)/41:0;
 }
 static void termDraft(void)
@@ -153,12 +163,12 @@ static void termDraft(void)
     draft.hist=pending.term.hist;
     draft.czas_reak=pending.term.czas_reak;
 }
-static void nextSensor(void)
+static void stepSensor(int direction)
 {
     unsigned code=pending.term.nr_temp;
     int wasPt=pt;
     for(unsigned i=0;i<256;i++){
-        code=(code+1)&255;
+        code=(code+direction)&255u;
         unsigned p=code&127;
         if(!code) break;
         if(!p || p>_Size_port) continue;
@@ -288,7 +298,7 @@ static void outputAction(int event)
             subItem=event-40;
             timeEdit=timerSlot(subItem);
         }
-    }else if(event==40) nextSensor();
+    }else if(event==40 || event==44) stepSensor(event==44?-1:1);
     else{
         field=event==41?1:event==42?5:7;
         showEditor();
