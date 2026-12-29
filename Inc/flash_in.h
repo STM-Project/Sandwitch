@@ -8,7 +8,7 @@
 #ifndef FLASH_IN_H_
 #define FLASH_IN_H_
 #include <stdint.h>
-void Flash_in_progr_char_na_32(unsigned long adr, uint8_t *buf, int size);
+int Flash_in_progr_char_na_32(unsigned long adr, uint8_t *buf, int size);
 
 
 

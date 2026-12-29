@@ -290,6 +290,8 @@ void loop() {
   *
   * @retval None
   */
+static int RstGpioKonfig(void);
+void lcd_factory_reset(void);
 void LcdGpioKonfig(void);
 void lcd_ethernet_init(void);
 #include "lcd_boot.inc"
@@ -412,12 +414,17 @@ int main(void)
 
  	WpisPortElement();
 
- 	RstGpioKonfig();
+    int jumperReset = RstGpioKonfig();
  	if(Const.s_Lan[1].param!=0x55)   // -> Pierwszy raz uruchamaimy Program Uzytkownika
  	{
  		Const.s_Rej[0].param=0;   // Rej OFF
  		ResetFlash();
- 		ZapiszFlash();
+        dbg3("\r\nZapis...");
+        int saved = Flash_in_progr_char_na_32(_AdrFlashToRAM, (uint8_t *)&Const, sizeof Const);
+        dbg3(saved ? "ok " : "blad ");
+#ifdef _LCD_TFT
+        if (jumperReset && saved) lcd_factory_reset();
+#endif
  	}
 
 
@@ -1256,7 +1263,7 @@ static void MX_IWDG_Init_moj(void)
 
 }
 
-void RstGpioKonfig()
+static int RstGpioKonfig(void)
 {
 	SetPinAsInput(RST_GPIO, RST_GPIO_nr);
 	HAL_Delay(100);
@@ -1271,12 +1278,14 @@ void RstGpioKonfig()
                    if(TM_GPIO_GetInputPinValue(RST_GPIO, RST_GPIO_nr)==1)
                    {
                 	   dbg3("\r\nRST_FABR. !!! ...");
-                	   Const.s_Lan[1].param=0;  //tak jakby pierszy raz uruchamiamy program uzytk.  !=0x55
+                       Const.s_Lan[1].param=0;
+                       return 1;  //tak jakby pierszy raz uruchamiamy program uzytk.  !=0x55
                    }
                }
            }
        }
     }
+    return 0;
 }
 
 uint32_t Mediana_tt(int nr)

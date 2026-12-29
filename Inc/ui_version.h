@@ -1,2 +1,2 @@
 #pragma once
-#define HTTP_UI_VERSION "103"
+#define HTTP_UI_VERSION "104"

@@ -480,10 +480,11 @@ static int writeSettings(uint32_t adr, const uint8_t *buf, uint32_t size)
     return HAL_FLASH_Lock() == HAL_OK;
 }
 
-void Flash_in_progr_char_na_32(unsigned long adr, uint8_t *buf, int size)
+int Flash_in_progr_char_na_32(unsigned long adr, uint8_t *buf, int size)
 {
     if (adr == _AdrFlashToRAM && buf && size == sizeof Const)
-        writeSettings(adr, buf, size);
+        return writeSettings(adr, buf, size);
+    return 0;
 }
 
 void Flash_mapa_read(uint32_t adr, uint8_t *ptt, int size)

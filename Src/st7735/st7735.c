@@ -692,6 +692,12 @@ static void lcd_log_line(const char *text, uint16_t color)
     ST7735_Unselect();
 }
 
+void lcd_factory_reset(void)
+{
+    ST7735_WriteString((ST7735_WIDTH-15*16)/2, 90, "Reset fabryczny",
+                       Font_16x26, ST7735_RED, ST7735_COLOR565(0x20,0x20,0x20));
+}
+
 void lcd_ethernet_init(void)
 {
 	if(YlcdWpis==41)
