@@ -55,9 +55,23 @@ static void drawTime(void)
     clockText(s,timeEdit);
     valueBox(60,35,200,40,s);
 }
+static unsigned char saveFeedback;
+static void drawTimerToggle(int bit)
+{
+    static const char days[7][3]={"Pn","Wt","Sr","Cz","Pt","So","Nd"};
+    int active=pending.timer.akt & (1u<<bit);
+    if(bit==7){
+        box(110,27,100,22,active?"Akt. TAK":"Akt. NIE",active);
+    }else{
+        int x=4+bit*45;
+        box(x+1,161,40,30,days[bit],active);
+        ST7735_DrawRectangle(x,160,42,32,frame);
+    }
+}
 static void drawOutput(void)
 {
     char s[32];
+    saveFeedback=0;
     ST7735_FillScreen(card);
     sprintf(s,"%s  P%d",namesPage?"Przekaznik":outputMode==10?"Timer":"Termostat",outputPort);
     ST7735_WriteString(9,5,s,Font_11x18,blue,card);
@@ -87,16 +101,14 @@ static void drawOutput(void)
         box(6,198,150,38,"Wyczysc",0);
         box(164,198,150,38,"OK",1);
     }else if(outputMode==10){
-        int active=pending.timer.akt & 0x80;
-        box(113,2,94,25,active?"Akt. TAK":"Akt. NIE",active);
+        drawTimerToggle(7);
         outputLabel(65,29,"ON");
         outputLabel(218,29,"OFF");
         for(int i=0;i<8;i++){
             clockText(s,timerSlot(i));
             valueBox(6+i/4*158,49+i%4*27,150,25,s);
         }
-        const char *days[]={"Pn","Wt","Sr","Cz","Pt","So","Nd"};
-        for(int i=0;i<7;i++) box(4+i*45,160,42,32,days[i],pending.timer.akt&(1u<<i));
+        for(int i=0;i<7;i++) drawTimerToggle(i);
     }else{
         unsigned code=pending.term.nr_temp;
         if(code) sprintf(s,"%s P%u",code&128?"Wilg.":"Temp.",code&127);
@@ -122,7 +134,7 @@ static int outputHit(int x,int y)
     if(y>=198) return x<160?80:81;
     if(outputMode==10 && !namesPage && subItem>=0)
         return y>=83 && y<191?40+(y-83)/54*3+x/107:0;
-    if(outputMode==10 && !namesPage && y<28 && x>=113 && x<207) return 55;
+    if(outputMode==10 && !namesPage && y>=27 && y<49 && x>=110 && x<210) return 55;
     if(y<28) return outputMode && x>=211?82:0;
     if(namesPage) return y>=29 && y<194?40+(y-29)/55:0;
     if(outputMode==10){
@@ -220,6 +232,7 @@ static void outputAction(int event)
         lcdPagePending=1;
         return;
     }else if(event==80 || event==82){
+        saveFeedback=1;
         int len,i=-editing-1;
         void *p=outputData(i,&len);
         if(t_wy[i]!=outputPort || Const.s_GPIO[outputPort-1].val!=outputMode || memcmp(p,&savedOutput,len)){
@@ -262,8 +275,15 @@ static void outputAction(int event)
         showEditor();
         return;
     }else if(outputMode==10){
-        if(event>=48) pending.timer.akt^=1u<<(event-48);
-        else{
+        if(event>=48 && event<=55){
+            pending.timer.akt^=1u<<(event-48);
+            drawTimerToggle(event-48);
+            if(saveFeedback){
+                box(6,198,150,38,"Zapisz",1);
+                saveFeedback=0;
+            }
+            return;
+        }else{
             subItem=event-40;
             timeEdit=timerSlot(subItem);
         }
