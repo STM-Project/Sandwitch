@@ -121,11 +121,52 @@ uint8_t SPI_Transmit(uint8_t data)
     return 0;
 }
 
+// The editor uses a fixed RGB565 palette. Precompute clock-low/data
+// writes in Flash and stream each pixel MSB first without per-bit tests.
+#define LCD_LOW(c,b) (((uint32_t)GPIO_PIN_6<<16) | (((c)&(1u<<(b))) ? GPIO_PIN_4 : ((uint32_t)GPIO_PIN_4<<16)))
+#define LCD_QUAD(c,b) LCD_LOW(c,b+3),LCD_LOW(c,b+2),LCD_LOW(c,b+1),LCD_LOW(c,b)
+#define LCD_WORD(c) {LCD_QUAD(c,12),LCD_QUAD(c,8),LCD_QUAD(c,4),LCD_QUAD(c,0)}
+static const uint32_t *lcdPattern(uint16_t c)
+{
+    static const uint32_t pattern[][16]={
+        LCD_WORD(0x2125),LCD_WORD(0x1082),LCD_WORD(0x663f),
+        LCD_WORD(0x6bce),LCD_WORD(0x96a0),LCD_WORD(0xffff)
+    };
+    switch(c){
+    case 0x2125:return pattern[0];
+    case 0x1082:return pattern[1];
+    case 0x663f:return pattern[2];
+    case 0x6bce:return pattern[3];
+    case 0x96a0:return pattern[4];
+    case 0xffff:return pattern[5];
+    default:return NULL;
+    }
+}
+#undef LCD_WORD
+#undef LCD_QUAD
+#undef LCD_LOW
+
+__attribute__((optimize("O2"),noinline))
+static void lcdPatternRun(const uint32_t *data,unsigned count)
+{
+    while(count--){
+#define CLOCK_PIXEL_BIT(i) GPIOB->BSRR=data[i]; __NOP(); __NOP(); GPIOB->BSRR=GPIO_PIN_6; __NOP()
+        CLOCK_PIXEL_BIT(0); CLOCK_PIXEL_BIT(1); CLOCK_PIXEL_BIT(2); CLOCK_PIXEL_BIT(3);
+        CLOCK_PIXEL_BIT(4); CLOCK_PIXEL_BIT(5); CLOCK_PIXEL_BIT(6); CLOCK_PIXEL_BIT(7);
+        CLOCK_PIXEL_BIT(8); CLOCK_PIXEL_BIT(9); CLOCK_PIXEL_BIT(10); CLOCK_PIXEL_BIT(11);
+        CLOCK_PIXEL_BIT(12); CLOCK_PIXEL_BIT(13); CLOCK_PIXEL_BIT(14); CLOCK_PIXEL_BIT(15);
+#undef CLOCK_PIXEL_BIT
+    }
+    __NOP();
+}
+
 // Constant colours let GCC remove the bit tests inside the fill loops.
 __attribute__((optimize("O2"), noinline))
 static void lcdSolid(uint16_t color, uint32_t count)
 {
-    if (color == ST7735_BLACK) {
+    const uint32_t *pattern=lcdPattern(color);
+    if(pattern) lcdPatternRun(pattern,count);
+    else if (color == ST7735_BLACK) {
         while (count--) { lcdByte(0); lcdByte(0); }
     } else if (color == ST7735_COLOR565(0x20,0x20,0x20)) {
         while (count--) { lcdByte(0x21); lcdByte(0x04); }
@@ -265,6 +306,7 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
     // Stream all rows of this glyph into one controller window.
     ST7735_SetAddressWindow(x, y, x+visibleWidth-1, y+face->height-1);
     HAL_GPIO_WritePin(ST7735_DC_GPIO_Port, ST7735_DC_Pin, GPIO_PIN_SET);
+    const uint32_t *fgPattern=lcdPattern(color), *bgPattern=lcdPattern(bgcolor);
     unsigned glyph = ch - 32u;
     if(glyph >= face->count) glyph = 0;
     const uint16_t *run = glyphRun + glyphStart[face->first + glyph];
@@ -282,7 +324,8 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
         --repeat;
         for(unsigned j=0; j<visibleWidth; ++j) {
             uint16_t pixel = ((bits << j) & 0x80000000u) ? color : bgcolor;
-            if (pixel == ST7735_COLOR565(0x20,0x20,0x20)) {
+            if(fgPattern && bgPattern) lcdPatternRun(pixel==color?fgPattern:bgPattern,1);
+            else if (pixel == ST7735_COLOR565(0x20,0x20,0x20)) {
                 lcdByte(0x21); lcdByte(0x04);
             } else {
                 SPI_Transmit(pixel >> 8);
