@@ -643,7 +643,7 @@ void DrawImageStart()
     ST7735_FillRectangle(0+1, 0+1, ST7735_WIDTH-2, ST7735_HEIGHT-2, ST7735_COLOR565(0x20,0x20,0x20));
 
     ST7735_WriteString(72, 10, "STM-Project",   Font_16x26, ST7735_MAGENTA, ST7735_COLOR565(0x20,0x20,0x20));
-    ST7735_WriteString((ST7735_WIDTH - 11 * (sizeof("Sandwitch v" HTTP_UI_VERSION) - 1)) / 2, 50, "Sandwitch v" HTTP_UI_VERSION,   Font_11x18, ST7735_WHITE, ST7735_COLOR565(0x20,0x20,0x20));
+    ST7735_WriteString((ST7735_WIDTH - 11 * (sizeof("Sandwitch v" HTTP_UI_VERSION) - 1)) / 2, 40, "Sandwitch v" HTTP_UI_VERSION,   Font_11x18, ST7735_WHITE, ST7735_COLOR565(0x20,0x20,0x20));
 
     // Display test image 128x128 pixel by pixel
   /*  for(int x = 96; x < 96+240-1; x++) {
@@ -703,6 +703,7 @@ void lcd_ethernet_init(void)
 	if(YlcdWpis==41)
 	{
 		EraseImageStart();
+        YlcdWpis=61;
 
 		if((ETHADDRESS[0]==enc28j60Read(MAADR5))&&\
 		   (ETHADDRESS[1]==enc28j60Read(MAADR4))&&\
@@ -731,7 +732,7 @@ void lcd_tft(char *txt, int color)
     lcd_ethernet_init();
     if(YlcdWpis+18 > ST7735_HEIGHT) {
         EraseImageStart();
-        YlcdWpis=41;
+        YlcdWpis=61;
     }
 	lcd_log_line(txt, color);
 	YlcdWpis+=20;
@@ -739,8 +740,8 @@ void lcd_tft(char *txt, int color)
 
 void EraseImageStart()
 {
-    // Clear the entire log area, including the centered version string.
-    ST7735_FillRectangle(1, 41, ST7735_WIDTH-2, ST7735_HEIGHT-42, ST7735_COLOR565(0x20,0x20,0x20));
+    // Keep the title and version above the log area.
+    ST7735_FillRectangle(1, 61, ST7735_WIDTH-2, ST7735_HEIGHT-62, ST7735_COLOR565(0x20,0x20,0x20));
 }
 
 void ST7735_FillScreen(uint16_t color) {
