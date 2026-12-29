@@ -468,7 +468,7 @@ void ObslugaTimerRejZda()
 // Calendar events use the weekday on which they occur, including OFF.
 static int timerState(const struct s_timer *timer, int day, uint32_t now)
 {
-    if(day < 1 || day > 7 || now >= 86400 || !(timer->akt & 0x7f)) return 0;
+    if(!(timer->akt & 0x80) || day < 1 || day > 7 || now >= 86400 || !(timer->akt & 0x7f)) return 0;
     const uint32_t times[] = {timer->godzON1, timer->godzON2,
         timer->godzON3, timer->godzON4, timer->godzOF1, timer->godzOF2,
         timer->godzOF3, timer->godzOF4};

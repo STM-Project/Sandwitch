@@ -3888,19 +3888,24 @@ static uint32_t wifiLcdRestartUntil;
 static unsigned char lcdPagePending;
 int lcdSensorAt(int x,int y);
 #include "lcd_temperature.inc"
+#include "lcd_output.inc"
 int lcdButtonAt(int x,int y);
 int lcdManualOutput(unsigned index);
 int GPIO_PK(int p);
 int lcdTouchTarget(int x,int y)
 {
     if(!(ekran_bit&1) || lcdPagePending || ekran_tymczasowy || wifiLcdRestartUntil) return 0;
+    if(editing<0 && field<0) return outputHit(x,y);
     if(editing) return editorHit(x,y);
     int sensor=lcdSensorAt(x,y);
     if(sensor>=0) return 100+sensor;
     int i=lcdButtonAt(x,y);
     if(i<0) return 0;
     int mode=Const.s_GPIO[t_wy[i]-1].val;
-    return (mode==0 || mode==8) && lcdManualOutput(i) ? TOUCH_OUTPUT+i : 0;
+    if(mode==10) return TOUCH_TIMER+i;
+    if(mode==11) return TOUCH_THERM+i;
+    if(mode==0) return TOUCH_PK+i;
+    return mode==8 && lcdManualOutput(i) ? TOUCH_OUTPUT+i : 0;
 }
 #endif
 void wyswietl_ekran()   //ekr
@@ -5486,7 +5491,10 @@ void modem_uart()
     TasksRealize();       WpisPortElement();
 #ifdef _LCD_TFT
     int step = HR2046_Step();
-    if(step>=40) editorAction(step);
+    if(step>=TOUCH_PK && step<TOUCH_PK+_Size_wy)
+        step=lcdManualOutput(step-TOUCH_PK) ? TOUCH_OUTPUT+step-TOUCH_PK : 0;
+    if(step>=TOUCH_TIMER || (editing<0 && step>=40)) outputAction(step);
+    else if(step>=40) editorAction(step);
     else if(editing) { /* Exit explicitly before navigating. */ }
     else if (step>=TOUCH_OUTPUT && step<TOUCH_OUTPUT+_Size_wy) {
         int i=step-TOUCH_OUTPUT;

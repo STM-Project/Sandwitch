@@ -1,0 +1,277 @@
+// editing < 0 identifies a physical output via its t_wy index.
+typedef union {
+    struct s_NazwyWyjsc names;
+    struct s_termostat term;
+    struct s_timer timer;
+} OutputSettings;
+static OutputSettings savedOutput, pending;
+static int outputMode, outputPort, namesPage, subItem;
+static unsigned timeEdit;
+
+static unsigned char *outputName(int n)
+{
+    return n==0?pending.names.nazwa:n==1?pending.names.nazwa_on:pending.names.nazwa_of;
+}
+static void *outputData(int index,int *length)
+{
+    if(namesPage){
+        *length=sizeof pending.names;
+        return &Const.s_PK[index];
+    }
+    if(outputMode==10){
+        *length=sizeof pending.timer;
+        return &Const.s_Tim[index];
+    }
+    *length=sizeof pending.term;
+    return &Const.s_Term[index];
+}
+static void loadOutput(void)
+{
+    int len;
+    void *p=outputData(-editing-1,&len);
+    memcpy(&savedOutput,p,len);
+    pending=savedOutput;
+    subItem=-1;
+    field=-1;
+}
+static void clockText(char *s,unsigned t)
+{
+    if(!t || t>86400) strcpy(s,"--:--:--");
+    else sprintf(s,"%02u:%02u:%02u",t/3600%24,t/60%60,t%60);
+}
+static unsigned timerSlot(int i)
+{
+    uint32_t t;
+    memcpy(&t,(unsigned char*)&pending.timer+i*sizeof t,sizeof t);
+    return t;
+}
+static void outputLabel(int x,int y,const char *label)
+{
+    ST7735_WriteString(x,y,label,Font_11x18,lime,card);
+}
+static void drawTime(void)
+{
+    char s[16];
+    clockText(s,timeEdit);
+    valueBox(60,35,200,40,s);
+}
+static void drawOutput(void)
+{
+    char s[32];
+    ST7735_FillScreen(card);
+    sprintf(s,"%s  P%d",namesPage?"Przekaznik":outputMode==10?"Timer":"Termostat",outputPort);
+    ST7735_WriteString(9,5,s,Font_11x18,blue,card);
+    if(namesPage){
+        for(int i=0;i<3;i++){
+            outputLabel(9,29+i*55,i==0?"Nazwa":i==1?"ON":"OFF");
+            unsigned char *name=outputName(i);
+            int k=0;
+            while(k<(i?20:30) && name[k]){
+                s[k]=name[k]>=32 && name[k]<=126?name[k]:'?';
+                ++k;
+            }
+            s[k]=0;
+            int y=50+i*55;
+            editorText(7,y+1,306,28,5,9,s,Font_7x10,ST7735_WHITE,ink);
+            ST7735_DrawRectangle(6,y,308,30,frame);
+        }
+    }else if(outputMode==10 && subItem>=0){
+        sprintf(s,"%s %d",subItem<4?"ON":"OFF",subItem%4+1);
+        outputLabel(233,5,s);
+        drawTime();
+        const char *units[]={"1 h","1 min","1 s"};
+        for(int i=0;i<6;i++){
+            sprintf(s,"%c%s",i<3?'+':'-',units[i%3]);
+            box(5+i%3*105,83+i/3*54,99,48,s,0);
+        }
+        box(6,198,150,38,"Wyczysc",0);
+        box(164,198,150,38,"OK",1);
+    }else if(outputMode==10){
+        int active=pending.timer.akt & 0x80;
+        box(113,2,94,25,active?"Akt. TAK":"Akt. NIE",active);
+        outputLabel(65,29,"ON");
+        outputLabel(218,29,"OFF");
+        for(int i=0;i<8;i++){
+            clockText(s,timerSlot(i));
+            valueBox(6+i/4*158,49+i%4*27,150,25,s);
+        }
+        const char *days[]={"Pn","Wt","Sr","Cz","Pt","So","Nd"};
+        for(int i=0;i<7;i++) box(4+i*45,160,42,32,days[i],pending.timer.akt&(1u<<i));
+    }else{
+        unsigned code=pending.term.nr_temp;
+        if(code) sprintf(s,"%s P%u",code&128?"Wilg.":"Temp.",code&127);
+        else strcpy(s,"Brak");
+        outputLabel(8,39,"Czujnik");
+        valueBox(114,31,200,34,s);
+        for(int i=0;i<3;i++){
+            outputLabel(8,82+i*41,i==0?"Prog":i==1?"Histereza":"Zwloka");
+            formatSetting(s,i==0?1:i==1?5:7);
+            valueBox(114,73+i*41,130,34,s);
+            outputLabel(252,82+i*41,i==2?"mm:ss":humidity?"%":"C");
+        }
+    }
+    if(namesPage || outputMode!=10 || subItem<0){
+        if(outputMode!=0) box(211,2,103,25,namesPage?"Powrot":"Nazwy",0);
+        box(6,198,150,38,"Zapisz",1);
+        box(164,198,150,38,"Wyjdz",0);
+    }
+    ST7735_DrawRectangle(0,0,320,240,frame);
+}
+static int outputHit(int x,int y)
+{
+    if(y>=198) return x<160?80:81;
+    if(outputMode==10 && !namesPage && subItem>=0)
+        return y>=83 && y<191?40+(y-83)/54*3+x/107:0;
+    if(outputMode==10 && !namesPage && y<28 && x>=113 && x<207) return 55;
+    if(y<28) return outputMode && x>=211?82:0;
+    if(namesPage) return y>=29 && y<194?40+(y-29)/55:0;
+    if(outputMode==10){
+        if(y>=160 && y<192 && x>=4 && x<319) return 48+(x-4)/45;
+        return y>=49 && y<157?40+(y-49)/27+4*(x>=160):0;
+    }
+    return y>=31 && y<195?40+(y-31)/41:0;
+}
+static void termDraft(void)
+{
+    unsigned code=pending.term.nr_temp;
+    pt=code && code<=_Size_port && Const.s_GPIO[code-1].val==3;
+    humidity=!!(code&128);
+    draft.prog_max1=pending.term.prog;
+    draft.hist=pending.term.hist;
+    draft.czas_reak=pending.term.czas_reak;
+}
+static void nextSensor(void)
+{
+    unsigned code=pending.term.nr_temp;
+    int wasPt=pt;
+    for(unsigned i=0;i<256;i++){
+        code=(code+1)&255;
+        unsigned p=code&127;
+        if(!code) break;
+        if(!p || p>_Size_port) continue;
+        int mode=Const.s_GPIO[p-1].val;
+        if(code&128){
+            if(mode==9 && WyszukajNrCzujkiDlaPortu_2(p)>=0) break;
+        }else if((mode==2 || mode==3 || mode==9) && WyszukajNrCzujkiDlaPortu(p)>=0) break;
+    }
+    pending.term.nr_temp=code;
+    termDraft();
+    if(pt!=wasPt){
+        int a=pending.term.prog,b=pending.term.hist;
+        if(pt){a/=16;b/=16;}
+        else{
+            if(a>99) a=99;
+            if(a< -99) a=-99;
+            if(b>99) b=99;
+            a=a*16-(a<0);
+            b*=16;
+        }
+        pending.term.prog=a;
+        pending.term.hist=b;
+        termDraft();
+    }
+}
+static void outputAction(int event)
+{
+    if(!editing){
+        int base=event>=TOUCH_PK_HOLD?TOUCH_PK_HOLD:event>=TOUCH_THERM?TOUCH_THERM:TOUCH_TIMER;
+        int i=event-base;
+        if((unsigned)i>=_Size_wy) return;
+        outputPort=t_wy[i];
+        outputMode=base==TOUCH_TIMER?10:base==TOUCH_THERM?11:0;
+        if(!outputPort || outputPort>_Size_port || Const.s_GPIO[outputPort-1].val!=outputMode) return;
+        editing=-1-i;
+        namesPage=!outputMode;
+        loadOutput();
+        if(outputMode==11) termDraft();
+    }else if(field>=0){
+        if(event!=(field?80:83)){
+            editorAction(event);
+            return;
+        }
+        if(namesPage) memcpy(outputName(subItem),draft.nazwa,nameLimit+1);
+        else{
+            pending.term.prog=draft.prog_max1;
+            pending.term.hist=draft.hist;
+            pending.term.czas_reak=draft.czas_reak;
+        }
+        field=subItem=-1;
+    }else if(!namesPage && outputMode==10 && subItem>=0){
+        if(event==81){
+            memcpy((unsigned char*)&pending.timer+4*subItem,&timeEdit,4);
+            subItem=-1;
+        }else{
+            if(event==80) timeEdit=0;
+            else{
+                unsigned seconds=timeEdit%86400;
+                unsigned unit=event==40 || event==43?3600:event==41 || event==44?60:1;
+                unsigned limit=unit==3600?24:60;
+                unsigned old=seconds/unit%limit;
+                unsigned next=(old+(event<43?1:limit-1))%limit;
+                timeEdit=seconds-old*unit+next*unit;
+                if(!timeEdit) timeEdit=86400;
+            }
+            drawTime();
+            return;
+        }
+    }else if(event==81){
+        editing=0;
+        ekran_bit&=~1;
+        lcdPagePending=1;
+        return;
+    }else if(event==80 || event==82){
+        int len,i=-editing-1;
+        void *p=outputData(i,&len);
+        if(t_wy[i]!=outputPort || Const.s_GPIO[outputPort-1].val!=outputMode || memcmp(p,&savedOutput,len)){
+            box(6,198,150,38,"Zmieniono!",0);
+            return;
+        }
+        if(event==82){
+            if(memcmp(&pending,&savedOutput,len)){
+                box(6,198,150,38,"Zapisz zmiany",1);
+                return;
+            }
+            namesPage=!namesPage;
+            loadOutput();
+            if(!namesPage && outputMode==11) termDraft();
+        }else{
+            if(memcmp(p,&pending,len)){
+                memcpy(p,&pending,len);
+                if(!saveSettingsRange((int)p,len)){
+                    memcpy(p,&savedOutput,len);
+                    box(6,198,150,38,"Blad zapisu",0);
+                    return;
+                }
+                savedOutput=pending;
+                if(!namesPage && outputMode==11){
+                    Var.delay_termost[i]=0;
+                    Var.wsk_termost[i]&=~3;
+                }
+            }
+            box(6,198,150,38,"Zapisano",1);
+            return;
+        }
+    }else if(namesPage){
+        subItem=event-40;
+        nameLimit=subItem?20:30;
+        memset(draft.nazwa,0,sizeof draft.nazwa);
+        memcpy(draft.nazwa,outputName(subItem),nameLimit);
+        int n=strlen((char*)draft.nazwa);
+        while(n && draft.nazwa[n-1]==' ') draft.nazwa[--n]=0;
+        field=0;
+        showEditor();
+        return;
+    }else if(outputMode==10){
+        if(event>=48) pending.timer.akt^=1u<<(event-48);
+        else{
+            subItem=event-40;
+            timeEdit=timerSlot(subItem);
+        }
+    }else if(event==40) nextSensor();
+    else{
+        field=event==41?1:event==42?5:7;
+        showEditor();
+        return;
+    }
+    drawOutput();
+}

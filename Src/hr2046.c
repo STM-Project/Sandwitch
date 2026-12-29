@@ -77,11 +77,13 @@ static int pixel(int raw, int first, int last, int maxPixel)
     return ((raw - first) * maxPixel + span / 2) / span;
 }
 
+static uint32_t downAt;
 static int startX, startY, target;
 
 static int sampleGesture(int first, int x, int y)
 {
     if (first) {
+        downAt=HAL_GetTick();
         startX=x;
         startY=y;
         target=lcdTouchTarget(x,y);
@@ -97,7 +99,7 @@ static int sampleGesture(int first, int x, int y)
 
 int HR2046_Step(void)
 {
-    static uint32_t last;
+    static uint32_t last, upAt;
     static uint8_t held, released, retry, started, reported;
     if (started && !pressed && !held && !retry) return 0;
     uint32_t now = HAL_GetTick();
@@ -117,10 +119,13 @@ int HR2046_Step(void)
     if (event == 2 && !held && !retry)
         dbg3("\r\n[Touch] IRQ EXTI12 zbocze opadajace\r\n");
     if (GPIOE->IDR & PEN) {
+        if(!released) upAt=now;
         if (held && ++released >= 4) {
             int tap = held==1 && target && target==lcdTouchTarget(startX,startY);
             held = 0;
             if (tap) {
+                if(target>=TOUCH_PK && target<TOUCH_TIMER && upAt-downAt>=3000u)
+                    return TOUCH_PK_HOLD+(target-TOUCH_PK);
                 dbg3("[Touch] Klik przycisku\r\n");
                 return target;
             }
@@ -166,6 +171,11 @@ int HR2046_Step(void)
     }
     retry = reported = 0;
     int step=sampleGesture(!held,lcdX,lcdY);
+    if(target>=TOUCH_PK && target<TOUCH_TIMER && HAL_GetTick()-downAt>=3000u && !step){
+        held=2;
+        dbg3("[Touch] PK ustawienia 3s\r\n");
+        return TOUCH_PK_HOLD+(target-TOUCH_PK);
+    }
     held=step ? 2 : 1;
     if (step) dbg3(step>0 ? "[Touch] PRAWO, nastepny ekran\r\n" :
                            "[Touch] LEWO, poprzedni ekran\r\n");

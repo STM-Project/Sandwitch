@@ -114,7 +114,7 @@ static void registerButton(int i,int x,int y,int w,int h)
     int port=t_wy[i];
     if(port<1 || port>_Size__s_gpio || y+h>240) return;
     int mode=Const.s_GPIO[port-1].val;
-    if(mode!=0 && mode!=8) return;
+    if(mode!=0 && mode!=8 && mode!=10 && mode!=11) return;
     buttons[i].x=x;
     buttons[i].y=y;
     buttons[i].w=w==320?0:w;

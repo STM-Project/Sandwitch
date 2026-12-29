@@ -1,5 +1,6 @@
 // Foreground only. Keep the editable copy separate until Save.
 static struct s_Czujki_info original, draft;
+static int nameLimit=30;
 static int editing, field, pt, humidity, upperCase;
 static const unsigned short lime=0x96a0, frame=0x6bce, card=0x2125, blue=0x663f, ink=0x1082;
 // The font renderer writes opaque glyphs. Send only the four margins around them.
@@ -66,7 +67,7 @@ static void showEditor(void)
         ST7735_FillRectangle(314,26,6,30,card);
     }
     if(field<0) sprintf(s,"%s  P%d  T%d",humidity?"Wilgotnosc %":"Temperatura C",draft.addr_DS[8],editing);
-    else sprintf(s,"%s (%s)",titles[field],field==7?"mm:ss":field?(humidity?"%":"C"):"30 znakow");
+    else sprintf(s,"%s (%s)",editing<0 && field==1?"Prog ON/OFF":titles[field],field==7?"mm:ss":field?(humidity?"%":"C"):nameLimit==20?"20 znakow":"30 znakow");
     editorText(0,0,320,26,9,4,s,Font_11x18,blue,card);
     if(field<=0) nameBox();
     if(field<0){
@@ -181,6 +182,7 @@ static void editorAction(int event)
     if(!editing){
         int index=event-100;
         if((unsigned)index>=_Size__s_Czujki_info) return;
+        nameLimit=30;
         draft=original=Const.s_Czujki[index];
         unsigned port=draft.addr_DS[8];
         if(!port || port>_Size__s_gpio) return;
@@ -225,7 +227,7 @@ static void editorAction(int event)
         else{
             int n=strlen((char*)draft.nazwa);
             if(event==82){if(n) draft.nazwa[n-1]=0;}
-            else if(n<30){
+            else if(n<nameLimit){
                 char c=event==81?' ':keys[event-40];
                 if(upperCase && c>='a' && c<='z') c-=32;
                 draft.nazwa[n]=c;
