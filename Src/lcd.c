@@ -77,7 +77,7 @@ static void clearGridGaps(int cells, int height)
         ST7735_FillRectangle(0, y, ST7735_WIDTH, ST7735_HEIGHT-y, ST7735_BLACK);
 }
 
-// Hit areas follow the actual blue bands drawn by DrawWindowPK.
+// Full DrawWindowPK tile including caption. Zero width encodes 320 px.
 static struct { uint8_t x,y,w,h,port; } buttons[_Size_wy];
 static int buttonPage;
 static void resetButtons(void)
@@ -91,10 +91,10 @@ static void registerButton(int i,int x,int y,int w,int h)
     if(port<1 || port>_Size__s_gpio || y+h>240) return;
     int mode=Const.s_GPIO[port-1].val;
     if(mode!=0 && mode!=8) return;
-    buttons[i].x=x+5;
-    buttons[i].y=y+(h==30?2:8);
-    buttons[i].w=w==320?0:w-10;
-    buttons[i].h=h==30?17:22;
+    buttons[i].x=x;
+    buttons[i].y=y;
+    buttons[i].w=w==320?0:w;
+    buttons[i].h=h;
     buttons[i].port=port;
 }
 int lcdButtonAt(int x,int y)
@@ -102,7 +102,7 @@ int lcdButtonAt(int x,int y)
     if(buttonPage!=Const.s_Poz[0].ekran) return -1;
     for(int i=0;i<_Size_wy;i++)
         if(buttons[i].port && buttons[i].port==t_wy[i] &&
-           (unsigned)(x-buttons[i].x)<(buttons[i].w?buttons[i].w:310u) &&
+           (unsigned)(x-buttons[i].x)<(buttons[i].w?buttons[i].w:320u) &&
            (unsigned)(y-buttons[i].y)<buttons[i].h) return i;
     return -1;
 }
