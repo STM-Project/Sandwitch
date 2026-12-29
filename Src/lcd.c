@@ -77,8 +77,39 @@ static void clearGridGaps(int cells, int height)
         ST7735_FillRectangle(0, y, ST7735_WIDTH, ST7735_HEIGHT-y, ST7735_BLACK);
 }
 
+// Hit areas follow the actual blue bands drawn by DrawWindowPK.
+static struct { uint8_t x,y,w,h,port; } buttons[_Size_wy];
+static int buttonPage;
+static void resetButtons(void)
+{
+    buttonPage=Const.s_Poz[0].ekran;
+    for(int i=0;i<_Size_wy;i++) buttons[i].port=0;
+}
+static void registerButton(int i,int x,int y,int w,int h)
+{
+    int port=t_wy[i];
+    if(port<1 || port>_Size__s_gpio || y+h>240) return;
+    int mode=Const.s_GPIO[port-1].val;
+    if(mode!=0 && mode!=8) return;
+    buttons[i].x=x+5;
+    buttons[i].y=y+(h==30?2:8);
+    buttons[i].w=w==320?0:w-10;
+    buttons[i].h=h==30?17:22;
+    buttons[i].port=port;
+}
+int lcdButtonAt(int x,int y)
+{
+    if(buttonPage!=Const.s_Poz[0].ekran) return -1;
+    for(int i=0;i<_Size_wy;i++)
+        if(buttons[i].port && buttons[i].port==t_wy[i] &&
+           (unsigned)(x-buttons[i].x)<(buttons[i].w?buttons[i].w:310u) &&
+           (unsigned)(y-buttons[i].y)<buttons[i].h) return i;
+    return -1;
+}
+
 void EkranLcdZegarStart()
 {
+    resetButtons();
     int i,j,k,f;
 	Xtft=0; Ytft=5;
 
@@ -100,7 +131,8 @@ void EkranLcdZegarStart()
 	 for(i=0;i<_Size_wy;i++)  //WY
  	 {     if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==10)||(Const.s_GPIO[t_wy[i]-1].val==11)||(Const.s_GPIO[t_wy[i]-1].val==8))   //WY i IR
  		   {
- 			   if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
+               registerButton(i,Xtft,Ytft,155,50);
+               if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
 			      DrawWindowPK(Xtft,Ytft,155,50,Const.s_PK[i].nazwa_on,ST7735_WHITE,Const.s_PK[i].nazwa, 0); tabwsklcdwy[i]=1; }
  			   else{
 			      DrawWindowPK(Xtft,Ytft,155,50,Const.s_PK[i].nazwa_of,ST7735_BLACK,Const.s_PK[i].nazwa, 0); tabwsklcdwy[i]=0; }
@@ -151,6 +183,7 @@ void EkranLcdZegar()
 }
 void EkranLcdZegarStartSmall(int ile)
 {
+    resetButtons();
     int i,j,k,f;
 	Xtft=0; Ytft=0;
 
@@ -175,7 +208,8 @@ void EkranLcdZegarStartSmall(int ile)
 	 for(i=0;i<_Size_wy;i++)  //WY
  	 {     if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==10)||(Const.s_GPIO[t_wy[i]-1].val==11)||(Const.s_GPIO[t_wy[i]-1].val==8))   //WY i IR
  		   {
- 			   if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
+               registerButton(i,Xtft,Ytft,155,30);
+               if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
 			      DrawWindowPK(Xtft,Ytft,155,30,Const.s_PK[i].nazwa_on,ST7735_WHITE,Const.s_PK[i].nazwa, 0); tabwsklcdwy[i]=1; }
  			   else{
 				  DrawWindowPK(Xtft,Ytft,155,30,Const.s_PK[i].nazwa_of,ST7735_BLACK,Const.s_PK[i].nazwa, 0); tabwsklcdwy[i]=0; }
@@ -337,6 +371,7 @@ void EkranLcdTempStart()
 
 void EkranLcdZgrTempWeWyStart()
 {
+    resetButtons();
     int i,j,k,f,rrr;
 	Xtft=0; Ytft=5;
 
@@ -431,7 +466,8 @@ void EkranLcdZgrTempWeWyStart()
 		 for(i=0;i<_Size_wy;i++)  //WY
 	 	 {     if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==10)||(Const.s_GPIO[t_wy[i]-1].val==11)||(Const.s_GPIO[t_wy[i]-1].val==8))   //WY i IR
 	 		   {
-	 			   if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
+               registerButton(i,Xtft,Ytft,rrr,50);
+               if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
 				      used[2] |= rrr == 320 ? 7u : (Xtft ? 4u : 1u);
                 DrawWindowPK(Xtft,Ytft,rrr,50,Const.s_PK[i].nazwa_on,ST7735_WHITE,Const.s_PK[i].nazwa, 0); tabwsklcdwy[i]=1; }
 	 			   else{

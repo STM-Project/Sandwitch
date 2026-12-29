@@ -3886,6 +3886,17 @@ void RRRRRWIFI()
 #ifdef _LCD_TFT
 static uint32_t wifiLcdRestartUntil;
 static unsigned char lcdPagePending;
+int lcdButtonAt(int x,int y);
+int lcdManualOutput(unsigned index);
+int GPIO_PK(int p);
+int lcdTouchTarget(int x,int y)
+{
+    if(!(ekran_bit&1) || lcdPagePending || ekran_tymczasowy || wifiLcdRestartUntil) return 0;
+    int i=lcdButtonAt(x,y);
+    if(i<0) return 0;
+    int mode=Const.s_GPIO[t_wy[i]-1].val;
+    return (mode==0 || mode==8) && lcdManualOutput(i) ? TOUCH_OUTPUT+i : 0;
+}
 #endif
 void wyswietl_ekran()   //ekr
 {
@@ -5465,7 +5476,18 @@ void modem_uart()
     TasksRealize();       WpisPortElement();
 #ifdef _LCD_TFT
     int step = HR2046_Step();
-    if (step) {
+    if (step>=TOUCH_OUTPUT && step<TOUCH_OUTPUT+_Size_wy) {
+        int i=step-TOUCH_OUTPUT;
+        unsigned bit=1u<<(i%16);
+        Const.s_WY[i/16].val^=bit;
+        if(!GPIO_PK(i)) {
+            Const.s_WY[i/16].val^=bit;
+            dbg3("[Touch] Blad wyjscia\r\n");
+        } else {
+            dbg3((Const.s_WY[i/16].val & bit) ? "[Touch] ON\r\n" : "[Touch] OFF\r\n");
+            lcdPagePending=1;
+        }
+    } else if (step==1 || step==-1) {
         Const.s_Poz[0].ekran = (Const.s_Poz[0].ekran + _Ile_Ekranow + step) % _Ile_Ekranow;
         ekran_bit &= ~1;
         lcdPagePending = 1;

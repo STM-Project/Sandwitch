@@ -83,6 +83,13 @@ static int parseTestId(const char *tail)
 #include "irda.h"
 #include "port_profile.h"
 #include "logic_output.h"
+int lcdManualOutput(unsigned index)
+{
+    if(index>=_Size_wy) return 0;
+    unsigned slot=t_wy[index]-21u;
+    if(logicIndex(slot)!=(int)index) return 0;
+    return logicMode(slot)!=(Const.s_GPIO[20+slot].val==8 ? 2u : 1u);
+}
 #include "lcd.h"
 
 IWDG_HandleTypeDef hiwdg;

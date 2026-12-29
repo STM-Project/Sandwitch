@@ -77,6 +77,24 @@ static int pixel(int raw, int first, int last, int maxPixel)
     return ((raw - first) * maxPixel + span / 2) / span;
 }
 
+static int startX, startY, target;
+
+static int sampleGesture(int first, int x, int y)
+{
+    if (first) {
+        startX=x;
+        startY=y;
+        target=lcdTouchTarget(x,y);
+        return 0;
+    }
+    int dx=x-startX, dy=y-startY;
+    if (dx>12 || dx< -12 || dy>12 || dy< -12 ||
+        (target && target!=lcdTouchTarget(x,y))) target=0;
+    if (dx>=192) return 1;
+    if (dx<=-192) return -1;
+    return 0;
+}
+
 int HR2046_Step(void)
 {
     static uint32_t last;
@@ -100,7 +118,12 @@ int HR2046_Step(void)
         dbg3("\r\n[Touch] IRQ EXTI12 zbocze opadajace\r\n");
     if (GPIOE->IDR & PEN) {
         if (held && ++released >= 4) {
+            int tap = held==1 && target && target==lcdTouchTarget(startX,startY);
             held = 0;
+            if (tap) {
+                dbg3("[Touch] Klik przycisku\r\n");
+                return target;
+            }
             dbg3("\r\n[Touch] Zwolniono\r\n");
         }
         if (!held && (event || retry))
@@ -109,7 +132,7 @@ int HR2046_Step(void)
         return 0;
     }
     released = 0;
-    if (held) return 0;
+    if (held==2) return 0;
     retry = 1;
     if (!(GPIOE->ODR & GPIO_PIN_1) || !(GPIOD->ODR & GPIO_PIN_3)) {
         if (reported != 1) dbg3("[Touch] SPI zajete LCD/LoRa\r\n");
@@ -128,7 +151,7 @@ int HR2046_Step(void)
     int ok = stableX && stableY && !(GPIOE->IDR & PEN);
     int lcdX = pixel(y, 206, 3687, 319);
     int lcdY = pixel(x, 354, 3689, 239);
-    if (ok || reported != 2) {
+    if (!held && (ok || reported != 2)) {
         char line[80];
         if (ok)
             snprintf(line,sizeof line,"[Touch] SPI OK raw X=%d Y=%d LCD X=%d Y=%d px\r\n",
@@ -142,8 +165,9 @@ int HR2046_Step(void)
         return 0;
     }
     retry = reported = 0;
-    held = 1;
-    dbg3(lcdX < 160 ? "[Touch] Wykryto dotyk LEWO, poprzedni ekran\r\n" :
-                    "[Touch] Wykryto dotyk PRAWO, nastepny ekran\r\n");
-    return lcdX < 160 ? -1 : 1;
+    int step=sampleGesture(!held,lcdX,lcdY);
+    held=step ? 2 : 1;
+    if (step) dbg3(step>0 ? "[Touch] PRAWO, nastepny ekran\r\n" :
+                           "[Touch] LEWO, poprzedni ekran\r\n");
+    return step;
 }
