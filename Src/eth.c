@@ -848,6 +848,7 @@ void tcpSend_http(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dst
 
 }
 
+static unsigned char lanPoll;
 void tcpSend(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dstPort, uint16_t len, uint8_t* data, uint16_t id, uint16_t seq)
 {
 
@@ -860,7 +861,8 @@ void tcpSend(uint32_t srcIp, uint32_t dstIp, uint16_t srcPort, uint16_t dstPort,
 	tcpHeader = (struct netTcpHeader*)data;
 
 	unsigned header=(tcpHeader->headlen>>4)*4;
-    if(header>=TCP_HEADER_LEN && header<=TCP_HEADER_LEN+len)
+    if(lanPoll) dbg3("\033[38;5;245mi\033[0m");
+    else if(header>=TCP_HEADER_LEN && header<=TCP_HEADER_LEN+len)
         httpStatusLog(data+header,TCP_HEADER_LEN+len-header);
     len += TCP_HEADER_LEN;
 
@@ -2406,10 +2408,9 @@ void netstackTCPIPProcess(unsigned int len, tcpip_hdr* packet)   //tcpip
      unsigned char *payload = (unsigned char *)packet + headers;
      unsigned int payloadLen = ipLen - headers;
      if(deferHttpData(packet, len, payload, payloadLen)) return;
-     if(packet->tcp.flags & TCP_FLAGS_SYN) sessionLog("HTTP","TCP SYN, port klienta",htons(packet->tcp.srcport));
      if(packet->tcp.flags & TCP_FLAGS_RST) sessionLog("HTTP","TCP RST",0);
-     if(packet->tcp.flags & 1) sessionLog("HTTP","TCP FIN",0);
-     if(payloadLen>=4 && !memcmp(payload,"GET ",4)) sessionLog("HTTP","GET",0);
+     if(payloadLen>=4 && !memcmp(payload,"GET ",4) &&
+        (payloadLen<12 || memcmp(payload,"GET /TME.txt",12))) sessionLog("HTTP","GET",0);
      if(payloadLen>=5 && !memcmp(payload,"POST ",5)) sessionLog("HTTP","POST",0);
      // PSH is optional on a complete GET. Leave split CGI handling intact.
      if(packet->tcp.flags == TCP_FLAGS_ACK && payloadLen >= 8 &&
@@ -3029,7 +3030,9 @@ sprintf(pkh,"|PWM:%03u,%03u,%03u",Const.s_PWM[0].duty,Const.s_PWM[1].duty,Const.
 						HTTP[ux].seq = HTONL(HTONL(packet->tcp.seqno) + ksx);
 				        HTTP[ux].ack = HTONL(HTONL(packet->tcp.ackno) + iterix);  //rprintf(ptxt);
 
-						tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), ((packet->tcp.headlen>>4)*4) + iterix - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , ksx);
+						lanPoll=1;
+                        tcpSend( HTONL(packet->ip.srcipaddr), HTONL(packet->ip.destipaddr), HTONS(packet->tcp.destport), HTONS(packet->tcp.srcport), ((packet->tcp.headlen>>4)*4) + iterix - TCP_HEADER_LEN, (uint8_t*)(&packet->tcp.urgp + 1) , 0 , ksx);
+                        lanPoll=0;
 
 
 

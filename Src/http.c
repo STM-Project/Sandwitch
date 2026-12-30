@@ -5429,6 +5429,7 @@ static EspReply wifiWait(const char *token, uint32_t timeoutMs)
     }
 }
 
+static unsigned char wifiPoll;
 static int wifiSendPage(void)
 {
     char closed[] = "0,CLOSED";
@@ -5451,6 +5452,7 @@ static int wifiSendPage(void)
         ResumptionReceiveDataFromWifi();
     } while(!HttpCommandSendService());
 
+    if(wifiPoll) dbg3("\033[32mi\033[0m");
     // All payloads have SEND OK. A lost CLOSED event is not a TX failure.
     wifiWait(closed, 1000);
     queueWifiReads(buf_rx2);
@@ -5519,7 +5521,8 @@ static void nextWifiRequest(void)
 void HttpPageStartSend(void)
 {
 	int k;
-	HttpCount=1;
+	wifiPoll = WhichPage == 16; /* load_page restores WhichPage */
+    HttpCount=1;
 	//HttpCountOffset=0;
 
 	FragmentPagePacketCounter=0;
@@ -5533,11 +5536,13 @@ void HttpPageStartSend(void)
 
     		  if(k<PacketLen) sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort,k);
     		  else            sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort,PacketLen);
-    		  dbg3(buf_p);
+                  if(!wifiPoll) dbg3(buf_p);
     		  SendDataToModemWifi(buf_p);  li_WifiCipsend[0]=1;
 
 
-      if(!wifiSendPage()) { InitUartWifiHttp(); return; }
+      int ok=wifiSendPage();
+      wifiPoll=0;
+      if(!ok) { InitUartWifiHttp(); return; }
 
       nextWifiRequest();
 }
@@ -5644,13 +5649,13 @@ int HttpCommandSendService(void)    //"SEND OK"
 	int k,k1,x, _return;   _return=0;     if((wybor_bitowy&0x0400)>0) ObslugaTimer();
 	    if(FragmentPagePacketCounter<(FragmentPagePacketNumber-1))
     	{
-    		sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort,PacketLen); dbg3("   "); dbg3(buf_p);
+                sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort,PacketLen); if(!wifiPoll){ dbg3("   "); dbg3(buf_p); }
     		SendDataToModemWifi(buf_p);  li_WifiCipsend[0]=1;
 
     	}
     	else if(FragmentPagePacketCounter==(FragmentPagePacketNumber-1))
     	{
-        sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort, HttpFragmentLength(FragmentPagePointer)-PacketLen*(FragmentPagePacketNumber-1)); dbg3("   "); dbg3(buf_p);
+        sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort, HttpFragmentLength(FragmentPagePointer)-PacketLen*(FragmentPagePacketNumber-1)); if(!wifiPoll){ dbg3("   "); dbg3(buf_p); }
     		SendDataToModemWifi(buf_p);  li_WifiCipsend[0]=1;
 
     	}
@@ -6094,13 +6099,13 @@ if(WhichPage==990)
 
     		   	 if(strlen(FragmentPagePointer)<PacketLen) sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort,strlen(FragmentPagePointer)-PacketLen*(FragmentPagePacketNumber-1));
     		   	 else                                      sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort,PacketLen);
-    		   	 dbg3("   "); dbg3(buf_p);
+                         if(!wifiPoll){ dbg3("   "); dbg3(buf_p); }
     		   	 SendDataToModemWifi(buf_p);  li_WifiCipsend[0]=1;
 
     		}
     	    else
     	    {
-    	    	sprintf(buf_p,"AT+CIPCLOSE=%c\x0D\x0A",HttpPort); dbg3("   "); dbg3(buf_p);
+                sprintf(buf_p,"AT+CIPCLOSE=%c\x0D\x0A",HttpPort); if(!wifiPoll){ dbg3("   "); dbg3(buf_p); }
     	    	SendDataToModemWifi(buf_p);  _return=1;
     	    	licz_htt=50;  li_WifiCipsend[1]=1;  //dbg3("\r\nXXXXX11 ");
         if(WhichPage==2 && HttpPagesBuffer[0] == HttpRefreshUpload)
@@ -6136,7 +6141,7 @@ if(WhichPage==990)
         {
 closeWifiPage:
             sprintf(buf_p,"AT+CIPCLOSE=%c\r\n",HttpPort);
-            dbg3(buf_p);
+            if(!wifiPoll) dbg3(buf_p);
             SendDataToModemWifi(buf_p);
             _return=1;
             licz_htt=50;

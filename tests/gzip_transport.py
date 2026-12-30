@@ -17,6 +17,7 @@ test = r'''
 #include <assert.h>
 #include "http_assets.h"
 #include "http_assets.inc"
+static int wifiPoll;
 static int WhichFragmentPage,WhichPage,HttpCount,FragmentPagePacketCounter,FragmentPagePacketNumber;
 static int PacketLen=1480,HttpPort='1',li_WifiCipsend[1],announced,sent;
 static char *FragmentPagePointer,*HttpPagesBuffer[2],buf_p[128];
@@ -33,7 +34,7 @@ static void SendHttpData(char *p,int n){
     assert(p==HttpPagesBuffer[0]+sent);
     sent+=n;
 }
-''' + block(http,'void HttpPageStartSend(void)\n{','if(!wifiSendPage())') + '}\n' + block(http,'void HttpDataSendService(void)   //','int HttpCommandSendService(void)    //') + '''
+''' + block(http,'void HttpPageStartSend(void)\n{','int ok=wifiSendPage();') + '}\n' + block(http,'void HttpDataSendService(void)   //','int HttpCommandSendService(void)    //') + '''
 static void next(void){
 ''' + block(http[http.index('int HttpCommandSendService(void)    //'):], 'if(FragmentPagePacketCounter<(FragmentPagePacketNumber-1))','if(HttpPagesBuffer[WhichFragmentPage+1]!=0)').rsplit('else',1)[0] + '''
 }

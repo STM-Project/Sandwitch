@@ -85,7 +85,8 @@ static char buf_rx2[10000],HttpReload[300],buf_p[255];
 static int hiwdg,i,it2,wybor_bitowy=0x400,elapsed,feeds,timers,mode,commands,licz_htt;
 static int FragmentPagePacketCounter,li_WifiCipsend[2];
 #define HTTP_Len_Reload 6
-#define dbg3(x)
+static int ticks;
+static void dbg3(const char *s){if(!strcmp(s,"\033[32mi\033[0m")) ticks++;}
 static void ObslugaTimer(void){++timers;}
 static uint32_t HAL_GetTick(void){return UINT32_MAX-250u+(uint32_t)elapsed;}
 static void HAL_Delay(int t){
@@ -97,6 +98,7 @@ static void HAL_IWDG_Refresh(int *h){assert(h==&hiwdg); ++feeds;}
 static void ResumptionReceiveDataFromWifi(void){buf_rx2[0]=0;it2=0;}
 static void SendDataToModemWifi(char *s){
     if(mode>=11) {assert(!strcmp(s,"AT\r\n")); commands++; return;}
+    if(!strcmp(s,"AT+CIPCLOSE=1\r\n")) {strcpy(buf_rx2,"1,CLOSED");return;}
     assert(!strcmp(s,"AT+CIPSEND=1,3\r\n"));
     if(mode==1) return;
     strcpy(buf_rx2,mode==2?"\r\nERROR\r\n":"\r\n>");
@@ -217,16 +219,22 @@ int main(void){
         elapsed=commands=feeds=timers=0;
         ResumptionReceiveDataFromWifi();
         if(mode!=0 && mode!=5 && mode!=10) HttpReload[0]=1;
+        wifiPoll=1;
+        ticks=0;
         int error=HttpRefreshSend(3);
+        wifiPoll=0;
+        int sent=mode==0 || mode==5 || mode==10;
+        assert(ticks==sent);
         if(error) assert(!HttpReload[0]);
-        assert(error==(mode!=0 && mode!=5 && mode!=10));
-        assert(commands==!error && feeds==!error);
-        if(mode==1) assert(elapsed==501);
+        assert(error==(mode==1 || mode==3 || mode==7));
+        assert(commands==sent && feeds==sent);
+        if(mode==1) assert(elapsed==1500);
         else if(mode==3) assert(elapsed==5001 && timers==19);
         else if(mode==5) assert(elapsed==1002);
+        else if(mode==8) assert(elapsed==101);
         else if(mode==10) assert(elapsed==4800);
         else assert(elapsed==0);
-        if(!error) assert(strstr(buf_rx2,"GET /lan ") && it2==strlen(buf_rx2));
+        if(sent) assert(strstr(buf_rx2,"GET /lan ") && it2==strlen(buf_rx2));
     }
     elapsed=commands=0; InitUartWifiHttp();
     assert(elapsed==1200 && commands==3 && resets==1);
