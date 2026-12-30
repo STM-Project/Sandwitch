@@ -80,12 +80,12 @@ static int pixel(int raw, int first, int last, int maxPixel)
 enum { PK_HOLD_MS = 2000u, CAL_HOLD_MS = 5000u };
 static uint32_t downAt;
 static int startX, startY, target;
-static int calHold;
+static int calHold, outside;
 
 static int sampleGesture(int first, int x, int y)
 {
     if (first) {
-        downAt=HAL_GetTick();
+        outside=0;
         calHold=touchCanCalibrate();
         startX=x;
         startY=y;
@@ -94,8 +94,13 @@ static int sampleGesture(int first, int x, int y)
     }
     int dx=x-startX, dy=y-startY;
     if(dx>16 || dx< -16 || dy>16 || dy< -16) calHold=0;
-    if (dx>12 || dx< -12 || dy>12 || dy< -12 ||
-        (target && target!=lcdTouchTarget(x,y))) target=0;
+    if (target>=TOUCH_PK && target<TOUCH_PK_HOLD) {
+        // Keep the original tile through jitter. Never retarget another output.
+        if (dx>40 || dx< -40 || dy>24 || dy< -24) target=0;
+        else if (target==lcdTouchTarget(x,y)) outside=0;
+        else if (++outside>=3) target=0;
+    } else if (dx>12 || dx< -12 || dy>12 || dy< -12 ||
+               (target && target!=lcdTouchTarget(x,y))) target=0;
     if (dx>=192) return 1;
     if (dx<=-192) return -1;
     return 0;
@@ -130,11 +135,14 @@ int HR2046_Step(void)
                 held=0;
                 return touchCanCalibrate()?TOUCH_CAL_START:0;
             }
-            int tap = held==1 && target && target==lcdTouchTarget(startX,startY);
+            int tap = held==1 && !outside && target && target==lcdTouchTarget(startX,startY);
             held = 0;
             if (tap) {
-                if(target>=TOUCH_PK && target<TOUCH_TIMER && upAt-downAt>=PK_HOLD_MS)
+                if(target>=TOUCH_PK && target<TOUCH_TIMER && upAt-downAt>=PK_HOLD_MS) {
+                    if(upAt-downAt>=CAL_HOLD_MS) return 0;
+                    dbg3("[Touch] Ustawienia PK\r\n");
                     return TOUCH_PK_HOLD+(target-TOUCH_PK);
+                }
                 dbg3("[Touch] Klik przycisku\r\n");
                 return target;
             }
@@ -147,6 +155,8 @@ int HR2046_Step(void)
     }
     released = 0;
     if (held==2) return 0;
+    // Include time spent waiting for a stable sample or the shared SPI bus.
+    if (!held && !retry) downAt=now;
     retry = 1;
     if (!(GPIOE->ODR & GPIO_PIN_1) || !(GPIOD->ODR & GPIO_PIN_3)) {
         if (reported != 1) dbg3("[Touch] SPI zajete LCD/LoRa\r\n");
