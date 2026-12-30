@@ -8,3 +8,7 @@ int lcdTouchTarget(int x, int y);
 #define TOUCH_TIMER 220
 #define TOUCH_THERM 240
 #define TOUCH_PK_HOLD 260
+#define TOUCH_CAL_START 300
+#define TOUCH_CAL_POINT 301
+int touchCanCalibrate(void);
+void touchMap(int *x,int *y);

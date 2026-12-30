@@ -46,7 +46,8 @@ uint32_t PAGEError, long_p;
     'struct __attribute__ ((packed))  _IniGate', '//############################# - Dynamiczna'
 ) + r'''
 _Static_assert(__builtin_offsetof(struct Zmienne_zapisywalne, mbFlags) == 12016, "Legacy settings moved");
-_Static_assert(sizeof Const == 12248, "Layout changed");
+_Static_assert(__builtin_offsetof(struct Zmienne_zapisywalne,touchFit)==12248, "Legacy settings moved");
+_Static_assert(sizeof Const == 12260, "Layout changed");
 _Static_assert(ADDR_FLASH_PAGE_20 == 0x0800A000 && _AdrFlashToIR == 0x08070000, "App extent");
 _Static_assert(_AdrFlashToIR + 2*_Size_ir*FLASH_PAGE_SIZE == _AdrFlashToRAM, "IR pages");
 _Static_assert(_AdrFlashToRAM == 0x08077000 && _AdrFlashToRAM + 6*FLASH_PAGE_SIZE == ADDR_FLASH_PAGE_244, "Settings");
@@ -118,8 +119,8 @@ static int RotCzasNext, NrRot, RotDoby, rtc_writes;
     'Src/main.c', 'int8_t ResetGateLogic(', 'int8_t GateLogicOperat('
 ) + part('Src/flash_in.c', 'static int writeSettings(', 'void Flash_mapa_read') + part(
     'Src/flash_in.c', 'void Flash_xxx_read(', 'void Flash_upload_read'
-) + part('Src/flash_in.c', 'void FlashWsadPrg(') + part(
-    'Src/main.c', 'void RstGpioKonfig()', 'uint32_t Mediana_tt('
+) + part('Src/flash_in.c', 'int saveSettingsRange(') + part(
+    'Src/main.c', 'static int RstGpioKonfig(void)\n', 'uint32_t Mediana_tt('
 ) + part('Src/gpio.c', 'static int timerState(', 'void ObslugaTimer()') + part(
     'Src/gpio.c', 'void GPIO_PK_start(int p)'
 ) + save_translation + r'''
@@ -259,6 +260,7 @@ int main(void) {
     memset(restored, -1, sizeof restored);
     Const.s_Rej[0].param = 0;
     ResetFlash();
+    assert(Const.touchFit.ax==4096 && Const.touchFit.ay==4096 && !Const.touchFit.bx && !Const.touchFit.by);
     assert(Const.s_Lan[1].param == 0x55 && !Const.portProfile && !Const.smtp_host[0]);
     assert(!Const.s_Rot[0].sta && rtc_writes == 3 && !Const.s_Rej[0].param);
     for (int p=0; p<_Size_port; p++) assert(Const.s_GPIO[p].val == 6);
@@ -273,7 +275,7 @@ int main(void) {
         buf_p[4] = bit ? 3 : 1;
         for (int p=0; p<13; p++) {
             Const.s_GPIO[t_wy[p]-1].val = val;
-            Const.s_Tim[p].akt = 1;
+            Const.s_Tim[p].akt = 129;
             Const.s_Tim[p].godzON1 = 60;
             Const.s_Tim[p].godzOF1 = 7200;
             int stored = (Const.s_WY[0].val >> p) & 1;
@@ -283,7 +285,7 @@ int main(void) {
             assert(((Const.s_WY[0].val >> p) & 1) == expected);
         }
     }
-    puts("Power: 12248 B settings round-trip, 6 pages, failures, partial saves, factory reset and 13 output states OK");
+    puts("Power: 12260 B settings round-trip, 6 pages, failures, partial saves, factory reset and 13 output states OK");
 }
 '''
 with tempfile.TemporaryDirectory() as out:

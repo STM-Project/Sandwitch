@@ -1846,6 +1846,7 @@ void ResetFlash()  //rst
  	    Const.s_Email[0].has[0]=0;
         Const.logicEnabled=0; Const.portProfile=0; Const.smtp_host[0]=0; Const.s_Email[0].ip[0]=0;
         Const.mbFlags=0; Const.mbPort=502; Const.mbMask=0; memset(&Const.google,0,sizeof Const.google);
+        Const.touchFit=(struct TouchFit){4096,0,4096,0,0x54434131u};
  	  //  Const.s_Email[0].nad2[0]=0;
  	   // Const.s_Email[0].has2[0]=0;
  	   // Const.s_Email[0].ip2[0]=0;

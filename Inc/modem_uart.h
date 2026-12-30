@@ -585,6 +585,7 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
         uint8_t flags;
         char host[64], device[24], apiKey[40], email[39], password[46];
     } google;
+    struct TouchFit { int16_t ax,bx,ay,by; uint32_t tag; } touchFit __attribute__((aligned(4)));
 
 
 

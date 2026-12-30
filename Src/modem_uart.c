@@ -3889,12 +3889,14 @@ static unsigned char lcdPagePending;
 int lcdSensorAt(int x,int y);
 #include "lcd_temperature.inc"
 #include "lcd_output.inc"
+#include "lcd_calibration.inc"
 int lcdButtonAt(int x,int y);
 int lcdManualOutput(unsigned index);
 int GPIO_PK(int p);
 int lcdTouchTarget(int x,int y)
 {
     if(!(ekran_bit&1) || lcdPagePending || ekran_tymczasowy || wifiLcdRestartUntil) return 0;
+    if(calPhase) return calHit(x,y);
     if(editing<0 && field<0) return outputHit(x,y);
     if(editing) return editorHit(x,y);
     int sensor=lcdSensorAt(x,y);
@@ -3911,6 +3913,7 @@ int lcdTouchTarget(int x,int y)
 void wyswietl_ekran()   //ekr
 {
 #ifdef _LCD_TFT
+    if(calPhase) return;
     if(editing && (ekran_tymczasowy || wifiLcdRestartUntil || !(ekran_bit&1) || lcdPagePending)) {
         editing=0;
         ekran_bit&=~1;
@@ -5493,7 +5496,8 @@ void modem_uart()
     int step = HR2046_Step();
     if(step>=TOUCH_PK && step<TOUCH_PK+_Size_wy)
         step=lcdManualOutput(step-TOUCH_PK) ? TOUCH_OUTPUT+step-TOUCH_PK : 0;
-    if(step>=TOUCH_TIMER || (editing<0 && step>=40)) outputAction(step);
+    if(calPhase || step>=TOUCH_CAL_START) calAction(step);
+    else if(step>=TOUCH_TIMER || (editing<0 && step>=40)) outputAction(step);
     else if(step>=40) editorAction(step);
     else if(editing) { /* Exit explicitly before navigating. */ }
     else if (step>=TOUCH_OUTPUT && step<TOUCH_OUTPUT+_Size_wy) {

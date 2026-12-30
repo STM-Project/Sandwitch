@@ -79,17 +79,20 @@ static int pixel(int raw, int first, int last, int maxPixel)
 
 static uint32_t downAt;
 static int startX, startY, target;
+static int calHold;
 
 static int sampleGesture(int first, int x, int y)
 {
     if (first) {
         downAt=HAL_GetTick();
+        calHold=touchCanCalibrate();
         startX=x;
         startY=y;
         target=lcdTouchTarget(x,y);
         return 0;
     }
     int dx=x-startX, dy=y-startY;
+    if(dx>16 || dx< -16 || dy>16 || dy< -16) calHold=0;
     if (dx>12 || dx< -12 || dy>12 || dy< -12 ||
         (target && target!=lcdTouchTarget(x,y))) target=0;
     if (dx>=192) return 1;
@@ -156,6 +159,7 @@ int HR2046_Step(void)
     int ok = stableX && stableY && !(GPIOE->IDR & PEN);
     int lcdX = pixel(y, 206, 3687, 319);
     int lcdY = pixel(x, 354, 3689, 239);
+    if(ok) touchMap(&lcdX,&lcdY);
     if (!held && (ok || reported != 2)) {
         char line[80];
         if (ok)
@@ -171,6 +175,10 @@ int HR2046_Step(void)
     }
     retry = reported = 0;
     int step=sampleGesture(!held,lcdX,lcdY);
+    if(calHold && touchCanCalibrate() && HAL_GetTick()-downAt>=4000u){
+        held=2;
+        return TOUCH_CAL_START;
+    }
     if(target>=TOUCH_PK && target<TOUCH_TIMER && HAL_GetTick()-downAt>=3000u && !step){
         held=2;
         dbg3("[Touch] PK ustawienia 3s\r\n");
