@@ -100,7 +100,7 @@ static void drawOutput(void)
     char s[32];
     saveFeedback=0;
     ST7735_FillScreen(card);
-    sprintf(s,"%s  P%d",namesPage?"Przekaznik":outputMode==10?"Timer":"Termostat",outputPort);
+    sprintf(s,"%s  P%d",namesPage?(outputMode==8?"OC/IR":"Przekaznik"):outputMode==10?"Timer":"Termostat",outputPort);
     ST7735_WriteString(9,5,s,Font_11x18,blue,card);
     if(namesPage){
         for(int i=0;i<3;i++){
@@ -149,7 +149,7 @@ static void drawOutput(void)
         }
     }
     if(namesPage || outputMode!=10 || subItem<0){
-        if(outputMode!=0) box(211,2,103,25,namesPage?"Powrot":"Nazwy",0);
+        if(outputMode==10 || outputMode==11) box(211,2,103,25,namesPage?"Powrot":"Nazwy",0);
         box(6,198,150,38,"Zapisz",1);
         box(164,198,150,38,"Wyjdz",0);
     }
@@ -161,7 +161,7 @@ static int outputHit(int x,int y)
     if(outputMode==10 && !namesPage && subItem>=0)
         return y>=83 && y<191?40+(y-83)/54*3+x/107:0;
     if(outputMode==10 && !namesPage && y>=27 && y<49 && x>=110 && x<210) return 55;
-    if(y<28) return outputMode && x>=211?82:0;
+    if(y<28) return (outputMode==10 || outputMode==11) && x>=211?82:0;
     if(namesPage) return y>=29 && y<194?40+(y-29)/55:0;
     if(outputMode==10){
         if(y>=160 && y<192 && x>=4 && x<319) return 48+(x-4)/45;
@@ -218,9 +218,12 @@ static void outputAction(int event)
         if((unsigned)i>=_Size_wy) return;
         outputPort=t_wy[i];
         outputMode=base==TOUCH_TIMER?10:base==TOUCH_THERM?11:0;
-        if(!outputPort || outputPort>_Size_port || Const.s_GPIO[outputPort-1].val!=outputMode) return;
+        if(!outputPort || outputPort>_Size_port) return;
+        int actual=Const.s_GPIO[outputPort-1].val;
+        if(base==TOUCH_PK_HOLD && actual==8) outputMode=8;
+        if(actual!=outputMode) return;
         editing=-1-i;
-        namesPage=!outputMode;
+        namesPage=base==TOUCH_PK_HOLD;
         loadOutput();
         if(outputMode==11) termDraft();
     }else if(field>=0){

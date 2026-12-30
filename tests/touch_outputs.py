@@ -77,7 +77,7 @@ static int gesture(int x,int y,int duration,int drift){
     return event;
 }
 int main(void){
-    for(int mode=0;mode<=11;mode+=mode?1:10){
+    for(int mode=0;mode<=11;mode=mode==0?8:mode==8?10:mode+1){
         resetButtons();
         for(int i=0;i<13;i++){
             int p=t_wy[i];
@@ -89,21 +89,36 @@ int main(void){
         }
         for(int i=0;i<13;i++){
             int x=i%2*165+75,y=i/2*35+15;
-            if(!mode){
-                assert(gesture(x,y,1999,0)==TOUCH_PK+i);
+            if(mode<10){
+                assert(gesture(x,y,100,0)==TOUCH_PK+i);
+                assert(!gesture(x,y,1999,0));
                 assert(gesture(x,y,4999,0)==TOUCH_PK_HOLD+i);
                 assert(gesture(x,y,5000,0)==TOUCH_CAL_START);
                 assert(!gesture(x,y,2100,100));
             }
-            int event=gesture(x,y,mode?100:2000,19);
-            assert(event==(mode==10?TOUCH_TIMER:mode?TOUCH_THERM:TOUCH_PK_HOLD)+i);
+            int event=gesture(x,y,mode>=10?100:2000,19);
+            assert(event==(mode==10?TOUCH_TIMER:mode==11?TOUCH_THERM:TOUCH_PK_HOLD)+i);
             outputAction(event);
             assert(editing==-1-i && outputPort==t_wy[i] && outputMode==mode);
-            assert(pending.names.id==(mode==10?200:mode?300:100)+t_wy[i]);
+            assert(pending.names.id==(mode==10?200:mode==11?300:100)+t_wy[i]);
             editing=0;
         }
     }
-    puts("OK: 13 output indices x 3 modes, jitter, cancellation, 2s/5s");
+    // Six PKs above four OC/IR tiles, four inputs occupy the first two rows.
+    resetButtons();
+    for(int i=0;i<10;i++){
+        Const.s_GPIO[t_wy[i]-1].val=i<6?0:8;
+        registerButton(i,i%2*165,70+i/2*35,155,30);
+    }
+    for(int i=0;i<10;i++){
+        int x=i%2*165+75,y=70+i/2*35+29;
+        int event=gesture(x,y,2200,0);
+        assert(event==TOUCH_PK_HOLD+i);
+        outputAction(event);
+        assert(namesPage && outputPort==t_wy[i] && outputMode==(i<6?0:8));
+        editing=0;
+    }
+    puts("OK: 13 output indices x 4 modes, jitter, cancellation, 2s/5s");
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

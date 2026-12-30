@@ -3906,8 +3906,8 @@ int lcdTouchTarget(int x,int y)
     int mode=Const.s_GPIO[t_wy[i]-1].val;
     if(mode==10) return TOUCH_TIMER+i;
     if(mode==11) return TOUCH_THERM+i;
-    if(mode==0) return TOUCH_PK+i;
-    return mode==8 && lcdManualOutput(i) ? TOUCH_OUTPUT+i : 0;
+    if(mode==0 || mode==8) return TOUCH_PK+i;
+    return 0;
 }
 #endif
 void wyswietl_ekran()   //ekr

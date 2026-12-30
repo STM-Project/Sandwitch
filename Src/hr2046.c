@@ -143,6 +143,8 @@ int HR2046_Step(void)
                     dbg3("[Touch] Ustawienia PK\r\n");
                     return TOUCH_PK_HOLD+(target-TOUCH_PK);
                 }
+                // A slow or interrupted hold must not toggle a physical output.
+                if(target>=TOUCH_PK && target<TOUCH_TIMER && upAt-downAt>=700u) return 0;
                 dbg3("[Touch] Klik przycisku\r\n");
                 return target;
             }
