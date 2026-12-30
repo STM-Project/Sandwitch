@@ -77,6 +77,7 @@ static int pixel(int raw, int first, int last, int maxPixel)
     return ((raw - first) * maxPixel + span / 2) / span;
 }
 
+enum { PK_HOLD_MS = 2000u, CAL_HOLD_MS = 5000u };
 static uint32_t downAt;
 static int startX, startY, target;
 static int calHold;
@@ -125,14 +126,14 @@ int HR2046_Step(void)
         if(!released) upAt=now;
         if (held && ++released >= 4) {
             // Resolve overlapping PK and calibration holds before dispatching a tap.
-            if(held==1 && calHold && upAt-downAt>=4000u){
+            if(held==1 && calHold && upAt-downAt>=CAL_HOLD_MS){
                 held=0;
                 return touchCanCalibrate()?TOUCH_CAL_START:0;
             }
             int tap = held==1 && target && target==lcdTouchTarget(startX,startY);
             held = 0;
             if (tap) {
-                if(target>=TOUCH_PK && target<TOUCH_TIMER && upAt-downAt>=3000u)
+                if(target>=TOUCH_PK && target<TOUCH_TIMER && upAt-downAt>=PK_HOLD_MS)
                     return TOUCH_PK_HOLD+(target-TOUCH_PK);
                 dbg3("[Touch] Klik przycisku\r\n");
                 return target;
@@ -180,7 +181,7 @@ int HR2046_Step(void)
     }
     retry = reported = 0;
     int step=sampleGesture(!held,lcdX,lcdY);
-    if(calHold && touchCanCalibrate() && HAL_GetTick()-downAt>=4000u){
+    if(calHold && touchCanCalibrate() && HAL_GetTick()-downAt>=CAL_HOLD_MS){
         held=2;
         return TOUCH_CAL_START;
     }
