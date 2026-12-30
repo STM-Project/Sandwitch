@@ -44,10 +44,24 @@ int main(void){
         const char *c=debugColour(faults[i]);
         assert(c && !strcmp(c,"\033[91m"));
     }
-    assert(!debugColour("[SMTPS] TCP LAN 465"));
-    assert(!debugColour("[Firebase] TCP LAN 443"));
-    assert(!debugColour("[SMTPS] Przyjeto 250"));
-    assert(!debugColour("[LoRa] TX done"));
+    const char *palette[][2]={
+        {"[SMTPS] TCP LAN 465","96"}, {"[Firebase] TCP LAN 443","38;5;208"},
+        {"[SMTPS] Przyjeto 250","96"}, {"[LoRa] TX done","95"},
+        {"[Modbus] TCP OK","38;5;218"}, {" CGI ","94"}, {"NTP WiFi OK","92"},
+        {"NTP WiFi no valid reply","91"}, {"NTP LAN OK","92"},
+        {"Received ARP Request","38;5;245"}, {"NET Rx: UDP/IP packet","38;5;245"},
+        {" GPIO_PWM","93"}, {" PK 31 OFF","93"}, {"Term:4 ponizej","38;5;208"},
+        {"Zapis adr_flash_2","38;5;250"}, {"Start Program","97"},
+        {"[HTTP] Ponowienie 2","38;5;208"}, {"[Modbus] Warning","38;5;208"},
+        {"[Firebase] Ponowne polaczenie","38;5;208"}, {"[LoRa] Warning: timeout","91"}
+    };
+    for(unsigned i=0;i<sizeof palette/sizeof palette[0];++i){
+        char ansi[24];
+        snprintf(ansi,sizeof ansi,"\033[%sm",palette[i][1]);
+        const char *c=debugColour(palette[i][0]);
+        assert(c && !strcmp(c,ansi));
+    }
+    assert(!debugColour("inne"));
     assert(!strcmp(debugColour("[HTTP] ESP AT OK - bez resetu"),"\033[94m"));
     assert(!strcmp(debugColour("[HTTP] TCP SYN, port klienta 500"),"\033[94m"));
     assert(!strcmp(debugColour("[HTTP] Odpowiedz 200"),"\033[94m"));
@@ -93,7 +107,7 @@ int main(void){
     check("\033[",2);
     irq(DMA_ISR_TCIF2);
     const char expected[]="94m[HTTP] OK\033[0m\033[33mGSM: OK\033[0m\033[32mWIFI: OK\033[0m"
-                          "\033[38;5;130m[Touch] OK\033[0m[LoRa] OK";
+                          "\033[38;5;130m[Touch] OK\033[0m\033[95m[LoRa] OK\033[0m";
     check(expected,sizeof expected-1);
     irq(DMA_ISR_TCIF2);
     debugHead=debugTail=0;
@@ -102,5 +116,21 @@ int main(void){
     assert(debugHead==512 && !memcmp(debugRing+505,"GSM: OK",7));
     debugText("WIFI: OK");
     assert(debugDropped==2 && debugHead==512);
-    puts("DMA queue and ANSI colours OK");
+    debugReport();
+    assert(debugDropped==2 && debugHead==512);
+    irq(0);
+    irq(DMA_ISR_TCIF2);
+    debugReport();
+    irq(0);
+    const char faultsReport[]="\033[91m\r\n[DEBUG] Pominiete logi: 2, bledy DMA: 1\r\n\033[0m";
+    check(faultsReport,sizeof faultsReport-1);
+    irq(DMA_ISR_TCIF2);
+    debugReport();
+    assert(!pending);
+    ++debugDropped;
+    debugReport();
+    irq(0);
+    const char dropsReport[]="\033[38;5;208m\r\n[DEBUG] Pominiete logi: 1, bledy DMA: 0\r\n\033[0m";
+    check(dropsReport,sizeof dropsReport-1);
+    puts("DMA queue, reports and ANSI colours OK");
 }

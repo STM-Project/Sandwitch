@@ -59,9 +59,9 @@ static int debugFault(const char *s)
     static const char *const faults[] = {
         "rst", "reset", "error", "err", "fail", "failed", "failure",
         "timeout", "missing", "overflow", "invalid", "busy", "exception",
-        "hardfault", "watchdog", "warning", "blad", "bledny", "bledna",
+        "hardfault", "watchdog", "blad", "bledny", "bledna",
         "brak", "wyjatek", "zajete", "uszkodzenie", "przekroczono", "przekroczone",
-        "nieznane", "bearssl", "certyfikat", "sprawdz", "ponowienie"
+        "nieznane", "bearssl", "certyfikat", "sprawdz"
     };
     if (!*s || !s[1]) return 0;
     if (strstr(s,"queue full") || strstr(s,"GSM OFF !!!") || strstr(s,"NIE !!!") ||
@@ -98,17 +98,40 @@ static int debugFault(const char *s)
 static const char *debugColour(const char *s)
 {
     while (*s=='\r' || *s=='\n' || *s==' ' || *s=='\t') ++s;
+    if (!*s || !s[1]) return NULL;
 #define STARTS(label) (!strncmp(s, label, sizeof(label)-1))
-    if (debugFault(s)) return "\033[91m";
-    if (STARTS("[HTTP]")) return "\033[94m";
-    if (STARTS("[Touch]")) return "\033[38;5;130m";
-    if (STARTS("GSM:") || STARTS("GSM ") || STARTS("[GSM]") ||
-        STARTS("Start GSM")) return "\033[33m";
-    if (STARTS("WIFI:") || STARTS("WiFi:") || STARTS("[WiFi]") ||
-        STARTS("[WIFI]") || STARTS("Wifi ") ||
-        STARTS("SEND AT wifi") ||
-        STARTS("AT+CIP") || STARTS("AT+CW") || STARTS("+CIFSR:") ||
-        STARTS("ATE0\r") || STARTS("AT\r")) return "\033[32m";
+    if (debugFault(s) || STARTS("NTP WiFi no valid reply")) return "\033[91m";
+    if (strstr(s,"Ponowne polaczenie") || strstr(s,"Ponowienie") ||
+        strstr(s,"WARNING") || strstr(s,"Warning") || strstr(s,"warning") ||
+        STARTS("[WARN]") || STARTS("Ostrzezenie")) return "\033[38;5;208m";
+
+    // Match the service after checking severity. Keep the table in Flash.
+    static const struct { const char *colour, *prefixes; } groups[] = {
+        {"\033[94m", "[HTTP]\0CGI\0"},
+        {"\033[38;5;130m", "[Touch]\0"},
+        {"\033[95m", "[LoRa]\0[Lora]\0Lora AGH\0Odpytywanie lora\0"},
+        {"\033[38;5;208m", "[Firebase]\0Term:\0Alarm\0[Alarm]\0"},
+        {"\033[96m", "[SMTPS]\0"},
+        {"\033[38;5;218m", "[Modbus]\0"},
+        {"\033[92m", "NTP \0[NTP]\0"},
+        {"\033[93m", "GPIO_\0PK \0PWM \0"},
+        {"\033[38;5;245m", "NET Rx:\0Received ARP\0Sending ARP\0Received packet\0"
+                            "Odpowiadam na zadanie ICMP\0ODEBRANO ICMP\0Koniec init_ENC28\0"
+                            "ENC28\0ARP \0ICMP \0UDP \0Cntrl:\0MAC :\0Rx   :\0Tx   :\0"},
+        {"\033[38;5;250m", "Flash\0Odczyt Flash\0Zapis\0Kasuje Rejestr\0PRZEWIJAM Flash\0Pages \0"},
+        {"\033[97m", "Zaczynamy User Program\0Start Program\0BOOT:\0SKOK...\0"},
+        {"\033[33m", "GSM:\0GSM \0[GSM]\0Start GSM\0SMS \0"},
+        {"\033[32m", "WIFI:\0WiFi:\0[WiFi]\0[WIFI]\0Wifi \0SEND AT wifi\0"
+                     "AT+CIP\0AT+CW\0+CIFSR:\0ATE0\r\0AT\r\0"}
+    };
+    for (unsigned i=0; i<sizeof groups/sizeof groups[0]; ++i) {
+        const char *p=groups[i].prefixes;
+        while (*p) {
+            unsigned n=strlen(p);
+            if (*s==*p && !strncmp(s,p,n)) return groups[i].colour;
+            p+=n+1;
+        }
+    }
 #undef STARTS
     return NULL;
 }
@@ -116,6 +139,22 @@ static const char *debugColour(const char *s)
 static void debugText(const char *text)
 {
     debugQueue(text, strlen(text), debugColour(text));
+}
+
+// Foreground only, once per second. Never count a deferred report as a drop.
+static void debugReport(void)
+{
+    static uint32_t reportedDrops, reportedErrors;
+    uint32_t drops=debugDropped, errors=debugDmaErrors;
+    if (drops==reportedDrops && errors==reportedErrors) return;
+    if (__get_IPSR() || __get_PRIMASK() || debugHead-debugTail>DEBUG_CAPACITY-96) return;
+    char line[80];
+    int n=snprintf(line,sizeof line,"\r\n[DEBUG] Pominiete logi: %lu, bledy DMA: %lu\r\n",
+                   (unsigned long)(drops-reportedDrops),(unsigned long)(errors-reportedErrors));
+    if (n<=0 || (unsigned)n>=sizeof line) return;
+    debugQueue(line,n,errors!=reportedErrors ? "\033[91m" : "\033[38;5;208m");
+    reportedDrops=drops;
+    reportedErrors=errors;
 }
 
 void DMA1_Channel2_IRQHandler(void)

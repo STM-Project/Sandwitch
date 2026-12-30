@@ -613,7 +613,7 @@ static int smsPort(const char *digits, int *two)
 int wpis_sms__temp(unsigned char *tx,unsigned char *buf)
 {
    unsigned char *ptr2;  int i,yy;      unsigned char bb[6];
-   if(ptr2=strstr(buf,tx)){  dbg3("i");
+   if(ptr2=strstr(buf,tx)){
             yy=strlen(tx);   ptr2+=yy; if(*ptr2==' ') ptr2++; if(*ptr2==' ') ptr2++;  if(*ptr2==' ') ptr2++;
        for(i=0;i<5;i++){ bb[i]=*(ptr2+i); if((bb[i]=='.')||(bb[i]=='+')||(bb[i]=='-')||((bb[i]>0x2f)&&(bb[i]<0x3A))); else break; } bb[i]=0;
        wzor_wpisu_temp(bb);  wartTemp(bb,&ttemp);
@@ -630,7 +630,7 @@ int wpis_sms__temp(unsigned char *tx,unsigned char *buf)
 int wpis_sms__temp_Pt(unsigned char *tx,unsigned char *buf)
 {
    unsigned char *ptr2;  int i,yy;      unsigned char bb[6];
-   if(ptr2=strstr(buf,tx)){  dbg3("i");
+   if(ptr2=strstr(buf,tx)){
             yy=strlen(tx);   ptr2+=yy; if(*ptr2==' ') ptr2++; if(*ptr2==' ') ptr2++;  if(*ptr2==' ') ptr2++;
        for(i=0;i<4;i++){ bb[i]=*(ptr2+i); if((bb[i]=='+')||(bb[i]=='-')||((bb[i]>0x2f)&&(bb[i]<0x3A))); else break; } bb[i]=0;
        wzor_wpisu_temp_Pt(bb);  wartTemp_Pt(bb,&ttemp);
@@ -3207,7 +3207,7 @@ int WyslijDane(char *data, int size)
 		 ResumptionReceiveDataFromWifi();
 		 SendHttpData(data+(pakiet*j),pakiet);
 		 i=0; while(strstr(buf_rx2,"\r\nSEND OK")==0){ HAL_Delay(5); i++; if(i>300) return 1; }
-		 HAL_Delay(10);  dbg3("i");
+		 HAL_Delay(10);
 	  }
 	  if(size==(j*pakiet));
 	  else
@@ -3216,7 +3216,7 @@ int WyslijDane(char *data, int size)
 	         i=0; while(strstr(buf_rx2,"\r\n>")==0){ HAL_Delay(5); i++; if(i>300) return 1;}
 		     ResumptionReceiveDataFromWifi();
 		     SendHttpData(data+(pakiet*j),size-(j*pakiet));
-		     i=0; while(strstr(buf_rx2,"\r\nSEND OK")==0){ HAL_Delay(5); i++; if(i>300) return 1; }  dbg3("i");
+		     i=0; while(strstr(buf_rx2,"\r\nSEND OK")==0){ HAL_Delay(5); i++; if(i>300) return 1; }
 	  }
 
 	  hash_MD5(data,size,md);
@@ -3224,7 +3224,7 @@ int WyslijDane(char *data, int size)
          i=0; while(strstr(buf_rx2,"\r\n>")==0){ HAL_Delay(5); i++; if(i>300) return 1;}
 	     ResumptionReceiveDataFromWifi();
 	     SendHttpData(md,16);
-	     i=0; while(strstr(buf_rx2,"\r\nSEND OK")==0){ HAL_Delay(5); i++; if(i>300) return 1; }  dbg3("i");
+	     i=0; while(strstr(buf_rx2,"\r\nSEND OK")==0){ HAL_Delay(5); i++; if(i>300) return 1; }
 
       return 0;
 }
@@ -5520,6 +5520,7 @@ void modem_uart()
 
   if(wsk_1s==1)  //cosek
   {
+      debugReport();
 
 
 	  for(j=0;j<_Size_wy;j++)
@@ -5573,7 +5574,7 @@ void modem_uart()
     	 pokaz_ADC_TT();
     	 pokaz_ADC_eol();
 
-	     sprawdz_prog_temp();  dbg3("i");
+	     sprawdz_prog_temp();
 
 	     if((email_enc==0)&&(email==0)&&(delay_funkc[31]==0)&&(delay_funkc[32]==0)){    wyslij_zdarzenia();  }
 
