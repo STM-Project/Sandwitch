@@ -86,7 +86,7 @@ static int hiwdg,i,it2,wybor_bitowy=0x400,elapsed,feeds,timers,mode,commands,lic
 static int FragmentPagePacketCounter,li_WifiCipsend[2];
 #define HTTP_Len_Reload 6
 static int ticks;
-static void dbg3(const char *s){if(!strcmp(s,"\033[32mi\033[0m")) ticks++;}
+static void dbg3(const char *s){if(!strcmp(s,"\033[38;5;245mi\033[0m")) ticks++;}
 static void ObslugaTimer(void){++timers;}
 static uint32_t HAL_GetTick(void){return UINT32_MAX-250u+(uint32_t)elapsed;}
 static void HAL_Delay(int t){

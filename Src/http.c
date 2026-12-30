@@ -5452,7 +5452,7 @@ static int wifiSendPage(void)
         ResumptionReceiveDataFromWifi();
     } while(!HttpCommandSendService());
 
-    if(wifiPoll) dbg3("\033[32mi\033[0m");
+    if(wifiPoll) dbg3("\033[38;5;245mi\033[0m");
     // All payloads have SEND OK. A lost CLOSED event is not a TX failure.
     wifiWait(closed, 1000);
     queueWifiReads(buf_rx2);
