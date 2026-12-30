@@ -131,277 +131,97 @@ int lcdButtonAt(int x,int y)
     return -1;
 }
 
-void EkranLcdZegarStart()
+static void gridPosition(int index, int height)
 {
-    resetButtons();
-    int i,j,k,f;
-	Xtft=0; Ytft=5;
-
-
-   f=0;
-
-	 for(i=0;i<_Size_we;i++)
-	 {  if(Const.s_GPIO[t_we[i]-1].val==4)  //WE
-	    {
-		   if((Var.we[i/16]&(1<<(i-16*(i/16))))>0){
-		      DrawWindowWE(Xtft,Ytft,155,50,Const.s_WE[i].nazwa_ro,ST7735_WHITE,Const.s_WE[i].nazwa); tabwsklcdwe[i]=1; }
-		   else{
-			  DrawWindowWE(Xtft,Ytft,155,50,Const.s_WE[i].nazwa_zw,ST7735_RED,Const.s_WE[i].nazwa); tabwsklcdwe[i]=0; }
-
-		   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60; }
-		   f++;
-	    }
-	 }
-	 for(i=0;i<_Size_wy;i++)  //WY
- 	 {     if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==10)||(Const.s_GPIO[t_wy[i]-1].val==11)||(Const.s_GPIO[t_wy[i]-1].val==8))   //WY i IR
- 		   {
-               registerButton(i,Xtft,Ytft,155,50);
-               if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
-			      DrawWindowPK(Xtft,Ytft,155,50,Const.s_PK[i].nazwa_on,ST7735_WHITE,Const.s_PK[i].nazwa, 0); tabwsklcdwy[i]=1; }
- 			   else{
-			      DrawWindowPK(Xtft,Ytft,155,50,Const.s_PK[i].nazwa_of,ST7735_BLACK,Const.s_PK[i].nazwa, 0); tabwsklcdwy[i]=0; }
-
- 			   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60; }
- 			   f++;
- 		   }
- 	 }
-    clearGridGaps(f, 50);
-}
-void EkranLcdZegar()
-{
-    int i,j,k,f;
-	Xtft=0; Ytft=5;
-
-   f=0;
-
-	 for(i=0;i<_Size_we;i++)
-	 {  if(Const.s_GPIO[t_we[i]-1].val==4)  //WE
-	 	{
-		   if((Var.we[i/16]&(1<<(i-16*(i/16))))>0){
-		      if(tabwsklcdwe[i]==0){ DrawWindowWE(Xtft,Ytft,155,50,Const.s_WE[i].nazwa_ro,ST7735_WHITE,Const.s_WE[i].nazwa); tabwsklcdwe[i]=1;}
-		   }
-		   else{
-			  if(tabwsklcdwe[i]==1){ DrawWindowWE(Xtft,Ytft,155,50,Const.s_WE[i].nazwa_zw,ST7735_RED,Const.s_WE[i].nazwa); tabwsklcdwe[i]=0;}
-		   }
-
-		   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60; }
-		   f++;
-	   }
-	}
-
-	for(i=0;i<_Size_wy;i++)  //WY
-	{  if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==10)||(Const.s_GPIO[t_wy[i]-1].val==11)||(Const.s_GPIO[t_wy[i]-1].val==8))   //WY i IR
-	   {
-		   if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
-		      if(tabwsklcdwy[i]==0){ DrawWindowPK(Xtft,Ytft,155,50,Const.s_PK[i].nazwa_on,ST7735_WHITE,Const.s_PK[i].nazwa, 1); tabwsklcdwy[i]=1;}
-		   }
-		   else{
-			  if(tabwsklcdwy[i]==1){ DrawWindowPK(Xtft,Ytft,155,50,Const.s_PK[i].nazwa_of,ST7735_BLACK,Const.s_PK[i].nazwa, 1); tabwsklcdwy[i]=0;}
-		   }
-
-		   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60; }
-		   f++;
-	   }
-	}
-
-}
-void EkranLcdZegarStartSmall(int ile)
-{
-    resetButtons();
-    int i,j,k,f;
-	Xtft=0; Ytft=0;
-
-
-   f=0;
-
-
-	 for(i=0;i<_Size_we;i++)
-	 {  if(Const.s_GPIO[t_we[i]-1].val==4)  //WE
-	    {
-		   if((Var.we[i/16]&(1<<(i-16*(i/16))))>0){
-		      DrawWindowWESmall(Xtft,Ytft,155,30,Const.s_WE[i].nazwa_ro,ST7735_WHITE,Const.s_WE[i].nazwa); tabwsklcdwe[i]=1; }
-		   else{
-			  DrawWindowWESmall(Xtft,Ytft,155,30,Const.s_WE[i].nazwa_zw,ST7735_RED,Const.s_WE[i].nazwa); tabwsklcdwe[i]=0; }
-
-		   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=35; }
-		   f++;
-           if(f>ile-1) goto finish;
-
-	    }
-	 }
-	 for(i=0;i<_Size_wy;i++)  //WY
- 	 {     if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==10)||(Const.s_GPIO[t_wy[i]-1].val==11)||(Const.s_GPIO[t_wy[i]-1].val==8))   //WY i IR
- 		   {
-               registerButton(i,Xtft,Ytft,155,30);
-               if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
-			      DrawWindowPK(Xtft,Ytft,155,30,Const.s_PK[i].nazwa_on,ST7735_WHITE,Const.s_PK[i].nazwa, 0); tabwsklcdwy[i]=1; }
- 			   else{
-				  DrawWindowPK(Xtft,Ytft,155,30,Const.s_PK[i].nazwa_of,ST7735_BLACK,Const.s_PK[i].nazwa, 0); tabwsklcdwy[i]=0; }
-
- 			   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=35; }
- 			   f++;
-	           if(f>ile-1) goto finish;
- 		   }
- 	 }
-finish:
-    clearGridGaps(f, 30);
-}
-void EkranLcdZegarSmall(int ile)
-{
-    int i,j,k,f;
-	Xtft=0; Ytft=0;
-
-   f=0;
-	 for(i=0;i<_Size_we;i++)
-	 {  if(Const.s_GPIO[t_we[i]-1].val==4)  //WE
-	 	{
-		   if((Var.we[i/16]&(1<<(i-16*(i/16))))>0){
-		      if(tabwsklcdwe[i]==0){ DrawWindowWESmall(Xtft,Ytft,155,30,Const.s_WE[i].nazwa_ro,ST7735_WHITE,Const.s_WE[i].nazwa); tabwsklcdwe[i]=1;}
-		   }
-		   else{
-			  if(tabwsklcdwe[i]==1){ DrawWindowWESmall(Xtft,Ytft,155,30,Const.s_WE[i].nazwa_zw,ST7735_RED,Const.s_WE[i].nazwa); tabwsklcdwe[i]=0;}
-		   }
-
-		   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=35; }
-		   f++;
-           if(f>ile-1) return;
-	   }
-	}
-
-	for(i=0;i<_Size_wy;i++)  //WY
-	{  if((Const.s_GPIO[t_wy[i]-1].val==0)||(Const.s_GPIO[t_wy[i]-1].val==10)||(Const.s_GPIO[t_wy[i]-1].val==11)||(Const.s_GPIO[t_wy[i]-1].val==8))   //WY i IR
-	   {
-		   if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0){
-		      if(tabwsklcdwy[i]==0){ DrawWindowPK(Xtft,Ytft,155,30,Const.s_PK[i].nazwa_on,ST7735_WHITE,Const.s_PK[i].nazwa, 1); tabwsklcdwy[i]=1;}
-		   }
-		   else{
-			  if(tabwsklcdwy[i]==1){ DrawWindowPK(Xtft,Ytft,155,30,Const.s_PK[i].nazwa_of,ST7735_BLACK,Const.s_PK[i].nazwa, 1); tabwsklcdwy[i]=0;}
-		   }
-
-		   if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=35; }
-		   f++;
-           if(f>ile-1) return;
-	   }
-	}
-
+    Xtft = height == 90 ? 0 : (index%2)*165;
+    Ytft = height == 90 ? 15+120*index :
+           height == 30 ? 35*(index/2) : 5+60*(index/2);
 }
 
-void EkranLcdTempBigStart()
+static void drawIO(int first, int h, int limit)
 {
-    resetButtons();
-    int i,j,k;
-	Xtft=0; Ytft=15;
-
-
-   k=0;
-	  for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
-	  {
-		j= WyszukajNrCzujkiDlaPortu(i+1);
-		if(j!=-1)
-		{
-		    if(Const.s_GPIO[i].val==9)
-			{
-		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-                sensorBox(Xtft,Ytft,320,90,j);
-                XYpom[k]=DrawWindowTempBig(Xtft,Ytft,320,90,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
-		    	Ytft+=120;
-
-		    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
-		    	if(j!=-1)
-		    	{
-		    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]=0;
-                sensorBox(Xtft,Ytft,320,90,j);
-                XYpom[k]=DrawWindowTempBig(Xtft,Ytft,320,90,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
-			    	Ytft+=120;
-		    	}
-			}
-		}
-	  }
-	  for(i=0;i<_Size__s_gpio;i++)  //Temp
-	  {
-		j= WyszukajNrCzujkiDlaPortu(i+1);
-	    if(j!=-1)
-		{
-		    if(Const.s_GPIO[i].val==2)
-			{
-		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-                sensorBox(Xtft,Ytft,320,90,j);
-                XYpom[k]=DrawWindowTempBig(Xtft,Ytft,320,90,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
-		    	Ytft+=120;
-			}
-		    else if(Const.s_GPIO[i].val==3)
-			{
-		    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-                sensorBox(Xtft,Ytft,320,90,j);
-                XYpom[k]=DrawWindowTempBigPt(Xtft,Ytft,320,90,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa); k++;
-		        Ytft+=120;
-
-			}
-		}
-	  }
-    clearGridGaps(k, 90);
-}
-void EkranLcdTempStart()
-{
-    resetButtons();
-    int i,j,k;
-	Xtft=0; Ytft=5;
-
-
-   k=0;
-	  for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
-	  {
-		j= WyszukajNrCzujkiDlaPortu(i+1);
-		if(j!=-1)
-		{
-		    if(Const.s_GPIO[i].val==9)
-			{
-		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-                sensorBox(Xtft,Ytft,155,50,j);
-                XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
-		    	if((k%2)==0){ Xtft=0; Ytft+=60; }  else Xtft=165;
-
-		    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
-		    	if(j!=-1)
-		    	{
-		    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]=0;
-                sensorBox(Xtft,Ytft,155,50,j);
-                XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
-			    	if((k%2)==0){ Xtft=0; Ytft+=60; }  else Xtft=165;
-		    	}
-			}
-		}
-	  }
-	  for(i=0;i<_Size__s_gpio;i++)  //Temp
-	  {
-		j= WyszukajNrCzujkiDlaPortu(i+1);
-	    if(j!=-1)
-		{
-		    if(Const.s_GPIO[i].val==2)
-			{
-		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-                sensorBox(Xtft,Ytft,155,50,j);
-                XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
-		    	if((k%2)==0){ Xtft=0; Ytft+=60; }  else Xtft=165;
-			}
-		    else if(Const.s_GPIO[i].val==3)
-			{
-		    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-                sensorBox(Xtft,Ytft,155,50,j);
-                XYpom[k]=DrawWindowTempPt(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
-		    	if((k%2)==0){ Xtft=0; Ytft+=60; }  else Xtft=165;
-
-
-			}
-		}
-	  }
-    clearGridGaps(k, 50);
+    if (first) resetButtons();
+    int k = 0;
+    for (int i=0; i<_Size_we && k<limit; ++i) {
+        if (Const.s_GPIO[t_we[i]-1].val != 4) continue;
+        int state = !!(Var.we[i/16] & (1u << (i%16)));
+        if (first || tabwsklcdwe[i] != state) {
+            gridPosition(k,h);
+            (h == 30 ? DrawWindowWESmall : DrawWindowWE)(Xtft,Ytft,155,h,
+                state ? Const.s_WE[i].nazwa_ro : Const.s_WE[i].nazwa_zw,
+                state ? ST7735_WHITE : ST7735_RED,Const.s_WE[i].nazwa);
+            tabwsklcdwe[i] = state;
+        }
+        ++k;
+    }
+    for (int i=0; i<_Size_wy && k<limit; ++i) {
+        int mode = Const.s_GPIO[t_wy[i]-1].val;
+        if (mode != 0 && mode != 8 && mode != 10 && mode != 11) continue;
+        int state = !!(Const.s_WY[i/16].val & (1u << (i%16)));
+        if (first || tabwsklcdwy[i] != state) {
+            gridPosition(k,h);
+            if (first) registerButton(i,Xtft,Ytft,155,h);
+            DrawWindowPK(Xtft,Ytft,155,h,state ? Const.s_PK[i].nazwa_on : Const.s_PK[i].nazwa_of,
+                         state ? ST7735_WHITE : ST7735_BLACK,Const.s_PK[i].nazwa,!first);
+            tabwsklcdwy[i] = state;
+        }
+        ++k;
+    }
+    if (first) clearGridGaps(k,h);
 }
 
+void EkranLcdZegarStart(void) { drawIO(1,50,8); }
+void EkranLcdZegar(void) { drawIO(0,50,8); }
+void EkranLcdZegarStartSmall(int ile) { drawIO(1,30,ile); }
+void EkranLcdZegarSmall(int ile) { drawIO(0,30,ile); }
 
+static void drawTemps(int first, int h, int limit)
+{
+    if (first) resetButtons();
+    int k = 0, w = h == 90 ? 320 : 155;
+    // Keep paired temperature/humidity sensors first on both draw and refresh.
+    for (int pass=0; pass<2; ++pass) {
+        for (int i=0; i<_Size__s_gpio && k<limit; ++i) {
+            int mode = Const.s_GPIO[i].val;
+            if (pass ? (mode != 2 && mode != 3) : mode != 9) continue;
+            int j = WyszukajNrCzujkiDlaPortu(i+1);
+            if (j == -1) continue;
+            for (int rh=0; rh<=(mode==9) && k<limit; ++rh) {
+                if (rh) j = WyszukajNrCzujkiDlaPortu_2(i+1);
+                if (j == -1) break;
+                char *v = (char *)&buf_p[rh ? 60 : 50];
+                if (mode == 3) {
+                    wartTemp_odwrotnie_Pt_http(v,Var.value[j]);
+                    korekta_Pt_lcd(v);
+                } else {
+                    wartTemp_odwrotnie(v,Var.value[j]);
+                    if (!rh) korekta_lcd(v);
+                    else {
+                        v[0] = v[3] = ' ';
+                        v[4] = '%';
+                        v[5] = 0;
+                    }
+                }
+                if (first) {
+                    gridPosition(k,h);
+                    sensorBox(Xtft,Ytft,w,h,j);
+                    XYpom[k] = DrawSensor(Xtft,Ytft,w,h,v,TempKolorEkr(j),Const.s_Czujki[j].nazwa,mode==3);
+                } else {
+                    DrawSensor(XYpom[k]>>16,XYpom[k]&65535,w,h,v,TempKolorEkr(j),NULL,mode==3);
+                }
+                ++k;
+            }
+        }
+    }
+    if (first) clearGridGaps(k,h);
+}
 
-
-
+void EkranLcdTempBigStart(void) { drawTemps(1,90,2); }
+void EkranLcdTempBig(void) { drawTemps(0,90,2); }
+void EkranLcdTempStart(void) { drawTemps(1,50,8); }
+void EkranLcdTemp(void) { drawTemps(0,50,8); }
+void EkranLcdTempSmallStart(int ile) { drawTemps(1,30,ile); }
+void EkranLcdTempSmall(int ile) { drawTemps(0,30,ile); }
 
 void EkranLcdZgrTempWeWyStart()
 {
@@ -434,7 +254,7 @@ void EkranLcdZgrTempWeWyStart()
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
                 used[0] |= (Xtft ? 4u : 1u);
                 sensorBox(Xtft,Ytft,155,50,j);
-                XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
+                XYpom[k]=DrawSensor(Xtft,Ytft,155,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa,0);  k++;
 		    	if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60;  }
 		    	f++; if(f>1) goto omin23434dd;
 
@@ -444,7 +264,7 @@ void EkranLcdZgrTempWeWyStart()
 		    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]=0;
                 used[0] |= (Xtft ? 4u : 1u);
                 sensorBox(Xtft,Ytft,155,50,j);
-                XYpom[k]=DrawWindowTemp(Xtft,Ytft,155,50,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
+                XYpom[k]=DrawSensor(Xtft,Ytft,155,50,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa,0);  k++;
 			    	if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60;  }
 			    	f++; if(f>1) goto omin23434dd;
 		    	}
@@ -462,7 +282,7 @@ void EkranLcdZgrTempWeWyStart()
 		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);     // if(rrr==320) sprintf(&buf_p[100],"%s 'C", &buf_p[50]); else sprintf(&buf_p[100],"%s", &buf_p[50]);
                 used[0] |= rrr == 320 ? 7u : (Xtft ? 4u : 1u);
                 sensorBox(Xtft,Ytft,rrr,50,j);
-                XYpom[k]=DrawWindowTemp(Xtft,Ytft,rrr,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
+                XYpom[k]=DrawSensor(Xtft,Ytft,rrr,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa,0);  k++;
 		    	if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60;  }
 		    	f++; if(f>1) goto omin23434dd;
 			}
@@ -471,7 +291,7 @@ void EkranLcdZgrTempWeWyStart()
 		    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);   //  if(rrr==320) sprintf(&buf_p[100],"%s 'C", &buf_p[50]); else sprintf(&buf_p[100],"%s", &buf_p[50]);
                 used[0] |= rrr == 320 ? 7u : (Xtft ? 4u : 1u);
                 sensorBox(Xtft,Ytft,rrr,50,j);
-                XYpom[k]=DrawWindowTempPt(Xtft,Ytft,rrr,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;
+                XYpom[k]=DrawSensor(Xtft,Ytft,rrr,50,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa,1);  k++;
 		    	if((f%2)==0){ Xtft=165; }  else{  Xtft=0; Ytft+=60;  }
 		    	f++; if(f>1) goto omin23434dd;
 
@@ -638,209 +458,6 @@ void EkranLcdZgrTempWeWy()
 
 
 
-
-
-void EkranLcdTempSmallStart(int ile)
-{
-    resetButtons();
-    int i,j,k;
-	Xtft=0; Ytft=0;
-
-
-   k=0;
-	  for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
-	  {
-		j= WyszukajNrCzujkiDlaPortu(i+1);
-		if(j!=-1)
-		{
-		    if(Const.s_GPIO[i].val==9)
-			{
-		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-                sensorBox(Xtft,Ytft,155,30,j);
-                XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
-		    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
-
-		    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
-		    	if(j!=-1)
-		    	{
-		    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);  buf_p[60]=' ';buf_p[63]=' ';buf_p[64]='%';buf_p[65]=0;
-                sensorBox(Xtft,Ytft,155,30,j);
-                XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[60],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
-			    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
-		    	}
-			}
-		}
-	  }
-	  for(i=0;i<_Size__s_gpio;i++)  //Temp
-	  {
-		j= WyszukajNrCzujkiDlaPortu(i+1);
-	    if(j!=-1)
-		{
-		    if(Const.s_GPIO[i].val==2)
-			{
-		    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-                sensorBox(Xtft,Ytft,155,30,j);
-                XYpom[k]=DrawWindowTempSmall(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
-		    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
-			}
-		    else if(Const.s_GPIO[i].val==3)
-			{
-		    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-                sensorBox(Xtft,Ytft,155,30,j);
-                XYpom[k]=DrawWindowTempSmallPt(Xtft,Ytft,155,30,&buf_p[50],TempKolorEkr(j),Const.s_Czujki[j].nazwa);  k++;  if(k>ile-1) goto finish;
-		    	if((k%2)==0){ Xtft=0; Ytft+=35; }  else Xtft=165;
-
-
-			}
-		}
-	  }
-finish:
-    clearGridGaps(k, 30);
-}
-void EkranLcdTempBig()
-{
-	int i,j,k;
-			k=0;
-						          for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
-								  {
-									j= WyszukajNrCzujkiDlaPortu(i+1);
-									if(j!=-1)
-									{
-									    if(Const.s_GPIO[i].val==9)
-										{
-									    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-									    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[50] , Font_32x64, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-									    	ST7735_WriteString((XYpom[k]>>16)+175, XYpom[k]+35, "`C",   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-			                                k++;
-									    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
-									    	if(j!=-1)
-									    	{
-									    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]); buf_p[60]=' ';buf_p[63]=0;
-										    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[60] , Font_32x64, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-										    	buf_p[180]='%';buf_p[181]=0; ST7735_WriteString((XYpom[k]>>16)+125, XYpom[k]+35, &buf_p[180],   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-				                                k++;
-									    	}
-										}
-									}
-								  }
-								  for(i=0;i<_Size__s_gpio;i++)  //Temp
-								  {
-									j= WyszukajNrCzujkiDlaPortu(i+1);
-								    if(j!=-1)
-									{
-									    if(Const.s_GPIO[i].val==2)
-										{
-									    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-									    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[50] , Font_32x64, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-									    	ST7735_WriteString((XYpom[k]>>16)+175, XYpom[k]+35, "`C",   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-			                                k++;
-										}
-									    else if(Const.s_GPIO[i].val==3)
-										{
-									    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-									    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[50] , Font_32x64, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-									    	ST7735_WriteString((XYpom[k]>>16)+145, XYpom[k]+35, "`C",   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-			                                k++;
-										}
-									}
-								  }
-}
-void EkranLcdTemp()
-{
-	int i,j,k,color;
-			k=0;
-						          for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
-								  {
-									j= WyszukajNrCzujkiDlaPortu(i+1);
-									if(j!=-1)
-									{
-									    if(Const.s_GPIO[i].val==9)
-										{
-									    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-									    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[50] , Font_16x26, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-									    	ST7735_WriteString((XYpom[k]>>16)+85, XYpom[k]+6, "`C",   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-			                                k++;
-									    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
-									    	if(j!=-1)
-									    	{
-									    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);   buf_p[60]=' ';buf_p[63]=0;
-										    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[60] , Font_16x26, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-										    	buf_p[180]='%';buf_p[181]=0; ST7735_WriteString((XYpom[k]>>16)+58, XYpom[k]+6, &buf_p[180],   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-				                                k++;
-									    	}
-										}
-									}
-								  }
-								  for(i=0;i<_Size__s_gpio;i++)  //Temp
-								  {
-									j= WyszukajNrCzujkiDlaPortu(i+1);
-								    if(j!=-1)
-									{
-									    if(Const.s_GPIO[i].val==2)
-										{
-									    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-									    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[50] , Font_16x26, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-									    	ST7735_WriteString((XYpom[k]>>16)+85, XYpom[k]+6, "`C",   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-			                                k++;
-										}
-									    else if(Const.s_GPIO[i].val==3)
-										{
-									    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-									    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[50] , Font_16x26, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-									    	ST7735_WriteString((XYpom[k]>>16)+70, XYpom[k]+6, "`C",   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-			                                k++;
-										}
-									}
-								  }
-}
-void EkranLcdTempSmall(int ile)
-{
-	int i,j,k;
-			k=0;
-						          for(i=0;i<_Size__s_gpio;i++)  //Temp i RHU
-								  {
-									j= WyszukajNrCzujkiDlaPortu(i+1);
-									if(j!=-1)
-									{
-									    if(Const.s_GPIO[i].val==9)
-										{
-									    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-									    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[50] , Font_11x18, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-									    	ST7735_WriteString((XYpom[k]>>16)+60, XYpom[k]+6, "`C",   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-			                                k++;    if(k>ile-1) return;
-									    	j= WyszukajNrCzujkiDlaPortu_2(i+1);
-									    	if(j!=-1)
-									    	{
-									    		wartTemp_odwrotnie(&buf_p[60],Var.value[j]);    buf_p[60]=' ';buf_p[63]=0;
-										    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[60] , Font_11x18, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-										    	buf_p[180]='%';buf_p[181]=0; ST7735_WriteString((XYpom[k]>>16)+38, XYpom[k]+6, &buf_p[180],   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-				                                k++;   if(k>ile-1) return;
-									    	}
-										}
-									}
-								  }
-								  for(i=0;i<_Size__s_gpio;i++)  //Temp
-								  {
-									j= WyszukajNrCzujkiDlaPortu(i+1);
-								    if(j!=-1)
-									{
-									    if(Const.s_GPIO[i].val==2)
-										{
-									    	wartTemp_odwrotnie(&buf_p[50],Var.value[j]);  korekta_lcd(&buf_p[50]);
-									    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[50] , Font_11x18, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-									    	ST7735_WriteString((XYpom[k]>>16)+60, XYpom[k]+6, "`C",   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-			                                k++;    if(k>ile-1) return;
-										}
-									    else if(Const.s_GPIO[i].val==3)
-										{
-									    	wartTemp_odwrotnie_Pt_http(&buf_p[50],Var.value[j]); korekta_Pt_lcd(&buf_p[50]);
-									    	ST7735_WriteString(XYpom[k]>>16 , XYpom[k], &buf_p[50] , Font_11x18, TempKolorEkr(j), ST7735_COLOR565(0x20,0x20,0x20));
-									    	ST7735_WriteString((XYpom[k]>>16)+49, XYpom[k]+6, "`C",   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-			                                k++;    if(k>ile-1) return;
-										}
-									}
-								  }
-}
 
 
 uint8_t s(uint8_t data)

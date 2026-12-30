@@ -309,7 +309,7 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
     const uint32_t *fgPattern=lcdPattern(color), *bgPattern=lcdPattern(bgcolor);
     unsigned glyph = ch - 32u;
     if(glyph >= face->count) glyph = 0;
-    const uint16_t *run = glyphRun + glyphStart[face->first + glyph];
+    const uint8_t *run = glyphRun + glyphStart[face->first + glyph];
     unsigned repeat = 0;
     uint32_t bits = 0;
     for(unsigned i=0; i<face->height; ++i) {
@@ -317,6 +317,12 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
         // count in the high 7 bits. Only the current row lives in RAM.
         if(!repeat) {
             unsigned code = *run++;
+            if (code < 223) code = commonRuns[code];
+            else if (code < 255) code = (code-223)*256u + *run++;
+            else {
+                code = run[0]*256u + run[1];
+                run += 2;
+            }
             unsigned row = code & 511u;
             repeat = code >> 9;
             bits = face->width == 32 ? largeRow[row] : (uint32_t)smallRow[row] << 16;
@@ -444,72 +450,6 @@ static void tileBackground(const LcdTile *tile, int x, int y, int w, int h)
     }
 }
 
-uint32_t DrawWindowTempBig(int x_start, int y_start, int width, int height, char *temp, int fontcolor, char *info)
-{
-	uint32_t xout,yout;
-	char buf_p[82];  int i,j,len;  len=strlen(info);  if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    LcdTile tile={0};
-    xout= x_start+(width-32*strlen(temp))/2;
-    yout= y_start+8;
-
-    if(temp[4]=='%') temp[3]=0;
-    tileText(&tile, xout    , yout,        temp,  Font_32x64, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-
-    if(temp[4]=='%'){    buf_p[80]='%';buf_p[81]=0; tileText(&tile, xout+125, yout+35, &buf_p[80],   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));  }
-    else                                            tileText(&tile, xout+175, yout+35, "`C",   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-
-    tileText(&tile, x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
-    tileBackground(&tile,x_start,y_start,width,height);
-    return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
-}
-
-uint32_t DrawWindowTempBigPt(int x_start, int y_start, int width, int height, char *temp, int fontcolor, char *info)
-{
-	uint32_t xout,yout;
-	char buf_p[80];  int i,j,len;  len=strlen(info);  if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    LcdTile tile={0};
-    xout= x_start+(width-32*strlen(temp))/2;
-    yout= y_start+8;
-
-    tileText(&tile, xout    , yout,        temp,  Font_32x64, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    tileText(&tile, xout+145, yout+35, "`C",   Font_16x26, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-
-    tileText(&tile, x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
-    tileBackground(&tile,x_start,y_start,width,height);
-    return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
-}
-
-uint32_t DrawWindowTempSmall(int x_start, int y_start, int width, int height, char *temp, int fontcolor, char *info)
-{
-	uint32_t xout,yout;
-	char buf_p[82];  int i,j,len;  len=strlen(info);  if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    LcdTile tile={0};
-    xout= x_start+(width-11*strlen(temp))/2;
-    yout= y_start+1;
-
-    if(temp[4]=='%') temp[3]=0;
-    tileText(&tile, xout    , yout,        temp,  Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-
-    if(temp[4]=='%'){    buf_p[80]='%';buf_p[81]=0; tileText(&tile, xout+38, yout+6, &buf_p[80],   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));  }
-    else                                            tileText(&tile, xout+60, yout+6, "`C",   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-
-    tileText(&tile, x_start+j,     y_start+height-11, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
-    tileBackground(&tile,x_start,y_start,width,height);
-    return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
-
-}
 uint32_t DrawWindowTempSmallZegar(int x_start, int y_start, int width, int height, char *temp, int fontcolor, char *info)
 {
 	uint32_t xout,yout;
@@ -522,26 +462,6 @@ uint32_t DrawWindowTempSmallZegar(int x_start, int y_start, int width, int heigh
     xout= x_start+(width-11*strlen(temp))/2;
     yout= y_start+1;
     tileText(&tile, xout    , yout,        temp,  Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    tileText(&tile, x_start+j,     y_start+height-11, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
-    tileBackground(&tile,x_start,y_start,width,height);
-    return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
-
-}
-uint32_t DrawWindowTempSmallPt(int x_start, int y_start, int width, int height, char *temp, int fontcolor, char *info)
-{
-	uint32_t xout,yout;
-	char buf_p[80];  int i,j,len;  len=strlen(info);  if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    LcdTile tile={0};
-    xout= x_start+(width-11*strlen(temp))/2;
-    yout= y_start+1;
-
-    tileText(&tile, xout    , yout,        temp,  Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    tileText(&tile, xout+49, yout+6, "`C",   Font_7x10, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-
     tileText(&tile, x_start+j,     y_start+height-11, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
     tileBackground(&tile,x_start,y_start,width,height);
     return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
@@ -566,47 +486,47 @@ void DrawWindowWESmall(int x_start, int y_start, int width, int height, char *tx
 
 
 
-uint32_t DrawWindowTemp(int x_start, int y_start, int width, int height, char *temp, int fontcolor, char *info)
+// With no name, x/y are the cached text coordinates for a partial refresh.
+uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const char *name, int pt)
 {
-	uint32_t xout,yout;
-	char buf_p[82];  int i,j,len;  len=strlen(info);  if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    LcdTile tile={0};
-     xout= x_start+(width-16*strlen(temp))/2;
-     yout= y_start+8;
-
-    if(temp[4]=='%') temp[3]=0;
-    tileText(&tile, xout    , yout,        temp,  Font_16x26, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-
-    if(temp[4]=='%'){    buf_p[80]='%';buf_p[81]=0; tileText(&tile, xout+58, yout+6, &buf_p[80],   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));  }
-    else                                            tileText(&tile, xout+85, yout+6, "`C",   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-
-    tileText(&tile, x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
-    tileBackground(&tile,x_start,y_start,width,height);
-    return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
-}
-
-uint32_t DrawWindowTempPt(int x_start, int y_start, int width, int height, char *temp, int fontcolor, char *info)
-{
-	uint32_t xout,yout;
-	char buf_p[82];  int i,j,len;  len=strlen(info);  if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-	ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    LcdTile tile={0};
-     xout= x_start+(width-16*strlen(temp))/2;
-     yout= y_start+8;
-
-    tileText(&tile, xout    , yout,        temp,  Font_16x26, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    tileText(&tile, xout+70, yout+6, "`C",   Font_11x18, ST7735_COLOR565(0x90,0x90,0x90), ST7735_COLOR565(0x20,0x20,0x20));
-
-    tileText(&tile, x_start+j,     y_start+height-13, buf_p,  Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
-    tileBackground(&tile,x_start,y_start,width,height);
-    return ( (xout<<16)&0xFFFF0000 | yout&0x0000FFFF );
+    static const struct { uint8_t font, unit, dy, humidity, platinum, normal; } layout[] = {
+        {Font_11x18, Font_7x10,  6, 38, 49, 60},
+        {Font_16x26, Font_11x18, 6, 58, 70, 85},
+        {Font_32x64, Font_16x26, 35, 125, 145, 175}
+    };
+    int i = h == 30 ? 0 : h == 50 ? 1 : 2;
+    int font = layout[i].font, unit = layout[i].unit;
+    int rh = !pt && value[4] == '%';
+    int dx = rh ? layout[i].humidity : pt ? layout[i].platinum : layout[i].normal;
+    int dy = layout[i].dy;
+    int tx = x, ty = y;
+    if (name) {
+        tx += (w - ranges[font-1].width * (int)strlen(value))/2;
+        ty += h == 30 ? 1 : 8;
+    }
+    if (rh) value[3] = 0;
+    const char *suffix = rh ? "%" : "`C";
+    uint16_t bg = ST7735_COLOR565(0x20,0x20,0x20), grey = ST7735_COLOR565(0x90,0x90,0x90);
+    if (!name) {
+        ST7735_WriteString(tx,ty,value,font,color,bg);
+        ST7735_WriteString(tx+dx,ty+dy,suffix,unit,grey,bg);
+    } else {
+        char label[46];
+        int len = strlen(name), left = (w-7*len)/2;
+        if (len > w/7) {
+            len = w/7-1;
+            left = 3;
+        }
+        memcpy(label,name,len);
+        label[len] = 0;
+        ST7735_DrawRectangle(x,y,w,h,ST7735_COLOR565(0x60,0x60,0x60));
+        LcdTile tile = {0};
+        tileText(&tile,tx,ty,value,font,color,bg);
+        tileText(&tile,tx+dx,ty+dy,suffix,unit,grey,bg);
+        tileText(&tile,x+left,y+h-(h==30 ? 11 : 13),label,Font_7x10,ST7735_GREEN,bg);
+        tileBackground(&tile,x,y,w,h);
+    }
+    return ((uint32_t)tx << 16) | (uint16_t)ty;
 }
 
 void DrawWindowPK(int x, int y, int w, int h, const char *txt, int color, const char *info, int refresh)

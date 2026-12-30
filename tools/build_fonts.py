@@ -1,4 +1,5 @@
 """Pack the original TFT rows for the four fonts used by Sandwitch."""
+from collections import Counter
 from itertools import groupby
 from pathlib import Path
 import re
@@ -32,9 +33,22 @@ def generate():
                 count = len(list(repeat))
                 assert index < 512 and count < 128
                 runs.append((count << 9) | index)
-    assert len(runs) < 65536
-    array('glyphStart', offsets)
-    array('glyphRun', runs)
+    # One byte for frequent runs, two for short literals, three for the rest.
+    common = [v for v, _ in Counter(runs).most_common(223)]
+    codes = {v: i for i, v in enumerate(common)}
+    packed, positions = [], []
+    for v in runs:
+        positions.append(len(packed))
+        if v in codes:
+            packed.append(codes[v])
+        elif v < 8192:
+            packed.extend((223 + (v >> 8), v & 255))
+        else:
+            packed.extend((255, v >> 8, v & 255))
+    assert len(packed) < 65536
+    array('glyphStart', [positions[i] for i in offsets])
+    array('commonRuns', common)
+    array('glyphRun', packed, 8)
     array('smallRow', list(small))
     array('largeRow', list(large), 32)
     return '\n'.join(lines)+'\n'

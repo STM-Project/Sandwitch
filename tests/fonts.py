@@ -14,6 +14,8 @@ code = r'''
 #include "fonts.h"
 #define ST7735_COLOR565(r,g,b) (((r & 248)<<8)|((g & 252)<<3)|(b>>3))
 #define lcdByte SPI_Transmit
+#define lcdPattern(x) ((const uint32_t*)0)
+#define lcdPatternRun(...) ((void)0)
 static struct { uint32_t BSRR; } mockPort;
 #define GPIOB (&mockPort)
 #define GPIO_PIN_6 64u

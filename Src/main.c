@@ -237,8 +237,8 @@ void loop() {
 
 
     ST7735_FillScreen(ST7735_BLACK);
-    DrawWindowTempBig(0,15,320,90,"+16.8",ST7735_WHITE,"Pomieszczenie dddddddddddddd tttttt ");
-    DrawWindowTempBig(0,135,320,90,"+34.5",ST7735_WHITE,"Pomieszczenie dddddddddddddd tttttt ");
+    DrawSensor(0,15,320,90,"+16.8",ST7735_WHITE,"Pomieszczenie dddddddddddddd tttttt ",0);
+    DrawSensor(0,135,320,90,"+34.5",ST7735_WHITE,"Pomieszczenie dddddddddddddd tttttt ",0);
 
 
 /*
