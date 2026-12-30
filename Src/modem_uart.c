@@ -451,7 +451,7 @@ void start_modem_uart()
 
 
 
-	 (void)HAL_UART_Transmit_IT(&huart3, "\r\nStart Program", strlen("\r\nStart Program"));
+	 dbg3("\r\nStart Program");
 
 
 	    HAL_UART_Receive_DMA(&huart4, Received, 1);
@@ -499,22 +499,14 @@ void dbg2(char* txt)
 	while(HAL_UART_Transmit_DMA(&huart1,txt,strlen(txt))==HAL_BUSY);
 	//while(HAL_UART_Transmit(&huart2, txt, strlen(txt),10)==HAL_BUSY);
 }
-static void debugWrite(const void *data, unsigned length, unsigned timeout)
-{
-    // Do not wait for another UART owner in an ISR or when IRQs are masked.
-    if(__get_IPSR() || __get_PRIMASK()) return;
-    uint32_t start=HAL_GetTick();
-    while(HAL_UART_Transmit(&huart3,(uint8_t *)data,length,timeout)==HAL_BUSY) {
-        if(HAL_GetTick()-start >= timeout) break;
-    }
-}
+#include "debug_dma.inc"
 void dbg3(char* txt)
 {
-    debugWrite(txt,strlen(txt),10);
+    debugText(txt);
 }
 void dbg3_roz(char* txt)
 {
-    debugWrite(txt,strlen(txt),100);
+    debugText(txt);
 }
 
 
@@ -5196,7 +5188,7 @@ void debugPrintHexTable(unsigned short length, unsigned char *buffer)
 				s = buf[(j<<4)+i];
 				// make sure character is printable
 				if(s >= 0x20)
-				    debugWrite(&s,1,10);
+				    debugWrite(&s,1);
 				else
 					dbg3(".");
 			}
@@ -5892,7 +5884,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 	  zasieg_gsm[0]= *(ptr+6);
 	  if(*(ptr+7)==',') zasieg_gsm[1]=' '; else zasieg_gsm[1]= *(ptr+7);
 	  zasieg_gsm[2]= 0;
-	  dbg3(zasieg_gsm);
+	  debugQueue(zasieg_gsm,strlen(zasieg_gsm),"\033[33m");
 
 	  if((zasieg_gsm[0]=='9')&&(zasieg_gsm[1]=='9')){ sprintf(info_gsm,"Blad lub brak karty SIM !!!");  }
 	  else                                            sprintf(info_gsm,"GSM: Zalogowany");

@@ -102,6 +102,7 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_DMA_Init(void);
 static void MX_USART3_UART_Init(void);
+void debugDmaInit(void);
 static void MX_RTC_Init(void);
 static void MX_TIM6_Init(void);
 static void MX_IWDG_Init(void);
@@ -358,6 +359,7 @@ int main(void)
   bootStage(2);
   MX_DMA_Init();
   MX_USART3_UART_Init();
+  debugDmaInit();
   bootStage(3);
   MX_RTC_Init();
   bootStage(4);
