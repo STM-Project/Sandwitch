@@ -15,6 +15,9 @@ static unsigned tick;
 #define box(...)
 #define dbg3(...)
 #define saveSettingsRange(a,b) (++writes,ok)
+static int field,returned;
+#define drawOutput() (++returned)
+#define showEditor() (++returned)
 #include "lcd_calibration.inc"
 static void run(int error){
     ekran_bit=1;
@@ -50,5 +53,20 @@ int main(void){
         samples[i][1]=calY(i)*9/10+12;
     }
     assert(fitTouch() && candidate.ax>4096 && candidate.ay>4096);
+    for(int page=0;page<3;page++){
+        Const.s_Poz[0].ekran=page;
+        ekran_bit=lcdPagePending=0;
+        assert(!touchCanCalibrate());
+        ekran_bit=1;
+        assert(touchCanCalibrate());
+    }
+    for(editing=-1;editing<=1;editing+=2){
+        field=-1;
+        calAction(TOUCH_CAL_START);
+        assert(calPhase==1 && !touchCanCalibrate());
+        calAction(303);
+        assert(!calPhase && !lcdPagePending);
+    }
+    assert(returned==2);
     puts("Calibration OK");
 }

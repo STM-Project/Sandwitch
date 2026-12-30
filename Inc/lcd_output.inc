@@ -75,6 +75,26 @@ static void sensorArrow(int x,int up)
         ST7735_FillRectangle(x+19-i,up?41+i:54-i,2*i+2,1,ST7735_WHITE);
     ST7735_FillRectangle(x+18,up?50:40,4,6,ST7735_WHITE);
 }
+static void drawSensorChoice(void)
+{
+    char s[16];
+    unsigned code=pending.term.nr_temp;
+    if(code) sprintf(s,"%s P%u",code&128?"Wilg.":"Temp.",code&127);
+    else strcpy(s,"Brak");
+    // Opaque text between the arrows, leaving both borders intact.
+    box(154,39,120,18,s,0);
+}
+static void drawTermValue(int i)
+{
+    char s[32];
+    formatSetting(s,i==0?1:i==1?5:7);
+    valueBox(114,73+i*41,130,34,s);
+}
+static void drawTermUnit(int i)
+{
+    outputLabel(252,82+i*41,i==2?"mm:ss":humidity?"% ":" C");
+    if(i<2 && !humidity) degreeMark(255,84+i*41,lime);
+}
 static void drawOutput(void)
 {
     char s[32];
@@ -117,19 +137,15 @@ static void drawOutput(void)
         }
         for(int i=0;i<7;i++) drawTimerToggle(i);
     }else{
-        unsigned code=pending.term.nr_temp;
-        if(code) sprintf(s,"%s P%u",code&128?"Wilg.":"Temp.",code&127);
-        else strcpy(s,"Brak");
         outputLabel(8,39,"Czujnik");
-        valueBox(114,31,200,34,s);
+        valueBox(114,31,200,34,"");
         sensorArrow(114,1);
         sensorArrow(274,0);
+        drawSensorChoice();
         for(int i=0;i<3;i++){
             outputLabel(8,82+i*41,i==0?"Prog":i==1?"Histereza":"Zwloka");
-            formatSetting(s,i==0?1:i==1?5:7);
-            valueBox(114,73+i*41,130,34,s);
-            outputLabel(252,82+i*41,i==2?"mm:ss":humidity?"%":" C");
-            if(i<2 && !humidity) degreeMark(255,84+i*41,lime);
+            drawTermValue(i);
+            drawTermUnit(i);
         }
     }
     if(namesPage || outputMode!=10 || subItem<0){
@@ -298,8 +314,21 @@ static void outputAction(int event)
             subItem=event-40;
             timeEdit=timerSlot(subItem);
         }
-    }else if(event==40 || event==44) stepSensor(event==44?-1:1);
-    else{
+    }else if(event==40 || event==44){
+        int oldPt=pt, oldHumidity=humidity, oldCode=pending.term.nr_temp;
+        stepSensor(event==44?-1:1);
+        if(oldCode==pending.term.nr_temp) return;
+        drawSensorChoice();
+        for(int i=0;i<2;i++){
+            if(oldPt!=pt) drawTermValue(i);
+            if(oldHumidity!=humidity) drawTermUnit(i);
+        }
+        if(saveFeedback){
+            box(6,198,150,38,"Zapisz",1);
+            saveFeedback=0;
+        }
+        return;
+    }else{
         field=event==41?1:event==42?5:7;
         showEditor();
         return;

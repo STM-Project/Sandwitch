@@ -21,7 +21,7 @@ void touchMap(int *x,int *y)
 }
 int touchCanCalibrate(void)
 {
-    return !calPhase && !editing && Const.s_Poz[0].ekran==1 &&
+    return !calPhase &&
         (ekran_bit&1) && !lcdPagePending && !ekran_tymczasowy && !wifiLcdRestartUntil;
 }
 static int calX(int i){return i==4?160:(i&1)?295:24;}
@@ -46,6 +46,11 @@ static int fitTouch(void)
 static void calExit(void)
 {
     calPhase=0;
+    if(editing && touchCanCalibrate()){
+        if(editing<0 && field<0) drawOutput();
+        else showEditor();
+        return;
+    }
     ekran_bit&=~1;
     lcdPagePending=1;
 }

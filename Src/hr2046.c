@@ -124,6 +124,11 @@ int HR2046_Step(void)
     if (GPIOE->IDR & PEN) {
         if(!released) upAt=now;
         if (held && ++released >= 4) {
+            // Resolve overlapping PK and calibration holds before dispatching a tap.
+            if(held==1 && calHold && upAt-downAt>=4000u){
+                held=0;
+                return touchCanCalibrate()?TOUCH_CAL_START:0;
+            }
             int tap = held==1 && target && target==lcdTouchTarget(startX,startY);
             held = 0;
             if (tap) {
@@ -178,11 +183,6 @@ int HR2046_Step(void)
     if(calHold && touchCanCalibrate() && HAL_GetTick()-downAt>=4000u){
         held=2;
         return TOUCH_CAL_START;
-    }
-    if(target>=TOUCH_PK && target<TOUCH_TIMER && HAL_GetTick()-downAt>=3000u && !step){
-        held=2;
-        dbg3("[Touch] PK ustawienia 3s\r\n");
-        return TOUCH_PK_HOLD+(target-TOUCH_PK);
     }
     held=step ? 2 : 1;
     if (step) dbg3(step>0 ? "[Touch] PRAWO, nastepny ekran\r\n" :
