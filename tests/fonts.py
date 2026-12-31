@@ -39,7 +39,23 @@ static void SPI_Transmit(uint8_t byte){
     len=0;
     assert(selected && count<width*height);
     int set=bitmap[count/width] & (0x80000000u >> (count%width));
-    assert(data[0]==(set?0x12:0xab) && data[1]==(set?0x34:0xcd));
+    unsigned expected=set?0x1234:0xabcd;
+    if(width>=24){
+        unsigned x=count%width,y=count/width;
+        unsigned mask=0x80000000u>>x;
+        int vertical=(y && (bitmap[y-1]&mask))!=!!set ||
+                     (y+1<height && (bitmap[y+1]&mask))!=!!set;
+        int horizontal=(x && (bitmap[y]&(mask<<1)))!=!!set ||
+                       (x+1<width && (bitmap[y]&(mask>>1)))!=!!set;
+        if(vertical && horizontal){
+            unsigned other=set?0xabcd:0x1234;
+            unsigned r=(3*(expected>>11)+(other>>11))/4;
+            unsigned g=(3*((expected>>5)&63)+((other>>5)&63))/4;
+            unsigned b=(3*(expected&31)+(other&31))/4;
+            expected=(r<<11)|(g<<5)|b;
+        }
+    }
+    assert((data[0]*256u+data[1])==expected);
     count++;
 }
 ''' + spi[spi.index('#include "font_rows.inc"'):spi.index('void ST7735_DrawRectangle(')] + r'''

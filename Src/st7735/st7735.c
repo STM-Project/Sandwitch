@@ -318,28 +318,56 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
     uint32_t bits = 0;
     // Reuse the large digits at 3/4 scale without another bitmap or buffer.
     int scaled=face->width==24 && !letters;
-    for(unsigned i=0; i<(scaled?64:face->height); ++i) {
-        // Each run stores a row index in the low 9 bits and its repeat
-        // count in the high 7 bits. Only the current row lives in RAM.
-        if(letters && i && i*26/48==(i-1)*26/48) ++repeat;
-        if(!repeat) {
-            unsigned code = *run++;
-            if (code < 223) code = commonRuns[code];
-            else if (code < 255) code = (code-223)*256u + *run++;
-            else {
-                code = run[0]*256u + run[1];
-                run += 2;
+    // One row of lookahead for corner smoothing on the two largest faces.
+    unsigned rows=scaled?64:face->height;
+    int smooth=face->width>=24;
+    uint32_t above=0,current=0;
+    for(unsigned i=0; i<rows+smooth; ++i) {
+        if(i<rows){
+            // Each run stores a row index in the low 9 bits and its repeat
+            // count in the high 7 bits. Only the current row lives in RAM.
+            if(letters && i && i*26/48==(i-1)*26/48) ++repeat;
+            if(!repeat) {
+                unsigned code = *run++;
+                if (code < 223) code = commonRuns[code];
+                else if (code < 255) code = (code-223)*256u + *run++;
+                else {
+                    code = run[0]*256u + run[1];
+                    run += 2;
+                }
+                unsigned row = code & 511u;
+                repeat = code >> 9;
+                bits = !letters && face->width >= 24 ? largeRow[row] : (uint32_t)smallRow[row] << 16;
             }
-            unsigned row = code & 511u;
-            repeat = code >> 9;
-            bits = !letters && face->width >= 24 ? largeRow[row] : (uint32_t)smallRow[row] << 16;
+            --repeat;
+            if(scaled && (i&3)==2) continue;
         }
-        --repeat;
-        if(scaled && (i&3)==2) continue;
+        uint32_t edges=0;
+        if(smooth){
+            uint32_t below=i<rows?bits:0;
+            if(face->width==24 && i<rows){
+                below=0;
+                for(unsigned j=0;j<24;j++){
+                    unsigned col=scaled?(4*j+1)/3:j*2/3;
+                    below|=((bits<<col)&0x80000000u)>>j;
+                }
+            }
+            if(!i){ current=below; continue; }
+            // Only blend where both axes change, keeping straight strokes sharp.
+            edges=((current^above)|(current^below)) &
+                  ((current^(current<<1))|(current^(current>>1)));
+            above=current;
+            current=below;
+        }
+        uint32_t line=smooth?above:bits;
         for(unsigned j=0; j<visibleWidth; ++j) {
-            unsigned col=scaled?(4*j+1)/3:letters?j*2/3:j;
-            uint16_t pixel = ((bits << col) & 0x80000000u) ? color : bgcolor;
-            if(fgPattern && bgPattern) lcdPatternRun(pixel==color?fgPattern:bgPattern,1);
+            uint16_t pixel = ((line << j) & 0x80000000u) ? color : bgcolor;
+            if((edges<<j)&0x80000000u){
+                uint32_t other=pixel==color?bgcolor:color;
+                pixel=((((pixel&0xf81fu)*3+(other&0xf81fu))>>2)&0xf81fu) |
+                      ((((pixel&0x07e0u)*3+(other&0x07e0u))>>2)&0x07e0u);
+            }
+            if(fgPattern && bgPattern && (pixel==color || pixel==bgcolor)) lcdPatternRun(pixel==color?fgPattern:bgPattern,1);
             else if (pixel == ST7735_COLOR565(0x20,0x20,0x20)) {
                 lcdByte(0x21); lcdByte(0x04);
             } else {

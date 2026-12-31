@@ -54,11 +54,16 @@ static TIM_TypeDef timers[3];
 #define ST7735_FillRectangle(x,y,w,h,c) assert((x)>=0 && (x)+(w)<=320 && (y)>=0 && (y)+(h)<=240)
 #define ST7735_DrawRectangle ST7735_FillRectangle
 enum {Font_7x10,Font_11x18,Font_16x26,Font_24x48};
-static int pwmBottom;
+static int pwmBottom,digitFont,digitBottom;
 static void checkText(int x,int y,const char *s,int font){
     int widths[]={7,11,16,24},heights[]={10,18,26,48};
     assert(x>=0 && x+widths[font]*strlen(s)<320);
-    if(strchr(s,'%'))pwmBottom=y+heights[font];
+    if(strlen(s)==3){digitFont=font;digitBottom=y+heights[font];}
+    if(strchr(s,'%')){
+        assert(!strcmp(s,"%") && font==(digitFont==Font_11x18?Font_7x10:Font_11x18));
+        pwmBottom=y+heights[font];
+        assert(digitBottom==pwmBottom);
+    }
 }
 #define ST7735_WriteString(x,y,s,f,c,b) checkText(x,y,s,f)
 #define dbg3(x)
