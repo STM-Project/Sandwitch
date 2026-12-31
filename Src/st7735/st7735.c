@@ -494,7 +494,7 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
         {Font_16x26, Font_11x18, 6, 58, 70, 85},
         {Font_32x64, Font_16x26, 35, 125, 145, 175}
     };
-    int i = h == 30 ? 0 : h == 90 ? 2 : 1;
+    int i = h == 30 ? 0 : h == 90 && w==320 ? 2 : 1;
     int font = layout[i].font, unit = layout[i].unit;
     int rh = !pt && value[4] == '%';
     int dx = rh ? layout[i].humidity : pt ? layout[i].platinum : layout[i].normal;
@@ -502,7 +502,7 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
     int tx = x, ty = y;
     if (name) {
         tx += (w - ranges[font-1].width * (int)strlen(value))/2;
-        ty += h == 30 ? 1 : h == 90 ? 8 : 8+(h-50)/2;
+        ty += h == 30 ? 1 : i == 2 ? 8 : 8+(h-50)/2;
     }
     if (rh) value[3] = 0;
     const char *suffix = rh ? "%" : "`C";

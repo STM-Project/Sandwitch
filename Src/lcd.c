@@ -284,7 +284,7 @@ static void clockLayout(ClockLayout *l)
     }
 }
 
-static void drawClock(int first)
+static void drawClockHeader(int first)
 {
     if(first){
         resetButtons();
@@ -300,6 +300,11 @@ static void drawClock(int first)
     if(first) XYpom[0]=DrawWindowTempSmallZegar(0,5,320,30,&buf_p[50],ST7735_MAGENTA,"Zegar czasu systemowego          Zasieg");
     else ST7735_WriteString(XYpom[0]>>16,XYpom[0]&65535,&buf_p[50],Font_11x18,ST7735_MAGENTA,ST7735_COLOR565(0x20,0x20,0x20));
 
+}
+
+static void drawClock(int first)
+{
+    drawClockHeader(first);
     ClockLayout l={0};
     clockLayout(&l);
     for(int r=0;r<3;r++){

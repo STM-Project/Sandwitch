@@ -3891,7 +3891,7 @@ int lcdTouchTarget(int x,int y)
     if(!(ekran_bit&1) || lcdPagePending || ekran_tymczasowy || wifiLcdRestartUntil) return 0;
     if(calPhase) return calHit(x,y);
     if(editing==FAV_EDIT) return favEditorHit(x,y);
-    if(!editing && Const.s_Poz[0].ekran>=FAV_BASE && y<25) return TOUCH_FAV;
+    if(!editing && Const.s_Poz[0].ekran==FAV_BASE && y>=5 && y<35) return TOUCH_FAV;
     if(editing<0 && field<0) return outputHit(x,y);
     if(editing) return editorHit(x,y);
     int sensor=lcdSensorAt(x,y);

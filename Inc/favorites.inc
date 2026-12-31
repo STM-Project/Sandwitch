@@ -103,6 +103,7 @@ void favRead(int page,FavPage *out)
                 if(j==2*r+c) out->cell[j]=id;
             }
         }
+        return;
     }
     for(int n=1,k=0;k<favCount(out->layout);n++){
         int id=favNth(n,NULL);
@@ -151,39 +152,35 @@ void favDraw(int first)
     int n=Const.s_Poz[0].ekran-FAV_BASE;
     favRead(n,&page);
     first |= memcmp(&shown,&page,sizeof page)!=0;
-    int pitch=page.layout==1?53:page.layout==2?106:page.layout==3?30:70;
-    int h=pitch==30?30:pitch-3;
-    if(first){
-        shown=page;
+    int h=page.layout==2?90:page.layout==3?30:50;
+    int count=favCount(page.layout);
+    if(first) shown=page;
+    if(!n) drawClockHeader(first);
+    else if(first){
         resetButtons();
-        ST7735_FillRectangle(0,0,320,26,0);
-        ST7735_FillRectangle(155,26,10,214,0);
-        ST7735_FillRectangle(0,236,320,4,0);
-    }
-    int empty=!memcmp(page.cell,(uint16_t[FAV_CELLS]){0},sizeof page.cell);
-    if(first && empty){
-        ST7735_FillRectangle(0,26,320,214,0);
-        ST7735_WriteString(39,102,"Brak kafelkow",Font_11x18,ST7735_WHITE,0);
-        ST7735_WriteString(39,130,"Przytrzymaj pasek 2s",Font_11x18,0x663f,0);
-    }
+        // The original 90 px layout used one full-width tile per row.
+        clearGridGaps(h==90?2:count,h);
+        if(h==90) ST7735_FillRectangle(155,0,10,240,0);
+    }else RRRRRWIFI();
     char text[48];
-    if(!first) RRRRRWIFI();
-    if(!page.layout){
-        PobierzCzas(buf_p);
-        snprintf(text,29,"%d %02d.%02d.%02d %02d:%02d:%02d GSM:%-3.3s",n+1,
-            buf_p[0],buf_p[1],buf_p[2],buf_p[4],buf_p[5],buf_p[6],zasieg_gsm);
-    }else sprintf(text,"Ekran %d    Przytrzymaj 2s",n+1);
-    ST7735_WriteString(4,3,text,Font_11x18,ST7735_MAGENTA,0);
-    if(empty) return;
-    for(int k=0;k<favCount(page.layout);k++){
+    for(int k=0;k<count;k++){
         int id=page.cell[k],m=id/100,i=favOption(id,NULL);
-        int x=165*(k%2),y=26+(k/2)*pitch;
-        if(first && h<pitch) ST7735_FillRectangle(x,y+h,155,3,0);
+        int x=165*(k%2),w=155,y;
+        if(!n){
+            y=55+60*(k/2);
+            if(!page.manual && !page.cell[k|1]){
+                if(k%2) continue;
+                w=320;
+            }else if(first && !(k%2)) ST7735_FillRectangle(155,y,10,h,0);
+        }else{
+            gridPosition(h==90?k/2:k,h);
+            y=Ytft;
+        }
         if(!id || i<0){
-            if(first) ST7735_FillRectangle(x,y,155,h,0);
+            if(first) ST7735_FillRectangle(x,y,w,h,0);
         }else if(m==2 || m==3 || m==9 || m==FAV_RH){
-            sensorTile(first,k,x,y,155,h,i,m==FAV_RH?9:m,m==FAV_RH);
-        }else if(m==1) pwmTile(first,i,x,y,155,h);
+            sensorTile(first,k+(n==0),x,y,w,h,i,m==FAV_RH?9:m,m==FAV_RH);
+        }else if(m==1) pwmTile(first,i,x,y,w,h);
         else if(m==5 || m==7){
             if(m==7) PrzeliczLicznik_wstep(i,0,text);
             else{
@@ -192,7 +189,7 @@ void favDraw(int first)
             }
             if(first){
                 ST7735_FillRectangle(x+1,y+1,153,h-2,0x2104);
-                ST7735_DrawRectangle(x,y,155,h,0x632c);
+                ST7735_DrawRectangle(x,y,w,h,0x632c);
                 char name[22];
                 snprintf(name,sizeof name,"%.21s",Const.s_GPIO[id%100-1].nazwa);
                 ST7735_WriteString(x+4,y+h-14,name,Font_7x10,ST7735_GREEN,0x2104);
@@ -203,14 +200,14 @@ void favDraw(int first)
         }else if(m==4){
             int state=!!(Var.we[i/16] & (1u<<(i%16)));
             if(first || tabwsklcdwe[i]!=state)
-                (h==30?DrawWindowWESmall:DrawWindowWE)(x,y,155,h,state?Const.s_WE[i].nazwa_ro:Const.s_WE[i].nazwa_zw,
+                (h==30?DrawWindowWESmall:DrawWindowWE)(x,y,w,h,state?Const.s_WE[i].nazwa_ro:Const.s_WE[i].nazwa_zw,
                              state?ST7735_WHITE:ST7735_RED,Const.s_WE[i].nazwa);
             tabwsklcdwe[i]=state;
         }else{
             int state=!!(Const.s_WY[i/16].val & (1u<<(i%16)));
-            if(first) registerButton(i,x,y,155,h);
+            if(first) registerButton(i,x,y,w,h);
             if(first || tabwsklcdwy[i]!=state)
-                DrawWindowPK(x,y,155,h,state?Const.s_PK[i].nazwa_on:Const.s_PK[i].nazwa_of,
+                DrawWindowPK(x,y,w,h,state?Const.s_PK[i].nazwa_on:Const.s_PK[i].nazwa_of,
                              state?ST7735_WHITE:ST7735_BLACK,Const.s_PK[i].nazwa,!first);
             tabwsklcdwy[i]=state;
         }

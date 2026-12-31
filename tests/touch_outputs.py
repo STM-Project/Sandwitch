@@ -95,7 +95,29 @@ static int gesture(int x,int y,int duration,int drift){
     for(int i=0;i<4;i++,tick+=10) event+=HR2046_Step();
     return event;
 }
+static void openWhileHeld(int x,int y,int expected){
+    tick+=100; gpio.IDR=0; pressed=2; x0=x; y0=y;
+    assert(!HR2046_Step());
+    tick+=expected==TOUCH_CAL_START?4990:1990;
+    assert(!HR2046_Step());
+    tick+=10;
+    assert(HR2046_Step()==expected);
+    tick+=3100;
+    assert(!HR2046_Step());
+    gpio.IDR=PEN;
+    for(int i=0;i<5;i++){tick+=10;assert(!HR2046_Step());}
+}
 int main(void){
+    Const.s_Poz[0].ekran=FAV_BASE;
+    openWhileHeld(90,20,TOUCH_FAV);
+    openWhileHeld(295,20,TOUCH_FAV);
+    openWhileHeld(90,120,TOUCH_CAL_START);
+    for(int p=0;p<5;p++){
+        Const.s_Poz[0].ekran=FAV_BASE+p;
+        for(int y=0;y<40;y++)
+            assert((lcdTouchTarget(100,y)==TOUCH_FAV)==(!p && y>=5 && y<35));
+    }
+    Const.s_Poz[0].ekran=0;
     for(int dir=-1;dir<=1;dir+=2){
         int x=dir>0?40:280;
         assert(sampleGesture(1,x,120)==0);
@@ -115,6 +137,7 @@ int main(void){
         for(int i=0;i<13;i++){
             int x=i%2*165+75,y=i/2*35+15;
             if(mode<10){
+                openWhileHeld(x,y,TOUCH_PK_HOLD+i);
                 assert(gesture(x,y,100,0)==TOUCH_PK+i);
                 assert(!gesture(x,y,1999,0));
                 assert(gesture(x,y,4999,0)==TOUCH_PK_HOLD+i);

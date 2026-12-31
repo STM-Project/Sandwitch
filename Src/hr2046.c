@@ -157,7 +157,7 @@ int HR2046_Step(void)
                 return 0;
             }
             if (tap) {
-                if(target==TOUCH_FAV) return upAt-downAt>=2000u ? TOUCH_FAV : 0;
+                if(target==TOUCH_FAV) return upAt-downAt>=PK_HOLD_MS ? TOUCH_FAV : 0;
                 if(target>=TOUCH_PK && target<TOUCH_TIMER && upAt-downAt>=PK_HOLD_MS) {
                     if(upAt-downAt>=CAL_HOLD_MS) return 0;
                     dbg3("[Touch] Ustawienia PK\r\n");
@@ -213,6 +213,14 @@ int HR2046_Step(void)
     }
     retry = reported = 0;
     int step=sampleGesture(!held,lcdX,lcdY);
+    // Consume this contact until release, including any time over the new editor.
+    if(!step && !outside && now-downAt>=PK_HOLD_MS &&
+       (target==TOUCH_FAV || (target>=TOUCH_PK && target<TOUCH_TIMER)) &&
+       lcdTouchTarget(startX,startY)==target && lcdTouchTarget(lcdX,lcdY)==target){
+        held=2;
+        dbg3(target==TOUCH_FAV ? "[Touch] Ustawienia LCD\r\n" : "[Touch] Ustawienia PK\r\n");
+        return target==TOUCH_FAV ? TOUCH_FAV : TOUCH_PK_HOLD+(target-TOUCH_PK);
+    }
     if(calHold && touchCanCalibrate() && HAL_GetTick()-downAt>=CAL_HOLD_MS){
         held=2;
         return TOUCH_CAL_START;
