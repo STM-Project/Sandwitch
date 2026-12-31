@@ -3881,6 +3881,7 @@ static unsigned char lcdPagePending;
 int lcdSensorAt(int x,int y);
 #include "lcd_temperature.inc"
 #include "lcd_output.inc"
+#include "fav_editor.inc"
 #include "lcd_calibration.inc"
 int lcdButtonAt(int x,int y);
 int lcdManualOutput(unsigned index);
@@ -3889,6 +3890,8 @@ int lcdTouchTarget(int x,int y)
 {
     if(!(ekran_bit&1) || lcdPagePending || ekran_tymczasowy || wifiLcdRestartUntil) return 0;
     if(calPhase) return calHit(x,y);
+    if(editing==FAV_EDIT) return favEditorHit(x,y);
+    if(!editing && Const.s_Poz[0].ekran>=FAV_BASE && y<25) return TOUCH_FAV;
     if(editing<0 && field<0) return outputHit(x,y);
     if(editing) return editorHit(x,y);
     int sensor=lcdSensorAt(x,y);
@@ -4304,6 +4307,12 @@ void wyswietl_ekran()   //ekr
 
 #endif
 	}
+#ifdef _LCD_TFT
+    else if(Const.s_Poz[0].ekran>=FAV_BASE && Const.s_Poz[0].ekran<FAV_BASE+5){
+        if(!(ekran_bit&1) || !(ekran_bit&2)) favDraw(!(ekran_bit&1));
+        ekran_bit|=1;
+    }
+#endif
 	/*else if(Const.s_Poz[0].ekran==3)   //test LoRa  #####################################################
 	{
 		lcd_reset();
@@ -5292,8 +5301,7 @@ void zmiana_ekranu()
 {
 		 if(WhichPage==13)  //   ../czas
 		 {
-			 Const.s_Poz[0].ekran++; ekran_bit&=~0x01;  if(Const.s_Poz[0].ekran>(_Ile_Ekranow-1)) Const.s_Poz[0].ekran=0;
-			ZapiszFlash();
+			 Const.s_Poz[0].ekran=favNext(Const.s_Poz[0].ekran,1); ekran_bit&=~1;
 			WhichPage=79;
 #ifdef _LCD_TFT
             lcdPagePending=1;
@@ -5490,6 +5498,7 @@ void modem_uart()
     if(step>=TOUCH_PK && step<TOUCH_PK+_Size_wy)
         step=lcdManualOutput(step-TOUCH_PK) ? TOUCH_OUTPUT+step-TOUCH_PK : 0;
     if(calPhase || step>=TOUCH_CAL_START) calAction(step);
+    else if(step>=TOUCH_FAV && step<TOUCH_PK) favAction(step);
     else if(step>=TOUCH_TIMER || (editing<0 && step>=40)) outputAction(step);
     else if(step>=40) editorAction(step);
     else if(editing) { /* Exit explicitly before navigating. */ }
@@ -5505,7 +5514,7 @@ void modem_uart()
             lcdPagePending=1;
         }
     } else if (step==1 || step==-1) {
-        Const.s_Poz[0].ekran = (Const.s_Poz[0].ekran + _Ile_Ekranow + step) % _Ile_Ekranow;
+        Const.s_Poz[0].ekran = favNext(Const.s_Poz[0].ekran,step);
         ekran_bit &= ~1;
         lcdPagePending = 1;
     }

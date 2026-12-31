@@ -421,6 +421,7 @@ int main(void)
  	{
  		Const.s_Rej[0].param=0;   // Rej OFF
  		ResetFlash();
+        favInit(1);
         dbg3("\r\nZapis...");
         int saved = Flash_in_progr_char_na_32(_AdrFlashToRAM, (uint8_t *)&Const, sizeof Const);
         dbg3(saved ? "ok " : "blad ");
@@ -429,6 +430,7 @@ int main(void)
 #endif
  	}
 
+    favInit(0);
 
    	if((Const.s_Lan[0].param&0x0C)==0)
    	{

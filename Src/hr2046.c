@@ -157,6 +157,7 @@ int HR2046_Step(void)
                 return 0;
             }
             if (tap) {
+                if(target==TOUCH_FAV) return upAt-downAt>=2000u ? TOUCH_FAV : 0;
                 if(target>=TOUCH_PK && target<TOUCH_TIMER && upAt-downAt>=PK_HOLD_MS) {
                     if(upAt-downAt>=CAL_HOLD_MS) return 0;
                     dbg3("[Touch] Ustawienia PK\r\n");

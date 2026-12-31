@@ -38,6 +38,7 @@ def assets():
     yield 'HttpClimate',html,'no-cache',(ir/'ir_ac.html').read_bytes()
     yield 'HttpFirebase',html,'no-store',(root/'tools/firebase.html').read_bytes().rstrip(b'\n')
     yield 'HttpModbus',html,'no-store',(root/'tools/modbus.html').read_bytes().rstrip(b'\n')
+    yield "HttpFavorites",html,"no-store",(root/"tools/favorites.html").read_bytes()
 
 def build():
     from pack_html import generate

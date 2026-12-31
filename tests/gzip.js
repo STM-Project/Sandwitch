@@ -3,19 +3,21 @@ const fs=require('node:fs'),zlib=require('node:zlib'),http=require('node:http')
 const assert=require('node:assert/strict'),{chromium}=require('playwright')
 const fw=fs.readFileSync(process.argv[2])
 const old=process.argv[3] && fs.readFileSync(process.argv[3])
-const assets=new Map()
+const assets=new Map(), transmittedBytes=new Set()
 for(const m of fw.toString('latin1').matchAll(/Content-Encoding: gzip\r\nContent-Length: (\d+)\r\nConnection: close\r\n\r\n/g)){
  const start=fw.lastIndexOf('HTTP/1.0 200 OK',m.index)
  const pos=m.index+m[0].length,end=pos+Number(m[1])
  const gz=fw.subarray(pos,end),body=zlib.gunzipSync(gz)
- assert.equal(new Set(gz).size,256)
+ for(const byte of gz)transmittedBytes.add(byte)
+ if(body.includes("<title>Ekrany LCD"))assert(body.equals(fs.readFileSync(__dirname+"/../tools/favorites.html")))
  if(old)assert(old.includes(body))
- const name=body.includes('<title>Analizator IR')?'/ir':body.includes('<title>Klimatyzacja IR')?'/ir/klima':
+ const name=body.includes('<title>Ekrany LCD')?'/lcd':body.includes('<title>Analizator IR')?'/ir':body.includes('<title>Klimatyzacja IR')?'/ir/klima':
    body.includes('<title>Firebase')?'/firebase':body.includes('<title>Modbus TCP')?'/modbus':
    body.includes("getElementById('plots')")?'/charts.js':'/ui.js'
  assets.set(name,{response:fw.subarray(start,end),body})
 }
-assert.equal(assets.size,6)
+assert.equal(assets.size,7)
+assert.equal(transmittedBytes.size,256)
 ;(async()=>{
  const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
  let chunk=1480
@@ -41,6 +43,33 @@ assert.equal(assets.size,6)
        assert(Buffer.from(bytes).equals(a.body),name)
      }
    }
+   const lcd=await b.newPage()
+   lcd.setDefaultTimeout(4000)
+   let saved
+   await lcd.route('**/lcd?*',r=>{
+     const query=r.request().url().split('?')[1]
+     assert.equal(r.request().headers()['x-ir'],'1')
+     if(query.startsWith('save='))saved=query
+     return r.fulfill({body:query==='data'?'9 0 0\n'+[0,1,1,2,2].map(n=>n+' 0'.repeat(14)+'\n').join('')+'0 Puste\n28 P28 PK': 'OK'})
+   })
+   await lcd.goto(url+'/lcd')
+   await lcd.waitForSelector('#cells select')
+   assert.equal(await lcd.locator('#cells select').count(),6)
+   assert.equal(await lcd.locator('#layout option').count(),1)
+   await lcd.selectOption('#screenNo',{label:'5'})
+   await lcd.selectOption('#layout',{index:1})
+   assert.equal(await lcd.locator('#cells select').count(),8)
+   await lcd.selectOption('#layout',{index:0})
+   assert.equal(await lcd.locator('#cells select').count(),4)
+   await lcd.selectOption('#layout',{index:2})
+   assert.equal(await lcd.locator('#cells select').count(),14)
+   await lcd.selectOption('#boot',{label:'4'})
+   await lcd.locator('#cells select').last().selectOption('28')
+   await lcd.click('#save')
+   await lcd.waitForSelector('text=Zapisano')
+   assert.equal(saved,'save=9,4,3,3'+',0'.repeat(13)+',28')
+   await lcd.close()
+   console.log('LCD browser profile selection and save OK')
    const compactForms=await b.newPage()
    await compactForms.goto(url)
    await compactForms.setContent(`<link rel=icon><form>
@@ -169,9 +198,13 @@ assert.equal(assets.size,6)
    const [req]=await Promise.all([logic.waitForRequest("http://logic.test/**"),logic.locator("[name=n_109_zapisz]").click()])
    assert.equal(new URL(req.url()).searchParams.get("n_s_LG"),"040"+"01".repeat(91))
    await logic.close()
-   const start=fw.indexOf('<table><tr>\r\n <td><td width="100px"></td><td><div id="mainselection"><select name="n_s_Rot_dob_001"')
-   assert(start>=0)
-   const settings=fw.subarray(start,fw.indexOf(0,start)).toString('latin1')
+   const packed=fs.readFileSync(__dirname+'/../Inc/packed_html.inc','ascii')
+   const pairs=Buffer.alloc(256)
+   for(const [,i,a,c] of packed.matchAll(/\[(\d+)\] = \{(\d+),(\d+)\}/g)){pairs[2*i]=+a;pairs[2*i+1]=+c}
+   const rotation=Buffer.from([...packed.split('packed_HttpRotSettings[] =')[1].split(';')[0].matchAll(/\\x(..)/g)].map(m=>parseInt(m[1],16)))
+   assert(pairs.length===256 && rotation.length && fw.includes(rotation) && fw.includes(pairs))
+   const expand=c=>c<128?String.fromCharCode(c):expand(pairs[2*c-256])+expand(pairs[2*c-255])
+   const settings=Array.from(rotation,expand).join('')
    await p.setContent(`<link rel=icon><form><script class=cfg type=text/plain>rotation\n21,11,8,1,4952,3</script>${settings}<i id=cfgEnd></i>`)
    await p.addScriptTag({content:assets.get('/ui.js').body.toString('latin1')})
    const next=p.getByRole('button',{name:'Nowy widok'})

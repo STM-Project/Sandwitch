@@ -28,7 +28,7 @@ code = r'''
 #define PLOT_JS_PATH "/charts-20.js"
 static unsigned char Operation_DATA_SRAM[MAX_FRAMELEN];
 static struct {unsigned vit,port,seq,ack;} HTTP[8];
-static int http_wstrz,port_ux,sent;
+static int http_wstrz,port_ux,sent,lanPoll;
 #define netChecksum_udp_tcp(a,b,c) 0
 #define ipSend(a,b,c,n,d,e) do { assert(n==20); ++sent; } while(0)
 ''' + part(header,'// The TCP header','// Ethernet/ARP') + '''

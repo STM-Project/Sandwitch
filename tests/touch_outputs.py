@@ -15,6 +15,8 @@ code = r'''
 #include <stdint.h>
 #include <string.h>
 #include "hr2046.h"
+#include "favorites.h"
+#define favEditorHit(x,y) 0
 #define _Size_wy 13
 #define _Size_port 33
 #define _Size__s_gpio 33
@@ -38,7 +40,7 @@ static unsigned sensorCount;
 #define lcdSensorAt(x,y) (-1)
 #define lcdManualOutput(i) 1
 #define termDraft() ((void)0)
-''' + part('Src/lcd.c','static struct { uint8_t x,y,w,h,port; } buttons','static struct { uint8_t x,y,w,h,index') + part('Src/lcd.c','static void resetButtons','static void gridPosition') + part('Src/modem_uart.c','int lcdTouchTarget(int x,int y)','#endif') + part('Inc/lcd_output.inc','typedef union','static unsigned char *outputName') + part('Inc/lcd_output.inc','static void *outputData','static void clockText') + part('Inc/lcd_output.inc','static void outputAction','    }else if(field>=0)') + r'''
+''' + part('Src/lcd.c','static struct { uint8_t x,y,w,h,port,mode; } buttons','static struct { uint8_t x,y,w,h,index') + part('Src/lcd.c','static void resetButtons','static void gridPosition') + part('Src/modem_uart.c','int lcdTouchTarget(int x,int y)','#endif') + part('Inc/lcd_output.inc','typedef union','static unsigned char *outputName') + part('Inc/lcd_output.inc','static void *outputData','static void clockText') + part('Inc/lcd_output.inc','static void outputAction','    }else if(field>=0)') + r'''
     }
 }
 #define _Size_pwm 3

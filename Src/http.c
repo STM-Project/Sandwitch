@@ -765,7 +765,7 @@ int WhichPageForGET(char *pt)
     int ret;  char *ptr;
 
     ptr=strstr(pt,"GET /");
-    if(ptr && ((!strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/')) || !strncmp(ptr,"GET /firebase",13) || !strncmp(ptr,"GET /modbus",11) || !strncmp(ptr,"GET /micro ",11) || !strncmp(ptr,"GET /micro?",11))){
+    if(ptr && ((!strncmp(ptr,"GET /ir",7) && (ptr[7]==' ' || ptr[7]=='/')) || !strncmp(ptr,"GET /firebase",13) || !strncmp(ptr,"GET /modbus",11) || !strncmp(ptr,"GET /lcd ",9) || !strncmp(ptr,"GET /lcd?",9) || !strncmp(ptr,"GET /micro ",11) || !strncmp(ptr,"GET /micro?",11))){
         irResponse=ir_request(ptr);
         if(!strncmp(ptr,"GET /ir ",8))
             dbg3(!strncmp(irResponse,"HTTP/1.0 401",12) ? "\r\n[HTTP] /ir 401\r\n" : "\r\n[HTTP] /ir response\r\n");
@@ -818,7 +818,7 @@ int WhichPageForGET(char *pt)
    else if(strstr(pt,"GET /pomiar")) ret=  82;
    else if(strstr(pt,"GET /plik.csv")) ret=  83;
    else if(strstr(pt,"GET /gsm")) ret=  14;
-   else if(strstr(pt,"GET /lcd")) ret=  13;
+   else if(strstr(pt,"GET /lcd ")) ret=  13;
    else if(strstr(pt,"GET /main")) ret=  6;
    else if(strstr(pt,"GET /3main")) ret=  15;
    else if(strstr(pt,"GET /searchwifi")) ret=  5;
@@ -5351,8 +5351,8 @@ static void queueWifiReads(const char *p)
         const char *get = p + 2;
         while(*get >= '0' && *get <= '9') ++get;
         if(*get++ != ':' || strncmp(get, "GET /", 5)) continue;
-        if(!strncmp(get,"GET /firebase",13) || !strncmp(get,"GET /modbus",11) || !strncmp(get,"GET /micro",10) || !strncmp(get,"GET /ir",7) || !strncmp(get,"GET /lpc.cgi",12) || !strncmp(get,"GET /mobile/",12) ||
-           !strncmp(get,"GET /lcd ",9) || !strncmp(get,"GET /IRprg",10)) continue;
+        if(!strncmp(get,"GET /firebase",13) || !strncmp(get,"GET /modbus",11) || !strncmp(get,"GET /lcd",8) || !strncmp(get,"GET /micro",10) || !strncmp(get,"GET /ir",7) || !strncmp(get,"GET /lpc.cgi",12) || !strncmp(get,"GET /mobile/",12) ||
+           !strncmp(get,"GET /IRprg",10)) continue;
         const char *end = strchr(get, '\r');
         if(!end || end-frame > 44) continue;
         for(int slot = 0; slot < HTTP_Len_Reload; ++slot)

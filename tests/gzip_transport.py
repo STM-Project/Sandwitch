@@ -46,8 +46,8 @@ static void window(unsigned char *pk5,unsigned short *p1,unsigned char *p2,unsig
     assert(0);
 }
 int main(void){
-    const char *pages[]={HttpScope,HttpClimate,HttpJs,HttpPlotJs,"ordinary text"};
-    for(int i=0;i<5;i++){
+    const char *pages[]={HttpScope,HttpClimate,HttpJs,HttpPlotJs,HttpFavorites,"ordinary text"};
+    for(int i=0;i<6;i++){
         HttpPagesBuffer[0]=(char*)pages[i];
         int len=HttpFragmentLength(pages[i]);
         sent=0;
@@ -57,7 +57,7 @@ int main(void){
             next();
         } while(FragmentPagePacketCounter<FragmentPagePacketNumber);
         assert(sent==len);
-        if(i==4){assert(len==13);continue;}
+        if(i==5){assert(len==13);continue;}
         WskPage[0]=pages[i];
         WskPagesFrag[0]=0;
         unsigned char buf[2400],state,flags;

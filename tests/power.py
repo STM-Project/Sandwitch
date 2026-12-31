@@ -47,10 +47,10 @@ uint32_t PAGEError, long_p;
 ) + r'''
 _Static_assert(__builtin_offsetof(struct Zmienne_zapisywalne, mbFlags) == 12016, "Legacy settings moved");
 _Static_assert(__builtin_offsetof(struct Zmienne_zapisywalne,touchFit)==12248, "Legacy settings moved");
-_Static_assert(sizeof Const == 12260, "Layout changed");
+_Static_assert(sizeof Const == 12448, "Layout changed");
 _Static_assert(ADDR_FLASH_PAGE_20 == 0x0800A000 && _AdrFlashToIR == 0x08070000, "App extent");
 _Static_assert(_AdrFlashToIR + 2*_Size_ir*FLASH_PAGE_SIZE == _AdrFlashToRAM, "IR pages");
-_Static_assert(_AdrFlashToRAM == 0x08077000 && _AdrFlashToRAM + 6*FLASH_PAGE_SIZE == ADDR_FLASH_PAGE_244, "Settings");
+_Static_assert(_AdrFlashToRAM == 0x08077000 && _AdrFlashToRAM + 7*FLASH_PAGE_SIZE == ADDR_FLASH_PAGE_245, "Settings");
 _Static_assert(ADDR_FLASH_PAGE_255 + FLASH_PAGE_SIZE == 0x08080000, "Flash extent");
 #define BASE ADDR_FLASH_PAGE_0
 #define OFFSET (_AdrFlashToRAM - BASE)
@@ -74,7 +74,7 @@ static int HAL_FLASHEx_Erase(FLASH_EraseInitTypeDef *e, uint32_t *err) {
     assert(unlocked && e->TypeErase == FLASH_TYPEERASE_PAGES);
     next = e->PageAddress;
     end = next + e->NbPages*FLASH_PAGE_SIZE;
-    assert(next >= _AdrFlashToRAM && next % FLASH_PAGE_SIZE == 0 && end <= ADDR_FLASH_PAGE_244);
+    assert(next >= _AdrFlashToRAM && next % FLASH_PAGE_SIZE == 0 && end <= ADDR_FLASH_PAGE_245);
     erases++;
     if (fault == 2) return 1;
     memset(IMAGE + (next-BASE), 0xff, end-next);
@@ -196,7 +196,7 @@ static void translation(void) {
         assert(!HttpSaveTranslation("POST /tt-save HTTP/1.1\r\n\r\n"));
         assert(!memcmp(&expected,CFG,sizeof Const));
         assert(erases == ch+1 && words == (ch+1)*sizeof Const/4 && locks == erases);
-        unaffected(OFFSET, ADDR_FLASH_PAGE_244-BASE);
+        unaffected(OFFSET, ADDR_FLASH_PAGE_245-BASE);
     }
     /* A failed save must be reported and retryable even if RAM has changed. */
     prepare(2);
@@ -212,9 +212,9 @@ int main(void) {
     memcpy(expected, CFG, sizeof Const);
     prepare(0);
     full();
-    assert(erases == 1 && locks == 1 && words == sizeof Const/4 && end == ADDR_FLASH_PAGE_244);
-    unaffected(OFFSET, ADDR_FLASH_PAGE_244-BASE);
-    for (unsigned i=OFFSET+sizeof Const; i<ADDR_FLASH_PAGE_244-BASE; i++) assert(IMAGE[i] == 0xff);
+    assert(erases == 1 && locks == 1 && words == sizeof Const/4 && end == ADDR_FLASH_PAGE_245);
+    unaffected(OFFSET, ADDR_FLASH_PAGE_245-BASE);
+    for (unsigned i=OFFSET+sizeof Const; i<ADDR_FLASH_PAGE_245-BASE; i++) assert(IMAGE[i] == 0xff);
     memset(CFG, 0, sizeof Const);
     Flash_xxx_read((uintptr_t)(IMAGE+OFFSET), CFG, sizeof Const);
     assert(!memcmp(CFG, expected, sizeof Const));
@@ -231,10 +231,11 @@ int main(void) {
         prepare(i);
         full();
         assert(!unlocked && locks == 1 && erases == (i>=2) && words == (i>2 ? i-2 : 0));
-        unaffected(OFFSET, ADDR_FLASH_PAGE_244-BASE);
+        unaffected(OFFSET, ADDR_FLASH_PAGE_245-BASE);
     }
     page(&Const.s_WY[0].val, sizeof Const.s_WY, 1);
     page(&Const.s_PWM[0].freq, sizeof Const.s_PWM, 1);
+    page(&Const.favorites, sizeof Const.favorites, 1);
     page(CFG, FLASH_PAGE_SIZE, 1);
     page(CFG+FLASH_PAGE_SIZE-1, 2, 2);
     page(CFG+sizeof Const-1, 1, 1);
@@ -285,7 +286,7 @@ int main(void) {
             assert(((Const.s_WY[0].val >> p) & 1) == expected);
         }
     }
-    puts("Power: 12260 B settings round-trip, 6 pages, failures, partial saves, factory reset and 13 output states OK");
+    puts("Power: 12448 B settings round-trip, 7 pages, failures, partial saves, factory reset and 13 output states OK");
 }
 '''
 with tempfile.TemporaryDirectory() as out:

@@ -47,6 +47,7 @@ static void calExit(void)
 {
     calPhase=0;
     if(editing && touchCanCalibrate()){
+        if(editing==FAV_EDIT){favEditorDraw();return;}
         if(editing<0 && field<0) drawOutput();
         else showEditor();
         return;

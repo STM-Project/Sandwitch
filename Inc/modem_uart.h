@@ -540,6 +540,7 @@ struct __attribute__ ((packed))  s_Logic
 
 
 
+#include "favorites.h"
 struct  __attribute__ ((packed)) Zmienne_zapisywalne
 {
 	struct  s_siec_lan         s_Lan[_Size__s_Lan];
@@ -586,6 +587,8 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
         char host[64], device[24], apiKey[40], email[39], password[46];
     } google;
     struct TouchFit { int16_t ax,bx,ay,by; uint32_t tag; } touchFit __attribute__((aligned(4)));
+    uint8_t favAlign[28]; // begin on a separate 2 KiB settings page
+    Favorites favorites;
 
 
 
@@ -599,6 +602,7 @@ struct  __attribute__ ((packed)) Zmienne_zapisywalne
 #ifndef _BootLoader
 _Static_assert(__builtin_offsetof(struct Zmienne_zapisywalne,smtp_host)==0x2ea7,
                "Keep original configuration offsets");
+_Static_assert(__builtin_offsetof(struct Zmienne_zapisywalne,favorites)==0x3000,"LCD settings page");
 _Static_assert(sizeof(Const)%4==0 && sizeof(Const)<=18*2048, "Flash config alignment");
 #endif
 

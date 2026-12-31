@@ -57,6 +57,8 @@ static char *firebaseHttp(const char *r,int h){return "";}
 static char *mbHttp(const char *r,int h){return h?"mb":"no-header";}
 #define HttpClimate ""
 #define HttpScope ""
+#define HttpFavorites ""
+#define favHttp(q,h) ""
 ''' + src[src.index('#define N 151'):] + r'''
 #define GET(path) ir_request("GET /ir/" path " HTTP/1.1\r\nAuthorization: Basic abc\r\nX-IR: 1\r\n\r\n")
 static void edges(unsigned n) {

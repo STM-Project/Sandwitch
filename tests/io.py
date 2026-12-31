@@ -350,6 +350,6 @@ with tempfile.TemporaryDirectory() as work:
     c = Path(work) / 'io.c'
     c.write_text(source, 'latin1')
     out = Path(work) / 'io'
-    subprocess.run(['cc', '-std=gnu11', '-O1', '-g', '-fsanitize=address,undefined',
+    subprocess.run(['cc', '-I',root/'Inc', '-std=gnu11', '-O1', '-g', '-fsanitize=address,undefined',
                     '-fno-sanitize-recover=all', '-no-pie', str(c), '-o', str(out)], check=True)
     subprocess.run([str(out)], check=True, timeout=15)

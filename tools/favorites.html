@@ -1,0 +1,67 @@
+<!doctype html><html lang=pl><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Ekrany LCD</title>
+<style>
+body{background:black;color:#eef3f6;font:16px Arial;margin:16px}main{max-width:680px;background:#21282e;border:1px solid #485761;border-radius:18px;padding:20px}a,h2{color:#8ad6ff}h2{margin-top:0}select,button{box-sizing:border-box;font:inherit;border:1px solid #52636f;border-radius:7px;background:#11171b;color:white;padding:9px;margin:6px 0 12px;width:100%}button{background:#68c6ff;color:#101820;font-weight:bold;cursor:pointer}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}label{min-width:0}output{color:#9be0ff}footer{margin-top:16px}
+</style><main><h2>Ekrany LCD</h2>
+<section><label>Ekran<select id=screenNo></select></label>
+<label>Układ<select id=layout></select></label></section><label>Ekran startowy<select id=boot></select></label>
+<section id=cells></section>
+<section><button id=save>Zapisz</button><button id=show>Pokaż zapisany</button></section>
+<output id=statusBox role=status></output><footer><a href=/main>Panel odczytowy</a></footer></main>
+<script>
+const $=id=>document.getElementById(id),screenNo=$('screenNo'),layout=$('layout'),boot=$('boot'),cells=$('cells'),msg=$('statusBox')
+let rev,pages,options,index,dirty=false
+for(let i=0;i<5;i++)for(let el of [screenNo,boot])el.add(new Option(i+1,i))
+function draw(){
+ cells.replaceChildren()
+ const row=pages[index]
+ layout.replaceChildren()
+ for(let n of index?[2,1,3]:[0])layout.add(new Option(['2 × 3 z zegarem','2 × 4','2 × 2','2 × 7'][n],n))
+ layout.value=row[0]
+ for(let k=1;k<=[6,8,4,14][row[0]];k++){
+  let label=document.createElement('label'),s=document.createElement('select')
+  label.textContent='Kafelek '+k
+  for(let opt of options)s.add(new Option(opt.slice(opt.indexOf(' ')+1),parseInt(opt)))
+  s.value=row[k]
+  s.onchange=()=>{
+   let id=+s.value,j=row.indexOf(id,1)
+   if(id&&j>0)row[j]=row[k]
+   row[k]=id
+   change();draw()
+  }
+  label.append(s);cells.append(label)
+ }
+}
+function change(){dirty=true;msg.textContent='Niezapisane zmiany'}
+screenNo.onchange=()=>{
+ if(dirty){screenNo.value=index;msg.textContent='Najpierw zapisz zmiany lub odśwież stronę';return}
+ index=+screenNo.value;msg.textContent='';draw()
+}
+layout.onchange=()=>{pages[index][0]=+layout.value;change();draw()}
+boot.onchange=change
+async function request(q){
+ let r=await fetch('/lcd?'+q,{headers:{'X-IR':'1'},cache:'no-store'})
+ if(!r.ok)throw Error()
+ return r.text()
+}
+async function run(action){
+ const lock=b=>document.querySelectorAll('button,select').forEach(e=>e.disabled=b)
+ lock(true)
+ try{
+  if(action){
+   let row=pages[index],n=[6,8,4,14][row[0]],v=row.slice(1).map((id,k)=>k<n?id:0)
+   if(await request(action=='save'?'save='+[rev,index,row[0],boot.value,...v].join(','):'show='+index)!='OK')throw Error()
+   msg.textContent=action=='save'?'Zapisano':'Wyświetlono zapisany ekran'
+   if(action=='show')return
+   dirty=false
+  }
+  let lines=(await request('data')).trim().split('\n'),[version,start,current]=lines.shift().split(' ')
+  if(lines.length<6)throw Error()
+  rev=version;boot.value=start;index=index??+current;screenNo.value=index
+  pages=lines.splice(0,5).map(s=>s.split(' ').map(Number));options=lines;draw()
+ }catch{msg.textContent='Błąd lub zmiana ustawień. Odśwież stronę.'}
+ finally{if(pages)lock(false)}
+}
+$('save').onclick=()=>run('save')
+$('show').onclick=()=>run('show')
+run()
+</script>

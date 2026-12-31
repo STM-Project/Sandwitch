@@ -363,6 +363,8 @@ char *ir_request(const char *r)
     if(!strncmp(r,"GET /ir ",8)) return (char *)HttpScope;
     const char *h=strstr(r,"\r\nX-IR: 1\r\n");
     if(!h) h=strstr(r,"\r\nx-ir: 1\r\n");
+    if(!strncmp(r,"GET /lcd ",9)) return (char *)HttpFavorites;
+    if(!strncmp(r,"GET /lcd?",9)) return favHttp(r+9,h && h<stop);
     if(!strncmp(r,"GET /micro",10)) return microRequest(r,reply,h && h<stop);
     if(h && h<stop){
         if(!strncmp(r,"GET /ir/learn/",14)) return learn_request(r+14);

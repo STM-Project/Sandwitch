@@ -14,3 +14,4 @@ int touchCanCalibrate(void);
 void touchMap(int *x,int *y);
 #define TOUCH_PWM 280
 void lcdPwmSlide(int i,int x,int phase);
+#define TOUCH_FAV 150

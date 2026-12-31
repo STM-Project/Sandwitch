@@ -494,7 +494,7 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
         {Font_16x26, Font_11x18, 6, 58, 70, 85},
         {Font_32x64, Font_16x26, 35, 125, 145, 175}
     };
-    int i = h == 30 ? 0 : h == 50 ? 1 : 2;
+    int i = h == 30 ? 0 : h == 90 ? 2 : 1;
     int font = layout[i].font, unit = layout[i].unit;
     int rh = !pt && value[4] == '%';
     int dx = rh ? layout[i].humidity : pt ? layout[i].platinum : layout[i].normal;
@@ -502,7 +502,7 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
     int tx = x, ty = y;
     if (name) {
         tx += (w - ranges[font-1].width * (int)strlen(value))/2;
-        ty += h == 30 ? 1 : 8;
+        ty += h == 30 ? 1 : h == 90 ? 8 : 8+(h-50)/2;
     }
     if (rh) value[3] = 0;
     const char *suffix = rh ? "%" : "`C";
@@ -532,7 +532,7 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
 void DrawWindowPK(int x, int y, int w, int h, const char *txt, int color, const char *info, int refresh)
 {
     const int small = h == 30;
-    const int top = y + (small ? 2 : 10);
+    const int top = y + (small ? 2 : 10+(h-50)/2);
     const int bg = ST7735_COLOR565(0x20,0x20,0x20);
     char label[80];
     if (w < 21 || w / 7 >= sizeof label) return;
@@ -548,7 +548,7 @@ void DrawWindowPK(int x, int y, int w, int h, const char *txt, int color, const 
     if (!refresh) {
         ST7735_DrawRectangle(x, y, w, h, ST7735_COLOR565(0x60,0x60,0x60));
         // Reserve the blue band so the background pass skips it.
-        int band = y+(small ? 2 : 8);
+        int band = y+(small ? 2 : 8+(h-50)/2);
         tile.text[tile.count++] = (LcdBox){x+5,band,x+w-5,band+(small ? 17 : 22)};
         if (!small) {
             ST7735_FillRectangle(x+5,band,w-10,2,ST7735_BLUE);

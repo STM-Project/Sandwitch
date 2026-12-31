@@ -25,14 +25,14 @@ static void pwmTile(int first,int i,int x,int y,int w,int h)
         ST7735_DrawRectangle(x,y,w,h,0x632c);
         snprintf(text,sizeof text,"PWM%d",p+1);
         ST7735_WriteString(x+7,y+2,text,Font_11x18,ST7735_WHITE,0x2104);
-        if(h==50){
+        if(h>=50){
             snprintf(text,sizeof text,"%.20s",Const.s_GPIO[t_wy[i]-1].nazwa);
-            ST7735_WriteString(x+(w-7*(int)strlen(text))/2,y+36,text,Font_7x10,ST7735_WHITE,0x2104);
+            ST7735_WriteString(x+(w-7*(int)strlen(text))/2,y+h-14,text,Font_7x10,ST7735_WHITE,0x2104);
         }
     }
     snprintf(text,sizeof text,"%3u%%",duty);
     ST7735_WriteString(x+w-51,y+2,text,Font_11x18,0x663f,0x2104);
-    int cy=y+(h==30?24:27),pos=x+8+((w-17)*duty+50)/100;
+    int cy=y+(h==30?24:27+(h-50)/2),pos=x+8+((w-17)*duty+50)/100;
     int radius=h==30?3:5;
     // Overwrite the previous thumb without clearing the tile.
     if(!first){

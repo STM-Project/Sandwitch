@@ -78,7 +78,7 @@ static void clearGridGaps(int cells, int height)
 }
 
 // Full DrawWindowPK tile including caption. Zero width encodes 320 px.
-static struct { uint8_t x,y,w,h,port; } buttons[_Size_wy];
+static struct { uint8_t x,y,w,h,port,mode; } buttons[_Size_wy];
 static int buttonPage;
 static struct { uint8_t x,y,w,h,index,port; } sensors[14];
 static unsigned sensorCount;
@@ -120,12 +120,13 @@ static void registerButton(int i,int x,int y,int w,int h)
     buttons[i].w=w==320?0:w;
     buttons[i].h=h;
     buttons[i].port=port;
+    buttons[i].mode=mode;
 }
 int lcdButtonAt(int x,int y)
 {
     if(buttonPage!=Const.s_Poz[0].ekran) return -1;
     for(int i=0;i<_Size_wy;i++)
-        if(buttons[i].port && buttons[i].port==t_wy[i] &&
+        if(buttons[i].port && buttons[i].port==t_wy[i] && buttons[i].mode==Const.s_GPIO[t_wy[i]-1].val &&
            (unsigned)(x-buttons[i].x)<(buttons[i].w?buttons[i].w:320u) &&
            (unsigned)(y-buttons[i].y)<buttons[i].h) return i;
     return -1;
@@ -332,6 +333,7 @@ static void drawClock(int first)
     }
 }
 
+#include "favorites.inc"
 void EkranLcdZgrTempWeWyStart(void) { drawClock(1); }
 void EkranLcdZgrTempWeWy(void) { drawClock(0); }
 

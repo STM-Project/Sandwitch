@@ -3,6 +3,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include "hr2046.h"
+#include "favorites.h"
+#define favEditorDraw() ((void)0)
 struct TouchFit { int16_t ax,bx,ay,by; uint32_t tag; };
 static struct {struct TouchFit touchFit; struct {int ekran;} s_Poz[1];} Const;
 static int editing,ekran_bit,lcdPagePending,ekran_tymczasowy,wifiLcdRestartUntil,ok,writes;
