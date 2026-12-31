@@ -56,7 +56,7 @@ int main(){
     favInit(0);
     assert(Const.s_Poz[0].ekran==7);
     favAction(TOUCH_FAV);
-    assert(selectedPage==4 && drafts[selectedPage].cell[2]==1401);
+    assert(selectedPage==4 && lcdEdit.pages[selectedPage].cell[2]==1401);
     favAction(158);favAction(180);favAction(172);
     assert(editing && !strcmp(labelSave,"Zapisz"));
     favAction(173);
@@ -72,7 +72,7 @@ int main(){
     fail=0;
     favAction(TOUCH_FAV);
     favAction(favEditorHit(251,10));
-    assert(drafts[selectedPage].layout==3 && favCount(3)==14);
+    assert(lcdEdit.pages[selectedPage].layout==3 && favCount(3)==14);
     for(int k=0;k<14;k++)assert(favEditorHit(80+160*(k%2),46+24*(k/2))==158+k);
     favAction(171);favAction(183);favAction(172);
     assert(Const.favorites.page[4].cell[13]==28);
@@ -96,7 +96,7 @@ int main(){
     assert(editing && selectedPage==4 && !layoutDirty && saves==baseline+2);
     assert(Const.favorites.boot==1 && Const.favorites.revision==snapshot.revision+1);
     for(int i=0;i<5;i++) assert(Const.favorites.page[i].manual &&
-        !memcmp(&Const.favorites.page[i],&drafts[i],sizeof(FavPage)));
+        !memcmp(&Const.favorites.page[i],&lcdEdit.pages[i],sizeof(FavPage)));
     snapshot=Const.favorites;
     favAction(172);
     favAction(157);favAction(151);favAction(158);favAction(181);favAction(153);favAction(156);

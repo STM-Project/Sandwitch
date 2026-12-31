@@ -22,6 +22,7 @@ code = r'''
 #define _Size__s_gpio 33
 struct s_NazwyWyjsc {int id;};
 struct s_timer {int id;};
+struct s_Czujki_info {int id;};
 struct s_termostat {int id;};
 static struct {
     struct {int val; char nazwa[32];} s_GPIO[33];
@@ -40,7 +41,7 @@ static unsigned sensorCount;
 #define lcdSensorAt(x,y) (-1)
 #define lcdManualOutput(i) 1
 #define termDraft() ((void)0)
-''' + part('Src/lcd.c','static struct { uint8_t x,y,w,h,port,mode; } buttons','static struct { uint8_t x,y,w,h,index') + part('Src/lcd.c','static void resetButtons','static void gridPosition') + part('Src/modem_uart.c','int lcdTouchTarget(int x,int y)','#endif') + part('Inc/lcd_output.inc','typedef union','static unsigned char *outputName') + part('Inc/lcd_output.inc','static void *outputData','static void clockText') + part('Inc/lcd_output.inc','static void outputAction','    }else if(field>=0)') + r'''
+''' + part('Src/lcd.c','static struct { uint8_t x,y,w,h,port,mode; } buttons','static struct { uint8_t x,y,w,h,index') + part('Src/lcd.c','static void resetButtons','static void gridPosition') + part('Src/modem_uart.c','int lcdTouchTarget(int x,int y)','#endif') + part('Inc/lcd_output.inc','#include "lcd_edit_storage.h"' ,'static unsigned char *outputName') + part('Inc/lcd_output.inc','static void *outputData','static void clockText') + part('Inc/lcd_output.inc','static void outputAction','    }else if(field>=0)') + r'''
     }
 }
 #define _Size_pwm 3
@@ -160,7 +161,7 @@ int main(void){
             assert(event==(mode==10?TOUCH_TIMER:mode==11?TOUCH_THERM:TOUCH_PK_HOLD)+i);
             outputAction(event);
             assert(editing==-1-i && outputPort==t_wy[i] && outputMode==mode);
-            assert(pending.names.id==(mode==10?200:mode==11?300:100)+t_wy[i]);
+            assert(lcdEdit.output.pending.names.id==(mode==10?200:mode==11?300:100)+t_wy[i]);
             editing=0;
         }
     }

@@ -82,6 +82,8 @@ static struct { uint8_t x,y,w,h,port,mode; } buttons[_Size_wy];
 static int buttonPage;
 static struct { uint8_t x,y,w,h,index,port; } sensors[14];
 static unsigned sensorCount;
+// Max 14 tiles, or the clock plus six tiles. Only the LCD uses this cache.
+static uint32_t XYpom[FAV_CELLS];
 static void sensorBox(int x,int y,int w,int h,int index)
 {
     if(sensorCount>=14 || (unsigned)index>=_Size__s_Czujki_info || y+h>240) return;
@@ -212,6 +214,7 @@ static void drawTemps(int first, int h, int limit)
 {
     if (first) resetButtons();
     int k = 0, w = h == 90 ? 320 : 155;
+    if(limit>FAV_CELLS) limit=FAV_CELLS;
     // Keep paired temperature/humidity sensors first on both draw and refresh.
     for (int pass=0; pass<2; ++pass) {
         for (int i=0; i<_Size__s_gpio && k<limit; ++i) {

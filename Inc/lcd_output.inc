@@ -1,36 +1,31 @@
 // editing < 0 identifies a physical output via its t_wy index.
-typedef union {
-    struct s_NazwyWyjsc names;
-    struct s_termostat term;
-    struct s_timer timer;
-} OutputSettings;
-static OutputSettings savedOutput, pending;
+#include "lcd_edit_storage.h"
 static int outputMode, outputPort, namesPage, subItem;
 static unsigned timeEdit;
 
 static unsigned char *outputName(int n)
 {
-    return n==0?pending.names.nazwa:n==1?pending.names.nazwa_on:pending.names.nazwa_of;
+    return n==0?lcdEdit.output.pending.names.nazwa:n==1?lcdEdit.output.pending.names.nazwa_on:lcdEdit.output.pending.names.nazwa_of;
 }
 static void *outputData(int index,int *length)
 {
     if(namesPage){
-        *length=sizeof pending.names;
+        *length=sizeof lcdEdit.output.pending.names;
         return &Const.s_PK[index];
     }
     if(outputMode==10){
-        *length=sizeof pending.timer;
+        *length=sizeof lcdEdit.output.pending.timer;
         return &Const.s_Tim[index];
     }
-    *length=sizeof pending.term;
+    *length=sizeof lcdEdit.output.pending.term;
     return &Const.s_Term[index];
 }
 static void loadOutput(void)
 {
     int len;
     void *p=outputData(-editing-1,&len);
-    memcpy(&savedOutput,p,len);
-    pending=savedOutput;
+    memcpy(&lcdEdit.output.saved,p,len);
+    lcdEdit.output.pending=lcdEdit.output.saved;
     subItem=-1;
     field=-1;
 }
@@ -42,7 +37,7 @@ static void clockText(char *s,unsigned t)
 static unsigned timerSlot(int i)
 {
     uint32_t t;
-    memcpy(&t,(unsigned char*)&pending.timer+i*sizeof t,sizeof t);
+    memcpy(&t,(unsigned char*)&lcdEdit.output.pending.timer+i*sizeof t,sizeof t);
     return t;
 }
 static void outputLabel(int x,int y,const char *label)
@@ -59,7 +54,7 @@ static unsigned char saveFeedback;
 static void drawTimerToggle(int bit)
 {
     static const char days[7][3]={"Pn","Wt","Sr","Cz","Pt","So","Nd"};
-    int active=pending.timer.akt & (1u<<bit);
+    int active=lcdEdit.output.pending.timer.akt & (1u<<bit);
     if(bit==7){
         box(110,27,100,22,active?"Akt.TAK":"Akt.NIE",active);
     }else{
@@ -78,7 +73,7 @@ static void sensorArrow(int x,int up)
 static void drawSensorChoice(void)
 {
     char s[16];
-    unsigned code=pending.term.nr_temp;
+    unsigned code=lcdEdit.output.pending.term.nr_temp;
     if(code) sprintf(s,"%s P%u",code&128?"Wilg.":"Temp.",code&127);
     else strcpy(s,"Brak");
     // Opaque text between the arrows, leaving both borders intact.
@@ -172,16 +167,16 @@ static int outputHit(int x,int y)
 }
 static void termDraft(void)
 {
-    unsigned code=pending.term.nr_temp;
+    unsigned code=lcdEdit.output.pending.term.nr_temp;
     pt=code && code<=_Size_port && Const.s_GPIO[code-1].val==3;
     humidity=!!(code&128);
-    draft.prog_max1=pending.term.prog;
-    draft.hist=pending.term.hist;
-    draft.czas_reak=pending.term.czas_reak;
+    draft.prog_max1=lcdEdit.output.pending.term.prog;
+    draft.hist=lcdEdit.output.pending.term.hist;
+    draft.czas_reak=lcdEdit.output.pending.term.czas_reak;
 }
 static void stepSensor(int direction)
 {
-    unsigned code=pending.term.nr_temp;
+    unsigned code=lcdEdit.output.pending.term.nr_temp;
     int wasPt=pt;
     for(unsigned i=0;i<256;i++){
         code=(code+direction)&255u;
@@ -193,10 +188,10 @@ static void stepSensor(int direction)
             if(mode==9 && WyszukajNrCzujkiDlaPortu_2(p)>=0) break;
         }else if((mode==2 || mode==3 || mode==9) && WyszukajNrCzujkiDlaPortu(p)>=0) break;
     }
-    pending.term.nr_temp=code;
+    lcdEdit.output.pending.term.nr_temp=code;
     termDraft();
     if(pt!=wasPt){
-        int a=pending.term.prog,b=pending.term.hist;
+        int a=lcdEdit.output.pending.term.prog,b=lcdEdit.output.pending.term.hist;
         if(pt){a/=16;b/=16;}
         else{
             if(a>99) a=99;
@@ -205,8 +200,8 @@ static void stepSensor(int direction)
             a=a*16-(a<0);
             b*=16;
         }
-        pending.term.prog=a;
-        pending.term.hist=b;
+        lcdEdit.output.pending.term.prog=a;
+        lcdEdit.output.pending.term.hist=b;
         termDraft();
     }
 }
@@ -233,14 +228,14 @@ static void outputAction(int event)
         }
         if(namesPage) memcpy(outputName(subItem),draft.nazwa,nameLimit+1);
         else{
-            pending.term.prog=draft.prog_max1;
-            pending.term.hist=draft.hist;
-            pending.term.czas_reak=draft.czas_reak;
+            lcdEdit.output.pending.term.prog=draft.prog_max1;
+            lcdEdit.output.pending.term.hist=draft.hist;
+            lcdEdit.output.pending.term.czas_reak=draft.czas_reak;
         }
         field=subItem=-1;
     }else if(!namesPage && outputMode==10 && subItem>=0){
         if(event==81){
-            memcpy((unsigned char*)&pending.timer+4*subItem,&timeEdit,4);
+            memcpy((unsigned char*)&lcdEdit.output.pending.timer+4*subItem,&timeEdit,4);
             subItem=-1;
         }else{
             if(event==80) timeEdit=0;
@@ -265,12 +260,12 @@ static void outputAction(int event)
         saveFeedback=1;
         int len,i=-editing-1;
         void *p=outputData(i,&len);
-        if(t_wy[i]!=outputPort || Const.s_GPIO[outputPort-1].val!=outputMode || memcmp(p,&savedOutput,len)){
+        if(t_wy[i]!=outputPort || Const.s_GPIO[outputPort-1].val!=outputMode || memcmp(p,&lcdEdit.output.saved,len)){
             box(6,198,150,38,"Zmieniono!",0);
             return;
         }
         if(event==82){
-            if(memcmp(&pending,&savedOutput,len)){
+            if(memcmp(&lcdEdit.output.pending,&lcdEdit.output.saved,len)){
                 box(6,198,150,38,"Zapisz zmiany",1);
                 return;
             }
@@ -278,14 +273,14 @@ static void outputAction(int event)
             loadOutput();
             if(!namesPage && outputMode==11) termDraft();
         }else{
-            if(memcmp(p,&pending,len)){
-                memcpy(p,&pending,len);
+            if(memcmp(p,&lcdEdit.output.pending,len)){
+                memcpy(p,&lcdEdit.output.pending,len);
                 if(!saveSettingsRange((int)p,len)){
-                    memcpy(p,&savedOutput,len);
+                    memcpy(p,&lcdEdit.output.saved,len);
                     box(6,198,150,38,"Blad zapisu",0);
                     return;
                 }
-                savedOutput=pending;
+                lcdEdit.output.saved=lcdEdit.output.pending;
                 if(!namesPage && outputMode==11){
                     Var.delay_termost[i]=0;
                     Var.wsk_termost[i]&=~3;
@@ -306,7 +301,7 @@ static void outputAction(int event)
         return;
     }else if(outputMode==10){
         if(event>=48 && event<=55){
-            pending.timer.akt^=1u<<(event-48);
+            lcdEdit.output.pending.timer.akt^=1u<<(event-48);
             drawTimerToggle(event-48);
             if(saveFeedback){
                 box(6,198,150,38,"Zapisz",1);
@@ -318,9 +313,9 @@ static void outputAction(int event)
             timeEdit=timerSlot(subItem);
         }
     }else if(event==40 || event==44){
-        int oldPt=pt, oldHumidity=humidity, oldCode=pending.term.nr_temp;
+        int oldPt=pt, oldHumidity=humidity, oldCode=lcdEdit.output.pending.term.nr_temp;
         stepSensor(event==44?-1:1);
-        if(oldCode==pending.term.nr_temp) return;
+        if(oldCode==lcdEdit.output.pending.term.nr_temp) return;
         drawSensorChoice();
         for(int i=0;i<2;i++){
             if(oldPt!=pt) drawTermValue(i);

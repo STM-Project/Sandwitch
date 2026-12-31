@@ -1,5 +1,6 @@
 // Foreground only. Keep the editable copy separate until Save.
-static struct s_Czujki_info original, draft;
+#include "lcd_edit_storage.h"
+static struct s_Czujki_info draft;
 static int nameLimit=30;
 static int editing, field, pt, humidity, upperCase;
 static const unsigned short lime=0x96a0, frame=0x6bce, card=0x2125, blue=0x663f, ink=0x1082, keyGray=0x1082;
@@ -198,7 +199,7 @@ static void editorAction(int event)
         int index=event-100;
         if((unsigned)index>=_Size__s_Czujki_info) return;
         nameLimit=30;
-        draft=original=Const.s_Czujki[index];
+        draft=lcdEdit.sensorBackup=Const.s_Czujki[index];
         unsigned port=draft.addr_DS[8];
         if(!port || port>_Size__s_gpio) return;
         pt=Const.s_GPIO[port-1].val==3;
@@ -214,18 +215,18 @@ static void editorAction(int event)
         }
         if(event==80){
             struct s_Czujki_info *p=&Const.s_Czujki[editing-1];
-            if(memcmp(p,&original,sizeof original)){
+            if(memcmp(p,&lcdEdit.sensorBackup,sizeof lcdEdit.sensorBackup)){
                 box(6,198,150,38,"Zmieniono!",0);
                 return;
             }
             if(memcmp(p,&draft,sizeof draft)){
                 *p=draft;
                 if(!saveSettingsRange((int)p,sizeof draft)){
-                    *p=original;
+                    *p=lcdEdit.sensorBackup;
                     box(6,198,150,38,"Blad zapisu",0);
                     return;
                 }
-                original=draft;
+                lcdEdit.sensorBackup=draft;
             }
             box(6,198,150,38,"Zapisano",1);
             return;

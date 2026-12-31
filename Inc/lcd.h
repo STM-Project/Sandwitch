@@ -12,7 +12,7 @@
 
 char ekran_bit;
 int YlcdWpis;   uint16_t Xtft,Ytft;
-uint32_t XYpom[30];
+
 
 static const char Font5x7[] = {
 	0x00, 0x00, 0x00, 0x00, 0x00,// (space)

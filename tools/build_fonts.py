@@ -18,7 +18,15 @@ def generate():
             lines.append('    ' + ','.join(f'0x{x:0{bits//4}x}' for x in items[i:i+12]) + ',')
         lines.append('};')
 
-    small, large, offsets, runs = {}, {}, [], []
+    # Each 32-bit row is a pair of byte indices into the same dictionary
+    # used by the smaller fonts. Reserve its first 256 slots for halves.
+    raw = data.split('Font32x64', 1)[1].split('};', 1)[0]
+    pixels = bytes(int(x,16) for x in re.findall(r'0x[0-9a-fA-F]+', re.sub('//.*', '', raw)))
+    small = {}
+    for i in range(0,len(pixels),2):
+        small.setdefault(int.from_bytes(pixels[i:i+2], 'big'),len(small))
+    assert len(small)<=256
+    large, offsets, runs = {}, [], []
     for width, height in ((7, 10), (11, 18), (16, 26), (32, 64)):
         raw = data.split(f'Font{width}x{height}', 1)[1].split('};', 1)[0]
         rows = [int(x, 16) for x in re.findall(r'0x[0-9a-fA-F]+', re.sub('//.*', '', raw))]
@@ -46,11 +54,17 @@ def generate():
         else:
             packed.extend((255, v >> 8, v & 255))
     assert len(packed) < 65536
-    array('glyphStart', [positions[i] for i in offsets])
+    # One 16-bit base per four consecutive glyphs and byte offsets.
+    starts = [positions[i] for i in offsets]
+    bases = starts[::4]
+    delta = [pos - bases[i//4] for i,pos in enumerate(starts)]
+    assert max(delta) < 256
+    array('glyphBase', bases)
+    array('glyphStart', delta, 8)
     array('commonRuns', common)
     array('glyphRun', packed, 8)
     array('smallRow', list(small))
-    array('largeRow', list(large), 32)
+    array('largeRow', [(small[r >> 16] << 8) | small[r & 65535] for r in large])
     return '\n'.join(lines)+'\n'
 
 

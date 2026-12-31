@@ -130,7 +130,8 @@ static const uint32_t *lcdPattern(uint16_t c)
 {
     static const uint32_t pattern[][16]={
         LCD_WORD(0x2125),LCD_WORD(0x1082),LCD_WORD(0x663f),
-        LCD_WORD(0x6bce),LCD_WORD(0x96a0),LCD_WORD(0xffff)
+        LCD_WORD(0x6bce),LCD_WORD(0x96a0),LCD_WORD(0xffff),
+        LCD_WORD(0),LCD_WORD(0x2104),LCD_WORD(0x001f),LCD_WORD(0x630c)
     };
     switch(c){
     case 0x2125:return pattern[0];
@@ -139,6 +140,10 @@ static const uint32_t *lcdPattern(uint16_t c)
     case 0x6bce:return pattern[3];
     case 0x96a0:return pattern[4];
     case 0xffff:return pattern[5];
+    case 0:return pattern[6];
+    case 0x2104:return pattern[7];
+    case 0x001f:return pattern[8];
+    case 0x630c:return pattern[9];
     default:return NULL;
     }
 }
@@ -160,21 +165,13 @@ static void lcdPatternRun(const uint32_t *data,unsigned count)
     __NOP();
 }
 
-// Constant colours let GCC remove the bit tests inside the fill loops.
+// Share the same precomputed GPIO sequences for fills and glyphs.
 __attribute__((optimize("O2"), noinline))
 static void lcdSolid(uint16_t color, uint32_t count)
 {
     const uint32_t *pattern=lcdPattern(color);
     if(pattern) lcdPatternRun(pattern,count);
-    else if (color == ST7735_BLACK) {
-        while (count--) { lcdByte(0); lcdByte(0); }
-    } else if (color == ST7735_COLOR565(0x20,0x20,0x20)) {
-        while (count--) { lcdByte(0x21); lcdByte(0x04); }
-    } else if (color == ST7735_BLUE) {
-        while (count--) { lcdByte(ST7735_BLUE >> 8); lcdByte(ST7735_BLUE & 255); }
-    } else if (color == ST7735_COLOR565(0x60,0x60,0x60)) {
-        while (count--) { lcdByte(color >> 8); lcdByte(color); }
-    } else {
+    else {
         while (count--) {
             SPI_Transmit(color >> 8);
             SPI_Transmit(color);
@@ -314,7 +311,8 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
     // The large bitmap contains digits only. Scale the 16x26 alphabet for labels.
     int letters=face->width==24 && !(ch>='0' && ch<='9') && ch!='+' && ch!='-' && ch!='.';
     if(letters && ch>=32 && ch<=126) glyph=ch-32;
-    const uint8_t *run = glyphRun + glyphStart[(letters?190:face->first) + glyph];
+    unsigned index=(letters?190:face->first)+glyph;
+    const uint8_t *run=glyphRun+glyphBase[index/4]+glyphStart[index];
     unsigned repeat = 0;
     uint32_t bits = 0;
     // Reuse the large digits at 3/4 scale without another bitmap or buffer.
@@ -349,7 +347,10 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
                 }
                 unsigned row = code & 511u;
                 repeat = code >> 9;
-                bits = !letters && face->width >= 24 ? largeRow[row] : (uint32_t)smallRow[row] << 16;
+                if(!letters && face->width>=24){
+                    unsigned pair=largeRow[row];
+                    bits=((uint32_t)smallRow[pair>>8]<<16) | smallRow[pair&255];
+                }else bits=(uint32_t)smallRow[row]<<16;
             }
             --repeat;
             if(scaled && (i&3)==2) continue;
@@ -379,10 +380,9 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
                 pixel=((((pixel&0xf81fu)*3+(other&0xf81fu))>>2)&0xf81fu) |
                       ((((pixel&0x07e0u)*3+(other&0x07e0u))>>2)&0x07e0u);
             }
-            if(fgPattern && bgPattern && (pixel==color || pixel==bgcolor)) lcdPatternRun(pixel==color?fgPattern:bgPattern,1);
-            else if (pixel == ST7735_COLOR565(0x20,0x20,0x20)) {
-                lcdByte(0x21); lcdByte(0x04);
-            } else {
+            const uint32_t *pattern=pixel==color?fgPattern:pixel==bgcolor?bgPattern:NULL;
+            if(pattern) lcdPatternRun(pattern,1);
+            else {
                 SPI_Transmit(pixel >> 8);
                 SPI_Transmit(pixel & 0xff);
             }

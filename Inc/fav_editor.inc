@@ -1,6 +1,6 @@
 static unsigned calPhase;
-static FavPage drafts[FAV_PAGES];
-#define layoutDraft drafts[selectedPage]
+#include "lcd_edit_storage.h"
+#define layoutDraft lcdEdit.pages[selectedPage]
 static uint32_t layoutRevision;
 static int8_t selectedPage,startPage,pickSlot,pickOffset,layoutDirty;
 
@@ -18,7 +18,7 @@ static void favLoadDrafts(void)
     layoutRevision=Const.favorites.revision;
     startPage=Const.favorites.boot;
     layoutDirty=0;
-    for(int i=0;i<FAV_PAGES;i++) favRead(i,&drafts[i]);
+    for(int i=0;i<FAV_PAGES;i++) favRead(i,&lcdEdit.pages[i]);
 }
 
 static void favCheckDraft(void)
@@ -91,7 +91,7 @@ static void favAction(int key)
         pickSlot=key-158;
         pickOffset=0;
     }else if(key==172){
-        if(!favSaveLCD(drafts,layoutDirty,startPage,layoutRevision)){
+        if(!favSaveLCD(lcdEdit.pages,layoutDirty,startPage,layoutRevision)){
             box(103,203,110,37,"Blad !",1);
             return;
         }

@@ -11,10 +11,11 @@ directory = root/'Src/st7735'
 spi = (directory/'st7735.c').read_text('latin1')
 code = r'''
 #include <assert.h>
+#include <stddef.h>
 #include "fonts.h"
 #define ST7735_COLOR565(r,g,b) (((r & 248)<<8)|((g & 252)<<3)|(b>>3))
 #define lcdByte SPI_Transmit
-#define lcdPattern(x) ((const uint32_t*)0)
+#define GPIO_PIN_4 16u
 #define lcdPatternRun(...) ((void)0)
 static struct { uint32_t BSRR; } mockPort;
 #define GPIOB (&mockPort)
@@ -58,8 +59,17 @@ static void SPI_Transmit(uint8_t byte){
     assert((data[0]*256u+data[1])==expected);
     count++;
 }
-''' + spi[spi.index('#include "font_rows.inc"'):spi.index('void ST7735_DrawRectangle(')] + r'''
+''' + spi[spi.index('#define LCD_LOW'):spi.index('#undef LCD_LOW')] + spi[spi.index('#include "font_rows.inc"'):spi.index('void ST7735_DrawRectangle(')] + r'''
 int main(void){
+    const uint16_t colors[]={0,0x2104,0x001f,0x630c,0x2125,0x1082,0x663f,0x6bce,0x96a0,0xffff};
+    for(unsigned i=0;i<sizeof colors/sizeof *colors;i++){
+        const uint32_t *seq=lcdPattern(colors[i]);
+        assert(seq);
+        for(unsigned j=0;j<16;j++){
+            unsigned data=colors[i]&(0x8000u>>j)?GPIO_PIN_4:GPIO_PIN_4<<16;
+            assert(seq[j]==((GPIO_PIN_6<<16)|data));
+        }
+    }
     const uint16_t *small[]={Font7x10, Font11x18, Font16x26};
     int widths[]={7,11,16,32,24}, heights[]={10,18,26,64,48};
     for(int f=0; f<5; ++f) {
