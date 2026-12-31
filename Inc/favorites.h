@@ -15,3 +15,4 @@ int favNth(int n,char *label);
 void favDraw(int first);
 int favShow(int page);
 char *favHttp(const char *request,int header);
+int favSaveLCD(FavPage *pages,unsigned mask,unsigned boot,uint32_t revision);

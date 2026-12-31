@@ -66,7 +66,7 @@ int main(){
             large=0;
             uint32_t pos=DrawSensor(X,Y,155,90,samples[i],0,caption,i==4);
             DrawSensor(pos>>16,pos&65535,155,90,samples[i],0,NULL,i==4);
-            assert(large==2);
+            assert(large==4 && lastFont==Font_16x26);
         }
         for(int n=0;n<=20;n++)for(int space=-1;space<n;space++){
             char s[21]; memset(s,'A',n);s[n]=0;

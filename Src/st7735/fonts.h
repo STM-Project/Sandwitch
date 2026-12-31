@@ -311,6 +311,7 @@ typedef struct {
 #define Font_11x18   2
 #define Font_16x26   3
 #define Font_32x64   4
+#define Font_Percent9 5
 #define Font_24x48  6
 #define Font_8x16  7
 

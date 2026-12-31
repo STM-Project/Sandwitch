@@ -1,5 +1,6 @@
 static unsigned calPhase;
-static FavPage layoutDraft;
+static FavPage drafts[FAV_PAGES];
+#define layoutDraft drafts[selectedPage]
 static uint32_t layoutRevision;
 static int8_t selectedPage,startPage,pickSlot,pickOffset,layoutDirty;
 
@@ -10,6 +11,25 @@ int favShow(int page)
     ekran_bit&=~1;
     lcdPagePending=1;
     return 1;
+}
+
+static void favLoadDrafts(void)
+{
+    layoutRevision=Const.favorites.revision;
+    startPage=Const.favorites.boot;
+    layoutDirty=0;
+    for(int i=0;i<FAV_PAGES;i++) favRead(i,&drafts[i]);
+}
+
+static void favCheckDraft(void)
+{
+    FavPage saved;
+    favRead(selectedPage,&saved);
+    unsigned bit=1u<<selectedPage;
+    if(saved.layout!=layoutDraft.layout ||
+       memcmp(saved.cell,layoutDraft.cell,favCount(saved.layout)*sizeof(uint16_t)))
+        layoutDirty|=bit;
+    else layoutDirty&=~bit;
 }
 
 static void favEditorDraw(void)
@@ -39,7 +59,7 @@ static void favEditorDraw(void)
         s[21]=0;
         editorText(1+160*(k%2),34+24*(k/2),158,23,-1,6,s,Font_7x10,lime,ink);
     }
-    box(103,203,110,37,"Zapisz",1);
+    box(103,203,110,37,(layoutDirty || startPage!=Const.favorites.boot)?"Zapisz !":"Zapisz",1);
     box(215,203,104,37,"Wyjscie",0);
 }
 
@@ -56,33 +76,29 @@ static void favAction(int key)
 {
     if(key==TOUCH_FAV){
         selectedPage=Const.s_Poz[0].ekran-FAV_BASE;
-        layoutRevision=Const.favorites.revision;
-        startPage=Const.favorites.boot;
         editing=FAV_EDIT;
         pickSlot=-1;
-        layoutDirty=0;
-        favRead(selectedPage,&layoutDraft);
+        favLoadDrafts();
     }else if(editing!=FAV_EDIT) return;
     else if(key<=155){
-        if(layoutDirty){box(103,203,110,37,"Zapisz!",1);return;}
         selectedPage=key-151;
-        favRead(selectedPage,&layoutDraft);
     }else if(key<=157){
-        if(key==156) layoutDraft.layout=layoutDraft.layout%3+1;
-        else startPage=(startPage+1)%5;
-        layoutDirty=1;
+        if(key==156){
+            layoutDraft.layout=layoutDraft.layout%3+1;
+            favCheckDraft();
+        }else startPage=(startPage+1)%FAV_PAGES;
     }else if(key<=171){
         pickSlot=key-158;
         pickOffset=0;
-    }else if(key<=173){
-        if(key==172){
-            FavPage copy=layoutDraft;
-            for(int i=favCount(copy.layout);i<FAV_CELLS;i++) copy.cell[i]=0;
-            if(!favSave(selectedPage,&copy,startPage,layoutRevision)){
-                box(103,203,110,37,"Blad",1);
-                return;
-            }
+    }else if(key==172){
+        if(!favSaveLCD(drafts,layoutDirty,startPage,layoutRevision)){
+            box(103,203,110,37,"Blad !",1);
+            return;
         }
+        favLoadDrafts();
+        box(103,203,110,37,"Zapisz",1);
+        return;
+    }else if(key==173){
         editing=0;
         favShow(selectedPage);
         return;
@@ -92,7 +108,7 @@ static void favAction(int key)
         for(int i=0;i<FAV_CELLS;i++)
             if(id && layoutDraft.cell[i]==id) layoutDraft.cell[i]=layoutDraft.cell[pickSlot];
         layoutDraft.cell[pickSlot]=id;
-        layoutDirty=1;
+        favCheckDraft();
         pickSlot=-1;
     }else if(key==187) pickSlot=-1;
     else if(key==186 && pickOffset) pickOffset-=6;
@@ -100,3 +116,4 @@ static void favAction(int key)
     else return;
     favEditorDraw();
 }
+#undef layoutDraft

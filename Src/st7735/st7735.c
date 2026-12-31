@@ -297,6 +297,7 @@ typedef struct {
 
 static const GlyphRange ranges[] = {
     {0, 7, 10, 95}, {95, 11, 18, 95}, {190, 16, 26, 95}, {285, 32, 64, 32},
+    [Font_Percent9-1] = {0, 9, 12, 1},
     [Font_24x48-1] = {285, 24, 48, 32}
 };
 
@@ -326,6 +327,17 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
         if(i<rows){
             // Each run stores a row index in the low 9 bits and its repeat
             // count in the high 7 bits. Only the current row lives in RAM.
+            if(face->width==9){
+                static const uint16_t percent[12]={
+                    0x6100,0x9100,0x9200,0x9400,0x6400,0x0800,
+                    0x1000,0x1300,0x2480,0x4480,0x4480,0x8300};
+                bits=ch=='%'?(uint32_t)percent[i]<<16:0;
+                repeat=1;
+            }else if(face->width==16 && ch==127){
+                static const uint8_t degree[]={0x3c,0x66,0xc3,0xc3,0xc3,0xc3,0x66,0x3c};
+                bits=i<8?(uint32_t)degree[i]<<18:0;
+                repeat=1;
+            }
             if(letters && i && i*26/48==(i-1)*26/48) ++repeat;
             if(!repeat) {
                 unsigned code = *run++;
@@ -387,7 +399,7 @@ static void ST7735_WriteChar(uint16_t x, uint16_t y, unsigned char ch,
 
 void ST7735_WriteString(uint16_t x, uint16_t y, const char* str, int nr_font, uint16_t color, uint16_t bgcolor)
 {
-    if(nr_font < Font_7x10 || (nr_font > Font_32x64 && nr_font != Font_24x48)) return;
+    if(nr_font < Font_7x10 || nr_font > Font_24x48) return;
     const GlyphRange *face = &ranges[nr_font-1];
     ST7735_Select();
     while(*str) {
@@ -516,13 +528,14 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
         {Font_11x18, Font_7x10,  6, 38, 49, 60},
         {Font_16x26, Font_11x18, 6, 58, 70, 85},
         {Font_32x64, Font_16x26, 35, 125, 145, 175},
-        {Font_24x48, Font_11x18, 24, 75, 99, 123}
+        {Font_24x48, Font_16x26, 21, 73, 97, 121}
     };
     int i = h == 30 ? 0 : h == 90 ? (w==320 ? 2 : 3) : 1;
     int font = layout[i].font, unit = layout[i].unit;
     int rh = !pt && value[4] == '%';
+    if(i==0 && rh) unit=Font_Percent9;
     int dx = rh ? layout[i].humidity : pt ? layout[i].platinum : layout[i].normal;
-    int dy = layout[i].dy;
+    int dy = i==0 && rh ? 3 : layout[i].dy;
     char digits[6];
     if(i==3){
         // Fixed-width fields also erase stale digits when crossing 100 degrees.
@@ -536,12 +549,12 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
     }
     int tx = x, ty = y;
     if (name) {
-        int width=i==3 ? dx+(rh?11:22) : ranges[font-1].width * (int)strlen(value);
+        int width=i==3 ? dx+(rh?16:32) : ranges[font-1].width * (int)strlen(value);
         tx += (w-width)/2;
         ty += i==3 ? 14 : h == 30 ? 1 : i == 2 ? 8 : 8+(h-50)/2;
     }
     if (rh) value[3] = 0;
-    const char *suffix = rh ? "%" : "`C";
+    const char *suffix = rh ? "%" : i==3 ? "\177C" : "`C";
     uint16_t bg = ST7735_COLOR565(0x20,0x20,0x20), grey = ST7735_COLOR565(0x90,0x90,0x90);
     if (!name) {
         ST7735_WriteString(tx,ty,value,font,color,bg);

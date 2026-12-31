@@ -121,26 +121,65 @@ void favRead(int page,FavPage *out)
     }
 }
 
-int favSave(unsigned page,FavPage *draft,unsigned boot,uint32_t revision)
+static int favValid(unsigned page,const FavPage *draft)
 {
-    if(page>=5 || boot>=5 || draft->layout>3 || (!page)!=(!draft->layout) || revision!=fav.revision) return 0;
+    if(page>=FAV_PAGES || draft->layout>3 || (!page)!=(!draft->layout)) return 0;
     for(int i=0;i<FAV_CELLS;i++){
         int id=draft->cell[i];
         if(!id) continue;
         if(i>=favCount(draft->layout) || favOption(id,NULL)<0) return 0;
         for(int j=0;j<i;j++) if(draft->cell[j]==id) return 0;
     }
-    draft->manual=1;
-    FavPage old=fav.page[page];
+    return 1;
+}
+
+// Commit all changes in one Flash write, including the startup screen.
+static int favPersist(unsigned boot)
+{
     unsigned prev=fav.boot;
-    if(prev==boot && !memcmp(&old,draft,sizeof old)) return 1;
-    fav.page[page]=*draft;
     fav.boot=boot;
     fav.revision++;
     if(saveSettingsRange((int)(uintptr_t)&fav,sizeof fav)) return 1;
-    fav.page[page]=old;
     fav.boot=prev;
     fav.revision--;
+    return 0;
+}
+
+int favSave(unsigned page,FavPage *draft,unsigned boot,uint32_t revision)
+{
+    if(boot>=FAV_PAGES || revision!=fav.revision || !favValid(page,draft)) return 0;
+    draft->manual=1;
+    FavPage old=fav.page[page];
+    if(fav.boot==boot && !memcmp(&old,draft,sizeof old)) return 1;
+    fav.page[page]=*draft;
+    if(favPersist(boot)) return 1;
+    fav.page[page]=old;
+    return 0;
+}
+
+// Swap to retain the old pages for rollback without a second full buffer.
+static void favSwap(FavPage *pages,unsigned mask)
+{
+    for(int i=0;i<FAV_PAGES;i++) if(mask & (1u<<i)){
+        FavPage old=fav.page[i];
+        fav.page[i]=pages[i];
+        pages[i]=old;
+    }
+}
+
+int favSaveLCD(FavPage *pages,unsigned mask,unsigned boot,uint32_t revision)
+{
+    if(boot>=FAV_PAGES || revision!=fav.revision) return 0;
+    if(!mask && boot==fav.boot) return 1;
+    for(int i=0;i<FAV_PAGES;i++) if(mask & (1u<<i)){
+        FavPage *a=&pages[i];
+        for(int k=favCount(a->layout);k<FAV_CELLS;k++) a->cell[k]=0;
+        if(!favValid(i,a)) return 0;
+        a->manual=1;
+    }
+    favSwap(pages,mask);
+    if(favPersist(boot)) return 1;
+    favSwap(pages,mask);
     return 0;
 }
 #undef fav

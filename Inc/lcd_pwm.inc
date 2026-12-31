@@ -30,13 +30,14 @@ static void pwmTile(int first,int i,int x,int y,int w,int h)
             ST7735_WriteString(x+(w-7*(int)strlen(text))/2,y+h-14,text,Font_7x10,ST7735_WHITE,0x2104);
         }
     }
-    int unit=h==30?Font_7x10:Font_11x18;
-    int right=x+w-7-(h==30?7:11);
+    int unit=h==30?Font_Percent9:h==90?Font_16x26:Font_11x18;
+    int right=x+w-7-(h==30?9:h==90?16:11);
     int top=y+(h==50?1:2);
     snprintf(text,sizeof text,"%3u",duty);
     ST7735_WriteString(right-4-3*(h==90?24:h==50?16:11),top,text,
                        h==90?Font_24x48:h==50?Font_16x26:Font_11x18,0x663f,0x2104);
-    if(first) ST7735_WriteString(right,top+(h==90?30:8),"%",unit,0x663f,0x2104);
+    // Last ink rows: digits 14/20/41, percent 11/14/20.
+    if(first) ST7735_WriteString(right,top+(h==90?21:h==50?6:3),"%",unit,0x663f,0x2104);
     if(h==90){
         int pos=x+8+((w-17)*duty+50)/100;
         // The entire thumb stays inside the tile at both endpoints.

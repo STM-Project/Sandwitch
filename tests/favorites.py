@@ -27,7 +27,8 @@ char buf_rx2[4000];
 ) + part('Src/lcd.c','enum { CLOCK_SENSOR','static void drawClock') + r'''
 static int saves,fail,editing,lcdPagePending,ekran_bit;
 int saveSettingsRange(int addr,int size){saves++;return !fail;}
-#define box(...)
+static char labelSave[16];
+#define box(x,y,w,h,s,a) do{if((x)==103)strcpy(labelSave,s);}while(0)
 #define editorText(...)
 #define ST7735_FillScreen(...)
 #include "fav_editor.inc"
@@ -55,8 +56,10 @@ int main(){
     favInit(0);
     assert(Const.s_Poz[0].ekran==7);
     favAction(TOUCH_FAV);
-    assert(selectedPage==4 && layoutDraft.cell[2]==1401);
+    assert(selectedPage==4 && drafts[selectedPage].cell[2]==1401);
     favAction(158);favAction(180);favAction(172);
+    assert(editing && !strcmp(labelSave,"Zapisz"));
+    favAction(173);
     assert(!editing && saves==2 && !Const.favorites.page[4].cell[0]);
     assert(strstr(favHttp("save=2,0,1,1,28,28,0,0,0,0,0,0,0,0,0,0,0,0 ",1),"ERR"));
     assert(strstr(favHttp("save=4294967298,0,1,1,28,0,0,0,0,0,0,0,0,0,0,0,0,0 ",1),"ERR"));
@@ -69,12 +72,37 @@ int main(){
     fail=0;
     favAction(TOUCH_FAV);
     favAction(favEditorHit(251,10));
-    assert(layoutDraft.layout==3 && favCount(3)==14);
+    assert(drafts[selectedPage].layout==3 && favCount(3)==14);
     for(int k=0;k<14;k++)assert(favEditorHit(80+160*(k%2),46+24*(k/2))==158+k);
     favAction(171);favAction(183);favAction(172);
     assert(Const.favorites.page[4].cell[13]==28);
     assert(strstr(favHttp("save=3,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,28 ",1),"OK"));
     assert(Const.favorites.page[3].cell[13]==28);
+    favAction(173);
+    favAction(TOUCH_FAV);
+    int baseline=saves;
+    for(int i=0;i<5;i++){
+        favAction(151+i);
+        if(i) favAction(156);
+        else {favAction(158);favAction(180);}
+        assert(!strcmp(labelSave,"Zapisz !"));
+    }
+    assert(layoutDirty==31 && saves==baseline);
+    favAction(157);
+    Favorites snapshot=Const.favorites;
+    fail=1;favAction(172);fail=0;
+    assert(editing && !memcmp(&snapshot,&Const.favorites,sizeof snapshot));
+    favAction(172);
+    assert(editing && selectedPage==4 && !layoutDirty && saves==baseline+2);
+    assert(Const.favorites.boot==1 && Const.favorites.revision==snapshot.revision+1);
+    for(int i=0;i<5;i++) assert(Const.favorites.page[i].manual &&
+        !memcmp(&Const.favorites.page[i],&drafts[i],sizeof(FavPage)));
+    snapshot=Const.favorites;
+    favAction(172);
+    favAction(157);favAction(151);favAction(158);favAction(181);favAction(153);favAction(156);
+    assert(!strcmp(labelSave,"Zapisz !"));
+    favAction(173);
+    assert(!editing && saves==baseline+2 && !memcmp(&snapshot,&Const.favorites,sizeof snapshot));
     Const.s_GPIO[0].val=6;
     favRead(4,&a);
     assert(!a.cell[1] && !a.cell[2]);

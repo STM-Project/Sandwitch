@@ -53,14 +53,14 @@ static TIM_TypeDef timers[3];
 #define TIM_CR1_CEN 1
 #define ST7735_FillRectangle(x,y,w,h,c) assert((x)>=0 && (x)+(w)<=320 && (y)>=0 && (y)+(h)<=240)
 #define ST7735_DrawRectangle ST7735_FillRectangle
-enum {Font_7x10,Font_11x18,Font_16x26,Font_24x48};
+enum {Font_7x10,Font_11x18,Font_16x26,Font_24x48,Font_Percent9};
 static int pwmBottom,digitFont,digitBottom;
 static void checkText(int x,int y,const char *s,int font){
-    int widths[]={7,11,16,24},heights[]={10,18,26,48};
+    int widths[]={7,11,16,24,9},heights[]={7,14,20,41,11};
     assert(x>=0 && x+widths[font]*strlen(s)<320);
     if(strlen(s)==3){digitFont=font;digitBottom=y+heights[font];}
     if(strchr(s,'%')){
-        assert(!strcmp(s,"%") && font==(digitFont==Font_11x18?Font_7x10:Font_11x18));
+        assert(!strcmp(s,"%") && font==(digitFont==Font_11x18?Font_Percent9:digitFont==Font_24x48?Font_16x26:Font_11x18));
         pwmBottom=y+heights[font];
         assert(digitBottom==pwmBottom);
     }
@@ -209,7 +209,7 @@ int main(void){
         for(int duty=0;duty<=100;duty++){
             Const.s_PWM[p].duty=duty;
             pwmTile(0,10+p,x,y,155,90);
-            assert(pwmBottom==y+50);
+            assert(pwmBottom==y+43);
         }
         int before=writes;
         assert(!gesture(x+154,y+89,100,-154));

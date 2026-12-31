@@ -70,7 +70,10 @@ int main(void){
             if(glyph>=(f>=3?32:95)) glyph=0;
             for(unsigned i=0; i<height; ++i) {
                 unsigned k=glyph*height+i;
-                if(f==4 && !(c>='0' && c<='9') && c!='+' && c!='-' && c!='.'){
+                if(f==2 && c==127){
+                    unsigned ring[]={60,102,195,195,195,195,102,60};
+                    bitmap[i]=i<8?ring[i]<<18:0;
+                } else if(f==4 && !(c>='0' && c<='9') && c!='+' && c!='-' && c!='.'){
                     unsigned index=c>=32 && c<=126?c-32:0;
                     unsigned bits=Font16x26[index*26+i*26/48];
                     bitmap[i]=0;
@@ -94,6 +97,11 @@ int main(void){
             assert(!selected && count==width*height && windows==1);
         }
     }
+    width=9; height=12; windows=count=0;
+    unsigned pct[]={194,290,292,296,200,16,32,38,73,137,137,262};
+    for(unsigned i=0;i<height;i++) bitmap[i]=pct[i]<<23;
+    ST7735_WriteString(3,5,"%",Font_Percent9,0x1234,0xabcd);
+    assert(!selected && count==width*height && windows==1);
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
@@ -102,4 +110,4 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-no-pie','-I',str(directory),'-x','c','-','-o',str(exe)],
                    input=code,text=True,check=True)
     subprocess.run([exe],check=True)
-print('OK TFT 317 glyphs, 5 sizes, invalid characters, address windows and pixel stream')
+print('OK TFT 6 sizes including PWM percent, invalid characters, address windows and pixel stream')
