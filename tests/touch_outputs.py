@@ -53,7 +53,14 @@ static TIM_TypeDef timers[3];
 #define TIM_CR1_CEN 1
 #define ST7735_FillRectangle(x,y,w,h,c) assert((x)>=0 && (x)+(w)<=320 && (y)>=0 && (y)+(h)<=240)
 #define ST7735_DrawRectangle ST7735_FillRectangle
-#define ST7735_WriteString(...)
+enum {Font_7x10,Font_11x18,Font_16x26,Font_24x48};
+static int pwmBottom;
+static void checkText(int x,int y,const char *s,int font){
+    int widths[]={7,11,16,24},heights[]={10,18,26,48};
+    assert(x>=0 && x+widths[font]*strlen(s)<320);
+    if(strchr(s,'%'))pwmBottom=y+heights[font];
+}
+#define ST7735_WriteString(x,y,s,f,c,b) checkText(x,y,s,f)
 #define dbg3(x)
 static char tabwsklcdwy[13];
 void GPIO_PWM(int p){assert(0);}
@@ -172,6 +179,7 @@ int main(void){
         Const.s_GPIO[20+p].val=1;
         timers[p].CR1=1;timers[p].ARR=1000;
         pwmTile(1,10+p,x,y,w,h);
+        assert(pwmBottom<=y+(h==30?21:27));
         assert(lcdTouchTarget(x,y)==TOUCH_PWM+10+p);
         assert(lcdTouchTarget(x+w-1,y+h-1)==TOUCH_PWM+10+p);
         int before=writes;
@@ -188,6 +196,21 @@ int main(void){
         assert(!gesture(x+w-1,y,100,0) && writes==before+1);
         assert(!gesture(x+w-1,y,100,-(w-1)) && writes==before+2);
         assert(Const.s_PWM[p].duty==0);
+    }
+    resetButtons();
+    for(int p=0;p<3;p++){
+        int x=p%2*165,y=p/2*120+15;
+        pwmTile(1,10+p,x,y,155,90);
+        for(int duty=0;duty<=100;duty++){
+            Const.s_PWM[p].duty=duty;
+            pwmTile(0,10+p,x,y,155,90);
+            assert(pwmBottom==y+50);
+        }
+        int before=writes;
+        assert(!gesture(x+154,y+89,100,-154));
+        assert(Const.s_PWM[p].duty==0 && writes==before+1);
+        assert(!gesture(x,y,100,154));
+        assert(Const.s_PWM[p].duty==100 && writes==before+2);
     }
     puts("OK PWM 3 channels, live compare, one save on release");
     puts("OK: 13 output indices x 4 modes, jitter, cancellation, 2s/5s");

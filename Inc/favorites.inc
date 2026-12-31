@@ -145,6 +145,8 @@ int favSave(unsigned page,FavPage *draft,unsigned boot,uint32_t revision)
 }
 #undef fav
 
+void DrawMeasurement(int x,int y,int h,char *text);
+
 void favDraw(int first)
 {
     static FavPage shown;
@@ -185,18 +187,19 @@ void favDraw(int first)
             if(m==7) PrzeliczLicznik_wstep(i,0,text);
             else{
                 ZmianaTTnaTME(i,text);
-                snprintf(text+10,10,"%.5s",Const.s_TT[i].jm);
+                // Remove the fixed-width padding used by the network protocol.
+                char *end=text;
+                for(char *c=text;*c;c++) if(*c!=' ') *end++=*c;
+                snprintf(end,8," %.5s",Const.s_TT[i].jm);
             }
             if(first){
                 ST7735_FillRectangle(x+1,y+1,153,h-2,0x2104);
                 ST7735_DrawRectangle(x,y,w,h,0x632c);
                 char name[22];
                 snprintf(name,sizeof name,"%.21s",Const.s_GPIO[id%100-1].nazwa);
-                ST7735_WriteString(x+4,y+h-14,name,Font_7x10,ST7735_GREEN,0x2104);
+                ST7735_WriteString(x+4,y+h-(h==30?11:14),name,Font_7x10,ST7735_GREEN,0x2104);
             }
-            char line[22];
-            snprintf(line,sizeof line,"%-21.21s",text);
-            ST7735_WriteString(x+4,y+h/2-10,line,Font_7x10,ST7735_WHITE,0x2104);
+            DrawMeasurement(x,y,h,text);
         }else if(m==4){
             int state=!!(Var.we[i/16] & (1u<<(i%16)));
             if(first || tabwsklcdwe[i]!=state)

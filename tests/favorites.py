@@ -80,6 +80,12 @@ int main(){
     assert(!a.cell[1] && !a.cell[2]);
     favInit(1);
     assert(!Const.favorites.boot && !Const.favorites.page[4].manual);
+    t_TT[0]=15;t_TT[1]=16;
+    Const.s_GPIO[14].val=Const.s_GPIO[15].val=5;
+    favRead(3,&a);
+    assert(a.cell[0]==515 && a.cell[1]==516);
+    assert(favOption(515,NULL)==0 && favOption(516,NULL)==1);
+    assert(strstr(favHttp("data ",1),"516 P16 0-10V"));
     unsigned char *old=(unsigned char*)&Const.favorites+8;
     Const.favorites.tag=0x46415631u;
     old[90]=3;old[4*18+14]=28;old[4*18+16]=1;old[4*18+17]=1;

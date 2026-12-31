@@ -45,22 +45,36 @@ static void SPI_Transmit(uint8_t byte){
 ''' + spi[spi.index('#include "font_rows.inc"'):spi.index('void ST7735_DrawRectangle(')] + r'''
 int main(void){
     const uint16_t *small[]={Font7x10, Font11x18, Font16x26};
-    int widths[]={7,11,16,32}, heights[]={10,18,26,64};
-    for(int f=0; f<4; ++f) {
+    int widths[]={7,11,16,32,24}, heights[]={10,18,26,64,48};
+    for(int f=0; f<5; ++f) {
         width=widths[f]; height=heights[f];
         for(unsigned c=1;c<256;c++) {
             char text[]={(char)c,0};
             unsigned glyph=c-32;
-            if(glyph>=(f==3?32:95)) glyph=0;
+            if(glyph>=(f>=3?32:95)) glyph=0;
             for(unsigned i=0; i<height; ++i) {
                 unsigned k=glyph*height+i;
-                if(f==3){
+                if(f==4 && !(c>='0' && c<='9') && c!='+' && c!='-' && c!='.'){
+                    unsigned index=c>=32 && c<=126?c-32:0;
+                    unsigned bits=Font16x26[index*26+i*26/48];
+                    bitmap[i]=0;
+                    for(unsigned j=0;j<24;j++)
+                        if(bits & (0x8000u>>(j*2/3)))bitmap[i]|=0x80000000u>>j;
+                } else if(f==4){
+                    unsigned row=glyph*64+i/3*4+(i%3==2?3:i%3);
+                    bitmap[i]=0;
+                    for(unsigned j=0;j<24;j++){
+                        unsigned col=j/3*4+(j%3==2?3:j%3);
+                        if(Font32x64[row*4+col/8] & (128u>>(col%8)))
+                            bitmap[i]|=0x80000000u>>j;
+                    }
+                } else if(f==3){
                     bitmap[i]=0;
                     for(int j=0;j<4;j++) bitmap[i]=bitmap[i]<<8|Font32x64[k*4+j];
                 } else bitmap[i]=(uint32_t)small[f][k]<<16;
             }
             windows=count=0;
-            ST7735_WriteString(3,5,text,f+1,0x1234,0xabcd);
+            ST7735_WriteString(3,5,text,f==4?Font_24x48:f+1,0x1234,0xabcd);
             assert(!selected && count==width*height && windows==1);
         }
     }
@@ -72,4 +86,4 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-no-pie','-I',str(directory),'-x','c','-','-o',str(exe)],
                    input=code,text=True,check=True)
     subprocess.run([exe],check=True)
-print('OK TFT 317 glyphs, 4 sizes, invalid characters, address windows and pixel stream')
+print('OK TFT 317 glyphs, 5 sizes, invalid characters, address windows and pixel stream')

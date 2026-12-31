@@ -31,9 +31,21 @@ static void pwmTile(int first,int i,int x,int y,int w,int h)
         }
     }
     snprintf(text,sizeof text,"%3u%%",duty);
-    ST7735_WriteString(x+w-51,y+2,text,Font_11x18,0x663f,0x2104);
-    int cy=y+(h==30?24:27+(h-50)/2),pos=x+8+((w-17)*duty+50)/100;
-    int radius=h==30?3:5;
+    ST7735_WriteString(x+w-(h==90?103:h==50?71:51),y+(h==50?1:2),text,h==90?Font_24x48:h==50?Font_16x26:Font_11x18,0x663f,0x2104);
+    if(h==90){
+        int pos=x+8+((w-17)*duty+50)/100;
+        // The entire thumb stays inside the tile at both endpoints.
+        if(!first){
+            ST7735_FillRectangle(x+2,y+51,w-4,8,0x2104);
+            ST7735_FillRectangle(x+2,y+68,w-4,6,0x2104);
+        }
+        ST7735_FillRectangle(x+2,y+59,pos-x-2,9,0x663f);
+        ST7735_FillRectangle(pos,y+59,x+w-2-pos,9,0x632c);
+        ST7735_FillRectangle(pos-6,y+51,13,23,ST7735_WHITE);
+        return;
+    }
+    int cy=y+(h==30?24:31),pos=x+8+((w-17)*duty+50)/100;
+    int radius=h==30?3:4;
     // Overwrite the previous thumb without clearing the tile.
     if(!first){
         ST7735_FillRectangle(x+5,cy-radius,w-10,radius-1,0x2104);

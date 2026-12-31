@@ -296,7 +296,8 @@ typedef struct {
 } GlyphRange;
 
 static const GlyphRange ranges[] = {
-    {0, 7, 10, 95}, {95, 11, 18, 95}, {190, 16, 26, 95}, {285, 32, 64, 32}
+    {0, 7, 10, 95}, {95, 11, 18, 95}, {190, 16, 26, 95}, {285, 32, 64, 32},
+    [Font_24x48-1] = {285, 24, 48, 32}
 };
 
 __attribute__((optimize("O2")))
@@ -309,12 +310,18 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
     const uint32_t *fgPattern=lcdPattern(color), *bgPattern=lcdPattern(bgcolor);
     unsigned glyph = ch - 32u;
     if(glyph >= face->count) glyph = 0;
-    const uint8_t *run = glyphRun + glyphStart[face->first + glyph];
+    // The large bitmap contains digits only. Scale the 16x26 alphabet for labels.
+    int letters=face->width==24 && !(ch>='0' && ch<='9') && ch!='+' && ch!='-' && ch!='.';
+    if(letters && ch>=32 && ch<=126) glyph=ch-32;
+    const uint8_t *run = glyphRun + glyphStart[(letters?190:face->first) + glyph];
     unsigned repeat = 0;
     uint32_t bits = 0;
-    for(unsigned i=0; i<face->height; ++i) {
+    // Reuse the large digits at 3/4 scale without another bitmap or buffer.
+    int scaled=face->width==24 && !letters;
+    for(unsigned i=0; i<(scaled?64:face->height); ++i) {
         // Each run stores a row index in the low 9 bits and its repeat
         // count in the high 7 bits. Only the current row lives in RAM.
+        if(letters && i && i*26/48==(i-1)*26/48) ++repeat;
         if(!repeat) {
             unsigned code = *run++;
             if (code < 223) code = commonRuns[code];
@@ -325,11 +332,13 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
             }
             unsigned row = code & 511u;
             repeat = code >> 9;
-            bits = face->width == 32 ? largeRow[row] : (uint32_t)smallRow[row] << 16;
+            bits = !letters && face->width >= 24 ? largeRow[row] : (uint32_t)smallRow[row] << 16;
         }
         --repeat;
+        if(scaled && (i&3)==2) continue;
         for(unsigned j=0; j<visibleWidth; ++j) {
-            uint16_t pixel = ((bits << j) & 0x80000000u) ? color : bgcolor;
+            unsigned col=scaled?(4*j+1)/3:letters?j*2/3:j;
+            uint16_t pixel = ((bits << col) & 0x80000000u) ? color : bgcolor;
             if(fgPattern && bgPattern) lcdPatternRun(pixel==color?fgPattern:bgPattern,1);
             else if (pixel == ST7735_COLOR565(0x20,0x20,0x20)) {
                 lcdByte(0x21); lcdByte(0x04);
@@ -350,7 +359,7 @@ static void ST7735_WriteChar(uint16_t x, uint16_t y, unsigned char ch,
 
 void ST7735_WriteString(uint16_t x, uint16_t y, const char* str, int nr_font, uint16_t color, uint16_t bgcolor)
 {
-    if(nr_font < Font_7x10 || nr_font > Font_32x64) return;
+    if(nr_font < Font_7x10 || (nr_font > Font_32x64 && nr_font != Font_24x48)) return;
     const GlyphRange *face = &ranges[nr_font-1];
     ST7735_Select();
     while(*str) {
@@ -469,22 +478,8 @@ uint32_t DrawWindowTempSmallZegar(int x_start, int y_start, int width, int heigh
 }
 void DrawWindowWESmall(int x_start, int y_start, int width, int height, char *txt, int fontcolor, char *info)
 {
-	char buf_p[80];  int i,j,len;  len=strlen(info);   if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-      char buf_p1[80];  int j1,len1;  len1=strlen(txt); if(len1>(width-2*5)/11) len1=(width-2*5)/11;
-	  for(i=0;i<len1;i++) buf_p1[i]=txt[i];  buf_p1[i]=0;
-	  if(11*strlen(txt)>width-2*5){ buf_p1[(width-2*5)/11-1]=0; j1=2+3; }
-	  else   j1= (width-2*5-11*len1)/2;
-    ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
-    LcdTile tile={0};
-    tileText(&tile, x_start+j1 ,   y_start+1,        buf_p1,             Font_11x18, fontcolor, ST7735_COLOR565(0x20,0x20,0x20));
-    tileText(&tile, x_start+j,   y_start+height-11, buf_p, Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
-    tileBackground(&tile,x_start,y_start,width,height);
+    DrawWindowWE(x_start,y_start,width,height,txt,fontcolor,info);
 }
-
-
 
 // With no name, x/y are the cached text coordinates for a partial refresh.
 uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const char *name, int pt)
@@ -492,17 +487,30 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
     static const struct { uint8_t font, unit, dy, humidity, platinum, normal; } layout[] = {
         {Font_11x18, Font_7x10,  6, 38, 49, 60},
         {Font_16x26, Font_11x18, 6, 58, 70, 85},
-        {Font_32x64, Font_16x26, 35, 125, 145, 175}
+        {Font_32x64, Font_16x26, 35, 125, 145, 175},
+        {Font_24x48, Font_11x18, 24, 75, 99, 123}
     };
-    int i = h == 30 ? 0 : h == 90 && w==320 ? 2 : 1;
+    int i = h == 30 ? 0 : h == 90 ? (w==320 ? 2 : 3) : 1;
     int font = layout[i].font, unit = layout[i].unit;
     int rh = !pt && value[4] == '%';
     int dx = rh ? layout[i].humidity : pt ? layout[i].platinum : layout[i].normal;
     int dy = layout[i].dy;
+    char digits[6];
+    if(i==3){
+        // Fixed-width fields also erase stale digits when crossing 100 degrees.
+        int len=rh?3:pt?4:5;
+        int n=strlen(value);
+        int pad=n<len?len-n:0;
+        memset(digits,' ',pad);
+        memcpy(digits+pad,value,len-pad);
+        digits[len]=0;
+        value=digits;
+    }
     int tx = x, ty = y;
     if (name) {
-        tx += (w - ranges[font-1].width * (int)strlen(value))/2;
-        ty += h == 30 ? 1 : i == 2 ? 8 : 8+(h-50)/2;
+        int width=i==3 ? dx+(rh?11:22) : ranges[font-1].width * (int)strlen(value);
+        tx += (w-width)/2;
+        ty += i==3 ? 14 : h == 30 ? 1 : i == 2 ? 8 : 8+(h-50)/2;
     }
     if (rh) value[3] = 0;
     const char *suffix = rh ? "%" : "`C";
@@ -529,75 +537,138 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
     return ((uint32_t)tx << 16) | (uint16_t)ty;
 }
 
-void DrawWindowPK(int x, int y, int w, int h, const char *txt, int color, const char *info, int refresh)
+// ADC and impulse values arrive separated from their unit by one space.
+void DrawMeasurement(int x,int y,int h,char *text)
 {
-    const int small = h == 30;
-    const int top = y + (small ? 2 : 10+(h-50)/2);
-    const int bg = ST7735_COLOR565(0x20,0x20,0x20);
-    char label[80];
-    if (w < 21 || w / 7 >= sizeof label) return;
-    int n = strlen(txt);
-    int left = (w-10-11*n)/2;
-    if (11*n > w-10) {
-        n = (w-10)/11-1;
-        left = 5;
-    }
-    memcpy(label, txt, n);
-    label[n] = 0;
-    LcdTile tile={0};
-    if (!refresh) {
-        ST7735_DrawRectangle(x, y, w, h, ST7735_COLOR565(0x60,0x60,0x60));
-        // Reserve the blue band so the background pass skips it.
-        int band = y+(small ? 2 : 8+(h-50)/2);
-        tile.text[tile.count++] = (LcdBox){x+5,band,x+w-5,band+(small ? 17 : 22)};
-        if (!small) {
-            ST7735_FillRectangle(x+5,band,w-10,2,ST7735_BLUE);
-            ST7735_FillRectangle(x+5,top+18,w-10,2,ST7735_BLUE);
+    char *unit=strchr(text,' ');
+    if(!unit) return;
+    *unit++=0;
+    int len=strlen(text);
+    if(h!=90){
+        int font=h==30?Font_11x18:Font_16x26;
+        int unitFont=h==30?Font_7x10:Font_11x18;
+        int width=len*ranges[font-1].width;
+        int suffix=strlen(unit)*ranges[unitFont-1].width;
+        if(width+suffix+4>151){
+            unitFont=Font_7x10;
+            suffix=strlen(unit)*7;
+            while(font>Font_7x10 && width+suffix+4>151)
+                width=len*ranges[(--font)-1].width;
         }
+        int left=x+(155-width-suffix-4)/2;
+        int top=y+((h==30?20:36)-ranges[font-1].height)/2;
+        LcdTile strip={0};
+        tileText(&strip,left,top,text,font,ST7735_WHITE,0x2104);
+        tileText(&strip,left+width+4,top+ranges[font-1].height-ranges[unitFont-1].height,unit,unitFont,0x663f,0x2104);
+        tileBackground(&strip,x,y,155,h==30?20:36);
+        return;
     }
-    int right = left + 11*n;
-    int rows = small ? 17 : 18;
-    if (left > 5) ST7735_FillRectangle(x+5, top, left-5, rows, ST7735_BLUE);
-    if (right < w-5) ST7735_FillRectangle(x+right, top, w-5-right, rows, ST7735_BLUE);
-    if (refresh) {
-        if (left > 1) ST7735_FillRectangle(x+1, top, (left < 5 ? left : 5)-1, 18, bg);
-        if (small) ST7735_FillRectangle(x+1, top+17, w-2, 1, bg);
-        ST7735_WriteString(x+left, top, label, Font_11x18, color, ST7735_BLUE);
-        if (!small) return;
-    } else {
-        tileText(&tile,x+left,top,label,Font_11x18,color,ST7735_BLUE);
-    }
-    n = strlen(info);
-    left = (w-7*n)/2;
-    if (7*n > w) {
-        n = w/7-1;
-        left = 3;
-    }
-    memcpy(label, info, n);
-    label[n] = 0;
-    tileText(&tile,x+left,y+h-(small ? 11 : 14),label,Font_7x10,ST7735_GREEN,bg);
-    if (!refresh) tileBackground(&tile,x,y,w,h);
-}
-
-void DrawWindowWE(int x_start, int y_start, int width, int height, char *txt, int fontcolor1, char *info)
-{
-	char buf_p[80];  int i,j,len;  len=strlen(info); if(len>(width/7)) len=width/7;
-	for(i=0;i<len;i++) buf_p[i]=info[i];  buf_p[i]=0;
-	if(7*strlen(info)>width){ buf_p[width/7-1]=0; j=3; }
-	else   j= (width-7*len)/2;
-	    char buf_p1[80];  int j1,len1;  len1=strlen(txt); if(len1>(width-2*5)/11) len1=(width-2*5)/11;
-		for(i=0;i<len1;i++) buf_p1[i]=txt[i];  buf_p1[i]=0;
-		if(11*strlen(txt)>width-2*5){ buf_p1[(width-2*5)/11-1]=0; j1=2+3; }
-		else   j1= (width-2*5-11*len1)/2;
-    ST7735_DrawRectangle(x_start,   y_start,   width,   height,   ST7735_COLOR565(0x60,0x60,0x60));
+    int font=len<=6?Font_24x48:len<=9?Font_16x26:Font_11x18;
+    const GlyphRange *face=&ranges[font-1];
     LcdTile tile={0};
-    tileText(&tile, x_start+j1 ,   y_start+9,  buf_p1,   Font_11x18, fontcolor1, ST7735_COLOR565(0x20,0x20,0x20));
-    tileText(&tile, x_start+j,    y_start+height-15, buf_p, Font_7x10, ST7735_GREEN,  ST7735_COLOR565(0x20,0x20,0x20));
-    tileBackground(&tile,x_start,y_start,width,height);
+    // Keep every decimal place for a 10-digit integer with a long fraction.
+    if(len>13){
+        char *point=strchr(text,'.');
+        if(!point) return;
+        char fraction[7];
+        memcpy(fraction,point,strlen(point)+1);
+        *point=0;
+        tileText(&tile,x+(155-11*strlen(fraction))/2,y+29,fraction,font,ST7735_WHITE,0x2104);
+    }
+    tileText(&tile,x+(155-face->width*strlen(text))/2,
+             y+(len>13?7:(54-face->height)/2),text,font,ST7735_WHITE,0x2104);
+    tileText(&tile,x+(155-11*strlen(unit))/2,y+54,unit,Font_11x18,0x663f,0x2104);
+    tileBackground(&tile,x,y,155,76);
 }
 
+// A 155 x 90 tile has room for two lines and a separate caption.
+static void largeState(int x,int y,const char *txt,int color,const char *info,int output,int refresh)
+{
+    const int bg=output?ST7735_BLUE:0x2104;
+    int len=strlen(txt);
+    if(len>20) len=20;
+    int font=len<=6?Font_24x48:len>18?Font_11x18:Font_16x26;
+    int fw=ranges[font-1].width,fh=ranges[font-1].height;
+    int lines=len>9?2:1,split=len;
+    if(lines==2){
+        int limit=145/fw;
+        split=(len+1)/2;
+        for(int i=1;i<len && i<=limit;i++)
+            if(txt[i]==' ' && len-i-1<=limit){split=i;break;}
+    }
+    int top=y+38-lines*fh/2;
+    if(!refresh){
+        ST7735_DrawRectangle(x,y,155,90,0x632c);
+        LcdTile tile={0};
+        tile.text[tile.count++]=(LcdBox){x+5,y+9,x+150,y+67};
+        char caption[22];
+        int n=strlen(info);
+        if(n>21) n=21;
+        memcpy(caption,info,n);
+        caption[n]=0;
+        tileText(&tile,x+(155-7*n)/2,y+76,caption,Font_7x10,ST7735_GREEN,0x2104);
+        tileBackground(&tile,x,y,155,90);
+    }
+    // Clear only the margins when the new state has a different length.
+    ST7735_FillRectangle(x+5,y+9,145,top-y-9,bg);
+    for(int row=0;row<lines;row++){
+        int offset=row?split+(txt[split]==' '):0;
+        int n=row?len-offset:split;
+        char line[14];
+        memcpy(line,txt+offset,n);
+        line[n]=0;
+        int left=(145-fw*n)/2;
+        if(left) ST7735_FillRectangle(x+5,top,left,fh,bg);
+        ST7735_WriteString(x+5+left,top,line,font,color,bg);
+        if(145-left-fw*n) ST7735_FillRectangle(x+5+left+fw*n,top,145-left-fw*n,fh,bg);
+        top+=fh;
+    }
+    ST7735_FillRectangle(x+5,top,145,y+67-top,bg);
+}
 
+static void drawState(int x,int y,int w,int h,const char *txt,int color,const char *info,int output,int refresh)
+{
+    if(h==90 && w==155){
+        largeState(x,y,txt,color,info,output,refresh);
+        return;
+    }
+    int bg=output?ST7735_BLUE:0x2104;
+    int font=h==30?Font_11x18:Font_16x26;
+    int n=strlen(txt);
+    while(font>Font_7x10 && n*ranges[font-1].width>w-10) --font;
+    int fw=n*ranges[font-1].width,fh=ranges[font-1].height;
+    int left=(w-fw)/2,band=h==30?18:30,top=y+(h==30?1:3);
+    if(!refresh){
+        LcdTile tile={0};
+        ST7735_DrawRectangle(x,y,w,h,0x632c);
+        tile.text[tile.count++]=(LcdBox){x+5,top,x+w-5,top+band};
+        char label[46];
+        int len=strlen(info);
+        if(len>(w-2)/7) len=(w-2)/7;
+        memcpy(label,info,len);
+        label[len]=0;
+        tileText(&tile,x+(w-7*len)/2,y+h-(h==30?11:output?14:15),label,Font_7x10,ST7735_GREEN,0x2104);
+        tileBackground(&tile,x,y,w,h);
+    }
+    int margin=(band-fh)/2;
+    if(margin){
+        ST7735_FillRectangle(x+5,top,w-10,margin,bg);
+        ST7735_FillRectangle(x+5,top+margin+fh,w-10,margin,bg);
+    }
+    if(left>5) ST7735_FillRectangle(x+5,top+margin,left-5,fh,bg);
+    ST7735_WriteString(x+left,top+margin,txt,font,color,bg);
+    if(w-left-fw>5) ST7735_FillRectangle(x+left+fw,top+margin,w-left-fw-5,fh,bg);
+}
 
+void DrawWindowPK(int x,int y,int w,int h,const char *txt,int color,const char *info,int refresh)
+{
+    drawState(x,y,w,h,txt,color,info,1,refresh);
+}
+
+void DrawWindowWE(int x,int y,int w,int h,char *txt,int color,char *info)
+{
+    drawState(x,y,w,h,txt,color,info,0,0);
+}
 
 #include "ui_version.h"
 void DrawImageStart()
