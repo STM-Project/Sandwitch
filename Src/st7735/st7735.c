@@ -335,7 +335,7 @@ static void ST7735_WriteCharClipped(uint16_t x, uint16_t y, unsigned char ch,
                 repeat=1;
             }else if(face->width==16 && ch==127){
                 static const uint8_t degree[]={0x3c,0x66,0xc3,0xc3,0xc3,0xc3,0x66,0x3c};
-                bits=i<8?(uint32_t)degree[i]<<18:0;
+                bits=i<8?(uint32_t)degree[i]<<19:0;
                 repeat=1;
             }
             if(letters && i && i*26/48==(i-1)*26/48) ++repeat;
@@ -528,7 +528,7 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
         {Font_11x18, Font_7x10,  6, 38, 49, 60},
         {Font_16x26, Font_11x18, 6, 58, 70, 85},
         {Font_32x64, Font_16x26, 35, 125, 145, 175},
-        {Font_24x48, Font_16x26, 21, 73, 97, 121}
+        {Font_24x48, Font_16x26, 21, 78, 97, 121}
     };
     int i = h == 30 ? 0 : h == 90 ? (w==320 ? 2 : 3) : 1;
     int font = layout[i].font, unit = layout[i].unit;
@@ -554,11 +554,15 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
         ty += i==3 ? 14 : h == 30 ? 1 : i == 2 ? 8 : 8+(h-50)/2;
     }
     if (rh) value[3] = 0;
-    const char *suffix = rh ? "%" : i==3 ? "\177C" : "`C";
+    // Keep digits intact and use the blank columns around the degree ring.
+    int compact=i==3 && !rh;
+    if(compact) --dx;
+    const char *suffix = rh ? "%" : compact ? "\177" : "`C";
     uint16_t bg = ST7735_COLOR565(0x20,0x20,0x20), grey = ST7735_COLOR565(0x90,0x90,0x90);
     if (!name) {
         ST7735_WriteString(tx,ty,value,font,color,bg);
         ST7735_WriteString(tx+dx,ty+dy,suffix,unit,grey,bg);
+        if(compact) ST7735_WriteString(tx+dx+12,ty+dy,"C",unit,grey,bg);
     } else {
         char label[46];
         int len = strlen(name), left = (w-7*len)/2;
@@ -572,6 +576,7 @@ uint32_t DrawSensor(int x, int y, int w, int h, char *value, int color, const ch
         LcdTile tile = {0};
         tileText(&tile,tx,ty,value,font,color,bg);
         tileText(&tile,tx+dx,ty+dy,suffix,unit,grey,bg);
+        if(compact) tileText(&tile,tx+dx+12,ty+dy,"C",unit,grey,bg);
         tileText(&tile,x+left,y+h-(h==30 ? 11 : 13),label,Font_7x10,ST7735_GREEN,bg);
         tileBackground(&tile,x,y,w,h);
     }

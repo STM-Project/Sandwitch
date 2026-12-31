@@ -31,7 +31,7 @@ static void pwmTile(int first,int i,int x,int y,int w,int h)
         }
     }
     int unit=h==30?Font_Percent9:h==90?Font_16x26:Font_11x18;
-    int right=x+w-7-(h==30?9:h==90?16:11);
+    int right=x+w-(h==90?27:h==30?16:18);
     int top=y+(h==50?1:2);
     snprintf(text,sizeof text,"%3u",duty);
     ST7735_WriteString(right-4-3*(h==90?24:h==50?16:11),top,text,

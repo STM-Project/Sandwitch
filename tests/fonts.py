@@ -72,7 +72,7 @@ int main(void){
                 unsigned k=glyph*height+i;
                 if(f==2 && c==127){
                     unsigned ring[]={60,102,195,195,195,195,102,60};
-                    bitmap[i]=i<8?ring[i]<<18:0;
+                    bitmap[i]=i<8?ring[i]<<19:0;
                 } else if(f==4 && !(c>='0' && c<='9') && c!='+' && c!='-' && c!='.'){
                     unsigned index=c>=32 && c<=126?c-32:0;
                     unsigned bits=Font16x26[index*26+i*26/48];

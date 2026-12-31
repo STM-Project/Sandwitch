@@ -24,6 +24,7 @@ static void check(int x,int y,int w,int h,int color){
 #define ST7735_FillRectangle check
 ''' + section('typedef struct {\n    uint16_t first;', '__attribute__((optimize("O2")))') + r'''
 static void ST7735_WriteString(int x,int y,const char *s,int font,int fg,int bg){
+    if(font==Font_16x26 && !strcmp(s,"C")) assert(x+16<=X+149);
     lastFont=font;
     if(font==Font_24x48 || font==Font_16x26) large++;
     check(x,y,ranges[font-1].width*strlen(s),ranges[font-1].height,bg);
@@ -66,7 +67,7 @@ int main(){
             large=0;
             uint32_t pos=DrawSensor(X,Y,155,90,samples[i],0,caption,i==4);
             DrawSensor(pos>>16,pos&65535,155,90,samples[i],0,NULL,i==4);
-            assert(large==4 && lastFont==Font_16x26);
+            assert(large==(i==3?4:6) && lastFont==Font_16x26);
         }
         for(int n=0;n<=20;n++)for(int space=-1;space<n;space++){
             char s[21]; memset(s,'A',n);s[n]=0;
