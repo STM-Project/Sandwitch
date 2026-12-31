@@ -1,11 +1,8 @@
 """Generate binary-safe static HTTP responses for both transports."""
 from pathlib import Path
 import gzip
-try:
-    from zopfli.gzip import compress
-except ImportError:
-    def compress(body):
-        return gzip.compress(body, compresslevel=9, mtime=0)
+from zopfli.gzip import compress
+import re
 import subprocess
 import tempfile
 
@@ -39,6 +36,11 @@ def assets():
     yield 'HttpFirebase',html,'no-store',(root/'tools/firebase.html').read_bytes().rstrip(b'\n')
     yield 'HttpModbus',html,'no-store',(root/'tools/modbus.html').read_bytes().rstrip(b'\n')
     yield "HttpFavorites",html,"no-store",(root/"tools/favorites.html").read_bytes()
+
+    yield 'HttpMap',html,'no-store',(root/'tools/map.html').read_bytes()
+    limit = re.search(rb'(?m)^#define +_Obraz_Size +([0-9]+) *[*] *([0-9]+)',(inc/'define.h').read_bytes())
+    size = int(limit[1])*int(limit[2])
+    yield 'HttpUpload',html,'no-store',(root/'tools/upload.html').read_bytes().replace(b'@LIMIT@',str(size).encode())
 
 def build():
     from pack_html import generate

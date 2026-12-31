@@ -1,6 +1,6 @@
 """Feed Chromium's actual PNG upload form to the LAN handler on simulated AT25SF."""
 from pathlib import Path
-import base64
+import base64, gzip, re
 import subprocess
 import tempfile
 
@@ -96,15 +96,17 @@ const fs=require('node:fs'), {chromium}=require('playwright'),assert=require('no
     }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
 '''
-html = part('Inc/http.h', 'static const char HttpUpload_1', '// One copy shared')
-html = '#include <stdio.h>\n'+html+'\nint main(void){fputs(HttpUpload_1,stdout);fputs(HttpUpload_2,stdout);fputs(HttpUpload_3,stdout);}'
+blob = part('Inc/http_assets.inc','const char HttpUpload[]', ';')
+response = bytes.fromhex(''.join(re.findall(r'\\x(..)',blob)))
+html = gzip.decompress(response.split(b'\r\n\r\n')[1])
+assert b'245760' in html
 with tempfile.TemporaryDirectory() as work:
     path=Path(work)
-    for name,src in [('form',html),('store',code)]:
+    for name,src in [('store',code)]:
         subprocess.run(['gcc','-funsigned-char','-std=c11','-fsanitize=address,undefined','-no-pie',
                         '-fno-sanitize-recover=all','-x','c','-','-o',path/name],
                        input=src.encode('latin1'),check=True)
-    (path/'map.html').write_bytes(subprocess.check_output([path/'form']).replace(b'v_SizeImg',b'245760   '))
+    (path/'map.html').write_bytes(html)
     for length in (75,510,511,1020,3500):
         payload=b'\x89PNG\r\n\x1a\n'+bytes(i%256 for i in range(length-8))
         (path/'input.png').write_bytes(payload)

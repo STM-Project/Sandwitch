@@ -1,5 +1,5 @@
 #pragma GCC optimize ("Os")
-#define HTTP_DEFINE_MAP
+
 #include "smtps.h"
 /*
  * http.c
@@ -380,10 +380,8 @@ void load_page(int page)
 		   }
 		   else
 		   {
-		      HttpPagesBuffer[0]=HttpUpload_1;
-			  HttpPagesBuffer[1]=HttpUpload_2;
-			  HttpPagesBuffer[2]=HttpUpload_3;
-		      HttpPagesBuffer[3]=0;
+		      HttpPagesBuffer[0]=(char *)HttpUpload;
+              HttpPagesBuffer[1]=0;
 		   }
 	   }
 	   else if(page==78)   //LAN parametry
@@ -457,7 +455,12 @@ void load_page(int page)
 		    HttpPagesBuffer[0]=Http_favicon;
 		    HttpPagesBuffer[1]=0;
 	   }
-	   else if(page==990)  //obraz
+	   else if(page==HTTP_MAP)
+       {
+           HttpPagesBuffer[0]=(char *)HttpMap;
+           HttpPagesBuffer[1]=0;
+       }
+       else if(page==990)  //obraz
 	   {
 
 		   for(i=0;i<120;i++)
@@ -466,9 +469,9 @@ void load_page(int page)
 			   else         HttpPagesBuffer[i]=HttpWsk_2;
 		   }
 		   HttpPagesBuffer[i]=0;
-
-	   }
-	   else if(page==1669)   //LOperacje logiczne
+           HttpPagesBuffer[0]="HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+       }
+       else if(page==1669)   //LOperacje logiczne
 	   {
 		   HttpPagesBuffer[0]=(char*)HttpStyle;
            HttpPagesBuffer[1]=(char*)HttpMenu;
@@ -833,7 +836,8 @@ int WhichPageForGET(char *pt)
    else if(strstr(pt,"GET /Auth")) ret=  20;
    else if(strstr(pt,"GET /favicon")) ret=  8;
    else if(strstr(pt,"GET /nrf")) ret=  9;
-   else if(strstr(pt,"GET /obraz")) ret=  990;
+   else if(strstr(pt,"GET /obraz")) ret=HTTP_MAP;
+   else if(strstr(pt,"GET /mapdata ")) ret=990;
    else if(strstr(pt,"GET /KRZ")) ret=  991;
    else if(strstr(pt,"GET /sesjaSMTP.txt")) ret=  992;
    else if(strstr(pt,"GET /sesjaLogGSM.txt")) ret=  998;
@@ -2592,60 +2596,6 @@ char* HttpParser(char*buf,int nr)   //asp
     	   *(ptr+6)=buf_p[10+0];
     	   *(ptr+7)=buf_p[10+1];
      	   //dbg3("\r\nData !!!");
-     	   ptr1=ptr+5;
-     	   goto end_updatasoft;
-       }
-       else if(ptr=strstr(ptr2,"v_resX"))
-       {
-    	   sprintf(buf_p,"%d          ",Const.s_Map[0].resX);
-    	   *(ptr+0)=buf_p[0];
-    	   *(ptr+1)=buf_p[1];
-    	   *(ptr+2)=buf_p[2];
-    	   *(ptr+3)=buf_p[3];
-    	   *(ptr+4)=buf_p[4];
-    	   *(ptr+5)=buf_p[5];
-     	   ptr1=ptr+5;
-     	   goto end_updatasoft;
-       }
-       else if(ptr=strstr(ptr2,"v_resY"))
-       {
-    	   sprintf(buf_p,"%d          ",Const.s_Map[0].resY);
-    	   *(ptr+0)=buf_p[0];
-    	   *(ptr+1)=buf_p[1];
-    	   *(ptr+2)=buf_p[2];
-    	   *(ptr+3)=buf_p[3];
-    	   *(ptr+4)=buf_p[4];
-    	   *(ptr+5)=buf_p[5];
-     	   ptr1=ptr+5;
-     	   goto end_updatasoft;
-       }
-       else if(ptr=strstr(ptr2,"v_ilelor"))
-       {
-    	   sprintf(buf_p,"%d;          ",_IleLor);
-    	   *(ptr+0)=buf_p[0];
-    	   *(ptr+1)=buf_p[1];
-    	   *(ptr+2)=buf_p[2];
-    	   *(ptr+3)=buf_p[3];
-    	   *(ptr+4)=buf_p[4];
-    	   *(ptr+5)=buf_p[5];
-    	   *(ptr+6)=buf_p[6];
-    	   *(ptr+7)=buf_p[7];
-    	   *(ptr+8)=buf_p[8];
-     	   ptr1=ptr+5;
-     	   goto end_updatasoft;
-       }
-       else if(ptr=strstr(ptr2,"v_SizeImg"))
-       {
-    	   sprintf(buf_p,"%d          ",_Obraz_Size);
-    	   *(ptr+0)=buf_p[0];
-    	   *(ptr+1)=buf_p[1];
-    	   *(ptr+2)=buf_p[2];
-    	   *(ptr+3)=buf_p[3];
-    	   *(ptr+4)=buf_p[4];
-    	   *(ptr+5)=buf_p[5];
-    	   *(ptr+6)=buf_p[6];
-    	   *(ptr+7)=buf_p[7];
-    	   *(ptr+8)=buf_p[8];
      	   ptr1=ptr+5;
      	   goto end_updatasoft;
        }
@@ -6013,7 +5963,7 @@ if(WhichPage==990)
 {
 	if(WhichFragmentPage==1)
 	{
-		HttpPagesBuffer[WhichFragmentPage]= HttpMapaLora_1;
+		HttpPagesBuffer[WhichFragmentPage]= "{\"png\":\"";
 		itx_mapa=0;
 		size_mapa=0;
 		x=_Obraz_Start;
@@ -6050,24 +6000,8 @@ if(WhichPage==990)
 	}
 	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)+1))
 	{
-		sprintf(&buf_rx2[_Size_BufWifi],"%s",HttpMapaLora_2);   j=strlen(&buf_rx2[_Size_BufWifi]);
-		for(i=0;i<_IleLor;i++)
-		{
-		    if((Const.s_Map[0].x[i]>0)||(Const.s_Map[0].y[i]>0)){
-			   sprintf(&buf_rx2[_Size_BufWifi+j],"x[%d]=%d;y[%d]=%d;itx[%d]=1;\r\n",i+1,Const.s_Map[0].x[i],i+1,Const.s_Map[0].y[i],i+1);
-			   j=strlen(&buf_rx2[_Size_BufWifi]);
-		    }
-		}
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)+2))
-	{
-		 HttpPagesBuffer[WhichFragmentPage]= HttpMapaLora_3;
-	}
-	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)+3))
-	{
-		 HttpPagesBuffer[WhichFragmentPage]= HttpMapaLora_4;
-		 HttpPagesBuffer[WhichFragmentPage+1]=0;
+		HttpPagesBuffer[WhichFragmentPage]=mapPoints();
+         HttpPagesBuffer[WhichFragmentPage+1]=0;
 	}
 }
 
@@ -6329,3 +6263,15 @@ void base64_decode(const char *data,
 }
 
 */
+
+// Last JSON fragment after streaming the base64 PNG on LAN or Wi-Fi.
+char *mapPoints(void)
+{
+    char *out=&buf_rx2[_Size_BufWifi];
+    int n=sprintf(out,"\",\"width\":%u,\"height\":%u,\"points\":[",
+                  (unsigned)Const.s_Map[0].resX,(unsigned)Const.s_Map[0].resY);
+    for(int i=0;i<_IleLor;i++)
+        n+=sprintf(out+n,"%s[%u,%u]",i?",":"",(unsigned)Const.s_Map[0].x[i],(unsigned)Const.s_Map[0].y[i]);
+    strcpy(out+n,"]}");
+    return out;
+}

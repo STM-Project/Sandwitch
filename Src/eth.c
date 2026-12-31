@@ -2043,7 +2043,7 @@ if(WhichPage==990)
 {
 	if(WhichFragmentPage==1)
 	{
-		HttpPagesBuffer[WhichFragmentPage]= HttpMapaLora_1;
+		HttpPagesBuffer[WhichFragmentPage]= "{\"png\":\"";
 		itx_mapa=0;
 		size_mapa=0;
 		x=_Obraz_Start;
@@ -2086,24 +2086,8 @@ invalidMap:
 	}
 	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)+1))
 	{
-		sprintf(&buf_rx2[_Size_BufWifi],"%s",HttpMapaLora_2);   j=strlen(&buf_rx2[_Size_BufWifi]);
-		for(i=0;i<_IleLor;i++)
-		{
-		    if((Const.s_Map[0].x[i]>0)||(Const.s_Map[0].y[i]>0)){
-			   sprintf(&buf_rx2[_Size_BufWifi+j],"x[%d]=%d;y[%d]=%d;itx[%d]=1;\r\n",i+1,Const.s_Map[0].x[i],i+1,Const.s_Map[0].y[i],i+1);
-			   j=strlen(&buf_rx2[_Size_BufWifi]);
-		    }
-		}
-		HttpPagesBuffer[WhichFragmentPage]= &buf_rx2[_Size_BufWifi];
-	}
-	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)+2))
-	{
-		 HttpPagesBuffer[WhichFragmentPage]= HttpMapaLora_3;
-	}
-	else if(WhichFragmentPage==(2+((size_mapa-1)/3990)+3))
-	{
-		 HttpPagesBuffer[WhichFragmentPage]= HttpMapaLora_4;
-		 HttpPagesBuffer[WhichFragmentPage+1]=0;
+		HttpPagesBuffer[WhichFragmentPage]=mapPoints();
+         HttpPagesBuffer[WhichFragmentPage+1]=0;
 	}
 }
 

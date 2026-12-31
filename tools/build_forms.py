@@ -1,7 +1,7 @@
 """Rebuild cached browser templates after editing http.h. Bump HTTP_UI_VERSION too."""
 import ast
 import base64
-import gzip
+from zopfli.gzip import compress
 import json
 import re
 from pathlib import Path
@@ -18,7 +18,7 @@ names = """HttpRotSettings HttpUstawIP HttpStrWWW HttpUstawWifiAP HttpCzas HttpE
 HttpUstawGSM HttpKomendyGSM HttpLora HttpCzujki HttpWeCyfr HttpWeEOL HttpWyCyfr
 HttpTimer HttpTermost HttpEtr Http_zapisz Http_zapisz_przeszuk Http_zapisz_przeszuk_ENC""".split()
 forms = {key: templates[key] for key in names + ['HttpScriptLogic_'+str(i) for i in range(1,5)]}
-packed = gzip.compress(json.dumps(forms).encode(), mtime=0)
+packed = compress(json.dumps(forms).encode())
 data = '#ifdef FORM\n' + ''.join('FORM('+k+')\n' for k in names if k not in ('HttpTimer', 'HttpTermost'))
 data += '#else\n"' + base64.b64encode(packed).decode() + '"\n#endif\n'
 (inc/'forms_data.inc').write_text(data, encoding='ascii')

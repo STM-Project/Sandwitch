@@ -11,12 +11,12 @@ for(const m of fw.toString('latin1').matchAll(/Content-Encoding: gzip\r\nContent
  for(const byte of gz)transmittedBytes.add(byte)
  if(body.includes("<title>Ekrany LCD"))assert(body.equals(fs.readFileSync(__dirname+"/../tools/favorites.html")))
  if(old)assert(old.includes(body))
- const name=body.includes('<title>Ekrany LCD')?'/lcd':body.includes('<title>Analizator IR')?'/ir':body.includes('<title>Klimatyzacja IR')?'/ir/klima':
+ const name=body.includes("async function initMap")?"/obraz":body.includes("Wgrywanie Obrazu")?"/load":body.includes('<title>Ekrany LCD')?'/lcd':body.includes('<title>Analizator IR')?'/ir':body.includes('<title>Klimatyzacja IR')?'/ir/klima':
    body.includes('<title>Firebase')?'/firebase':body.includes('<title>Modbus TCP')?'/modbus':
    body.includes("getElementById('plots')")?'/charts.js':'/ui.js'
  assets.set(name,{response:fw.subarray(start,end),body})
 }
-assert.equal(assets.size,7)
+assert.equal(assets.size,9)
 assert.equal(transmittedBytes.size,256)
 ;(async()=>{
  const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
@@ -43,6 +43,17 @@ assert.equal(transmittedBytes.size,256)
        assert(Buffer.from(bytes).equals(a.body),name)
      }
    }
+   const map=await b.newPage()
+   map.setDefaultTimeout(5000)
+   await map.route('**/mapdata',r=>r.fulfill({json:{width:320,height:240,points:[[15,25],[0,0]],
+     png:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}}))
+   await map.route('**/SensLora.txt_*',r=>r.fulfill({body:'+21.01+22.00'}))
+   await map.goto(url+'/obraz')
+   await map.waitForFunction(()=>document.querySelector('#tu_xxx1')?.textContent.includes('+21.0 °C'))
+   assert.equal(await map.locator('#mapImage').evaluate(e=>e.width===320 && e.height===240 && e.naturalWidth===1),true)
+   await map.mouse.click(220,180)
+   await map.waitForSelector('#tu_xxx2')
+   await map.close()
    const lcd=await b.newPage()
    lcd.setDefaultTimeout(4000)
    let saved
