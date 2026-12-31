@@ -12,3 +12,5 @@ int lcdTouchTarget(int x, int y);
 #define TOUCH_CAL_POINT 301
 int touchCanCalibrate(void);
 void touchMap(int *x,int *y);
+#define TOUCH_PWM 280
+void lcdPwmSlide(int i,int x,int phase);

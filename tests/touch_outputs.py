@@ -22,7 +22,8 @@ struct s_NazwyWyjsc {int id;};
 struct s_timer {int id;};
 struct s_termostat {int id;};
 static struct {
-    struct {int val;} s_GPIO[33];
+    struct {int val; char nazwa[32];} s_GPIO[33];
+    struct {unsigned char duty;} s_PWM[3];
     struct {int ekran;} s_Poz[1];
     struct s_NazwyWyjsc s_PK[13];
     struct s_timer s_Tim[13];
@@ -40,6 +41,22 @@ static unsigned sensorCount;
 ''' + part('Src/lcd.c','static struct { uint8_t x,y,w,h,port; } buttons','static struct { uint8_t x,y,w,h,index') + part('Src/lcd.c','static void resetButtons','static void gridPosition') + part('Src/modem_uart.c','int lcdTouchTarget(int x,int y)','#endif') + part('Inc/lcd_output.inc','typedef union','static unsigned char *outputName') + part('Inc/lcd_output.inc','static void *outputData','static void clockText') + part('Inc/lcd_output.inc','static void outputAction','    }else if(field>=0)') + r'''
     }
 }
+#define _Size_pwm 3
+static int t_pwm[]={21,22,23},writes;
+typedef struct {unsigned CR1,ARR,CCR1,CCR2,CCR4;} TIM_TypeDef;
+static TIM_TypeDef timers[3];
+#define TIM4 (&timers[0])
+#define TIM8 (&timers[1])
+#define TIM3 (&timers[2])
+#define TIM_CR1_CEN 1
+#define ST7735_FillRectangle(x,y,w,h,c) assert((x)>=0 && (x)+(w)<=320 && (y)>=0 && (y)+(h)<=240)
+#define ST7735_DrawRectangle ST7735_FillRectangle
+#define ST7735_WriteString(...)
+#define dbg3(x)
+static char tabwsklcdwy[13];
+void GPIO_PWM(int p){assert(0);}
+int saveSettingsRange(int addr,int len){writes++;return 1;}
+#include "lcd_pwm.inc"
 static struct {int IDR, ODR, BRR, BSRR;} gpio={0,15};
 #define GPIOE (&gpio)
 #define GPIOD (&gpio)
@@ -77,6 +94,12 @@ static int gesture(int x,int y,int duration,int drift){
     return event;
 }
 int main(void){
+    for(int dir=-1;dir<=1;dir+=2){
+        int x=dir>0?40:280;
+        assert(sampleGesture(1,x,120)==0);
+        assert(sampleGesture(0,x+159*dir,120)==0);
+        assert(sampleGesture(0,x+160*dir,120)==dir);
+    }
     for(int mode=0;mode<=11;mode=mode==0?8:mode==8?10:mode+1){
         resetButtons();
         for(int i=0;i<13;i++){
@@ -118,6 +141,30 @@ int main(void){
         assert(namesPage && outputPort==t_wy[i] && outputMode==(i<6?0:8));
         editing=0;
     }
+    resetButtons();
+    for(int p=0;p<3;p++){
+        int x=p==1?165:0,y=p==2?115:55,w=p==2?320:155,h=p==2?50:30;
+        Const.s_GPIO[20+p].val=1;
+        timers[p].CR1=1;timers[p].ARR=1000;
+        pwmTile(1,10+p,x,y,w,h);
+        assert(lcdTouchTarget(x,y)==TOUCH_PWM+10+p);
+        assert(lcdTouchTarget(x+w-1,y+h-1)==TOUCH_PWM+10+p);
+        int before=writes;
+        gpio.IDR=0;pressed=2;x0=x+1;y0=y+h-1;tick+=100;
+        assert(!HR2046_Step());
+        x0=x+w/2;tick+=40;assert(!HR2046_Step());
+        assert(previewDuty==50 && !Const.s_PWM[p].duty && writes==before);
+        x0=x+w-1;tick+=40;assert(!HR2046_Step());
+        assert(previewDuty==100 && writes==before);
+        assert((p==0?TIM4->CCR4:p==1?TIM8->CCR1:TIM3->CCR2)==1000);
+        gpio.IDR=PEN;
+        for(int i=0;i<4;i++){tick+=15;assert(!HR2046_Step());}
+        assert(writes==before+1 && Const.s_PWM[p].duty==100);
+        assert(!gesture(x+w-1,y,100,0) && writes==before+1);
+        assert(!gesture(x+w-1,y,100,-(w-1)) && writes==before+2);
+        assert(Const.s_PWM[p].duty==0);
+    }
+    puts("OK PWM 3 channels, live compare, one save on release");
     puts("OK: 13 output indices x 4 modes, jitter, cancellation, 2s/5s");
 }
 '''

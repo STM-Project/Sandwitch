@@ -82,6 +82,7 @@ static uint32_t downAt;
 static int startX, startY, target;
 static int calHold, outside;
 
+static int sliding;
 static int sampleGesture(int first, int x, int y)
 {
     if (first) {
@@ -90,10 +91,22 @@ static int sampleGesture(int first, int x, int y)
         startX=x;
         startY=y;
         target=lcdTouchTarget(x,y);
+        sliding=0;
+        if(target>=TOUCH_PWM && target<TOUCH_CAL_START)
+            lcdPwmSlide(target-TOUCH_PWM,x,0);
         return 0;
     }
     int dx=x-startX, dy=y-startY;
     if(dx>16 || dx< -16 || dy>16 || dy< -16) calHold=0;
+    if(target>=TOUCH_PWM && target<TOUCH_CAL_START){
+        if(sliding || dx>9 || dx< -9){
+            calHold=0;
+            sliding=1;
+            if(lcdTouchTarget(startX,startY)==target)
+                lcdPwmSlide(target-TOUCH_PWM,x,1);
+        }
+        return 0;
+    }
     if (target>=TOUCH_PK && target<TOUCH_PK_HOLD) {
         // Keep the original tile through jitter. Never retarget another output.
         if (dx>40 || dx< -40 || dy>24 || dy< -24) target=0;
@@ -101,8 +114,8 @@ static int sampleGesture(int first, int x, int y)
         else if (++outside>=3) target=0;
     } else if (dx>12 || dx< -12 || dy>12 || dy< -12 ||
                (target && target!=lcdTouchTarget(x,y))) target=0;
-    if (dx>=192) return 1;
-    if (dx<=-192) return -1;
+    if (dx>=160) return 1;
+    if (dx<=-160) return -1;
     return 0;
 }
 
@@ -137,6 +150,12 @@ int HR2046_Step(void)
             }
             int tap = held==1 && !outside && target && target==lcdTouchTarget(startX,startY);
             held = 0;
+            if(target>=TOUCH_PWM && target<TOUCH_CAL_START){
+                if(tap && !sliding && upAt-downAt<700u)
+                    lcdPwmSlide(target-TOUCH_PWM,startX,1);
+                if(tap || sliding) lcdPwmSlide(target-TOUCH_PWM,startX,2);
+                return 0;
+            }
             if (tap) {
                 if(target>=TOUCH_PK && target<TOUCH_TIMER && upAt-downAt>=PK_HOLD_MS) {
                     if(upAt-downAt>=CAL_HOLD_MS) return 0;

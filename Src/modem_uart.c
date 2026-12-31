@@ -3896,6 +3896,7 @@ int lcdTouchTarget(int x,int y)
     int i=lcdButtonAt(x,y);
     if(i<0) return 0;
     int mode=Const.s_GPIO[t_wy[i]-1].val;
+    if(mode==1) return TOUCH_PWM+i;
     if(mode==10) return TOUCH_TIMER+i;
     if(mode==11) return TOUCH_THERM+i;
     if(mode==0 || mode==8) return TOUCH_PK+i;
@@ -5938,7 +5939,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
           #ifndef _LCD_TFT
 	         StringFont5x7("GSM: Pin  OK",12);NewLineFont5x7(12,0);
           #else
-             lcd_tft("GSM: Pin  OK",ST7735_WHITE);
+             lcd_tft("GSM: Pin  OK",ST7735_YELLOW);
           #endif
 
 	      dbg3("\r\nGSM:  +CPIN: READY");  nr_kom=__creg_pyta;  wpis_komend(nr_kom); HAL_Delay(2000); dbg(at_send); delay_funkc[5]=1;
@@ -5969,7 +5970,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
          #ifndef _LCD_TFT
             StringFont5x7("GSM: Logowanie",14);NewLineFont5x7(14,0);
          #else
-            lcd_tft("GSM: Logowanie",ST7735_WHITE);
+            lcd_tft("GSM: Logowanie",ST7735_YELLOW);
          #endif
 
 	      start_lcd|=0x02;
