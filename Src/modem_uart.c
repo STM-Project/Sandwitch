@@ -6358,7 +6358,7 @@ if(email==0){
   	    	     else                              licz_htt=69;
 
   	      omin_eettg:
-  	     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
+         SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3("WIFI: konfiguracja AP");
 
   	     omin_eettg2:
 		 asm("nop");
@@ -6434,7 +6434,7 @@ if(email==0){
          if((Const.s_Lan[0].param&0x0C)==0x08) sprintf(&buf_rx2[_Size_BufWifi],"AT+CWJAP_CUR=\"aaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbb\"\x0D\x0A");
   		 else                                  sprintf(&buf_rx2[_Size_BufWifi],"AT+CWJAP_CUR=\"%s\",\"%s\"\x0D\x0A",Const.s_Wifi[0].ssid, Const.s_Wifi[0].haslo);
   		//sprintf(&buf_rx2[_Size_BufWifi],"AT\x0D\x0A",Const.s_Wifi[0].ssid, Const.s_Wifi[0].haslo);
-  	     dbg3(&buf_rx2[_Size_BufWifi]);
+         dbg3("WIFI: CWJAP");
   	     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
   	    // SendDataToModemWifi("AT+CWJAP_CUR=\"NETGEAR\",\"123456789abc\"\x0D\x0A");
   	    // SendDataToModemWifi("AT+CWJAP_CUR=\"Internet Domowy-0F7280\",\"niewiemjakiehaslo1234567890\"\x0D\x0A");
@@ -6525,7 +6525,7 @@ if(email==0){
 	  {
 		     ResumptionReceiveDataFromWifi();   dbg3("\r\nA4  ");
 		     sprintf(&buf_rx2[_Size_BufWifi],"AT+CWSAP_CUR=\"%s\",\"%s\",5,3\x0D\x0A",Wifi_AP_ssid,Wifi_AP_haslo);
-		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3(&buf_rx2[_Size_BufWifi]);
+		     SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);  dbg3("WIFI: konfiguracja AP");
 		     if((Const.s_Lan[0].param&0x01)>0) licz_htt=2;
 		     else                               licz_htt=69;
 	  }

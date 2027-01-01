@@ -5338,6 +5338,8 @@ static EspReply wifiReply(const char *token)
     closed[0] = HttpPort;
     const char *p = buf_rx2;
     while(*p) {
+        while(*p==' ' || *p=='\t' || *p=='\r' || *p=='\n') ++p;
+        if(!*p) break;
         if(!strncmp(p,"+IPD,",5)) {
             p += 5;
             if(!*p || p[1]!=',') return ESP_WAIT;
@@ -5346,6 +5348,10 @@ static EspReply wifiReply(const char *token)
             while(*p>='0' && *p<='9') {
                 n=n*10+(*p++-'0');
                 if(n>65535) return ESP_WAIT;
+            }
+            // CIPDINFO adds the remote address and port before the payload.
+            if(*p==',') {
+                p+=strcspn(p,":\r\n");
             }
             if(*p++!=':' || strlen(p)<n) return ESP_WAIT;
             p+=n;
@@ -5358,9 +5364,7 @@ static EspReply wifiReply(const char *token)
         if(!strncmp(p,"ERROR",5)) return ESP_ERROR;
         if(!strncmp(p,"busy ",5)) return ESP_BUSY;
         if(!strncmp(p,token,strlen(token))) return ESP_READY;
-        p=strchr(p,'\n');
-        if(!p) break;
-        ++p;
+        p+=strcspn(p,"\r\n");
     }
     return ESP_WAIT;
 }
@@ -5389,6 +5393,13 @@ static int wifiSendPage(void)
     {
         // Leave the pending one-second recorder tick for modem_uart().
         reply=wifiWait(">",1500);
+        if(reply==ESP_TIMEOUT) {
+            // ESP may already be collecting the announced payload. Keep RX
+            // intact and never inject an AT probe during the grace period.
+            dbg3("\r\n[HTTP] ESP czekam na > po 1500 ms\r\n");
+            reply=wifiWait(">",1500);
+            if(reply==ESP_READY) dbg3("\r\n[HTTP] ESP pozny > OK\r\n");
+        }
         if(reply!=ESP_READY) goto failed;
         waitingSend = 1;
         HttpDataSendService();
@@ -5418,6 +5429,12 @@ failed:
         snprintf(msg,sizeof msg,"\r\n[HTTP] ESP link=%c %s: %s\r\n",
                  HttpPort,waitingSend ? "SEND OK" : "prompt",reason[reply]);
         dbg3(msg);
+        if(reply==ESP_TIMEOUT) {
+            snprintf(msg,sizeof msg,"[HTTP] ESP RX=%u OK=%d IPD=%d znak_gt=%d\r\n",
+                     (unsigned)strlen(buf_rx2),!!strstr(buf_rx2,"OK\r\n"),
+                     !!strstr(buf_rx2,"+IPD,"),!!strchr(buf_rx2,'>'));
+            dbg3(msg);
+        }
     }
     if(reply==ESP_CLOSED || reply==ESP_INVALID || reply==ESP_ERROR ||
        reply==ESP_SEND_FAIL || reply==ESP_BUSY) {

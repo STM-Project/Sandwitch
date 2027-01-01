@@ -92,15 +92,16 @@ static uint32_t HAL_GetTick(void){return UINT32_MAX-250u+(uint32_t)elapsed;}
 static void HAL_Delay(int t){
     elapsed+=t+1;
     if(mode==10 && elapsed>=4800) strcpy(buf_rx2,"\r\nSEND OK\r\n+IPD,2,22:GET /lan HTTP/1.1\r\n");
+    if(mode==13 && elapsed>=2100) strcpy(buf_rx2,"\r\nOK\r\n > ");
     if(mode==12 && elapsed>=690) strcpy(buf_rx2,"\r\nOK\r\n");
 }
 static void HAL_IWDG_Refresh(int *h){assert(h==&hiwdg); ++feeds;}
 static void ResumptionReceiveDataFromWifi(void){buf_rx2[0]=0;it2=0;}
 static void SendDataToModemWifi(char *s){
-    if(mode>=11) {assert(!strcmp(s,"AT\r\n")); commands++; return;}
+    if(mode==11 || mode==12) {assert(!strcmp(s,"AT\r\n")); commands++; return;}
     if(!strcmp(s,"AT+CIPCLOSE=1\r\n")) {strcpy(buf_rx2,"1,CLOSED");return;}
     assert(!strcmp(s,"AT+CIPSEND=1,3\r\n"));
-    if(mode==1) return;
+    if(mode==1 || mode==13) return;
     strcpy(buf_rx2,mode==2?"\r\nERROR\r\n":"\r\n>");
 }
 static void HttpDataSendService(void){
@@ -228,7 +229,7 @@ int main(void){
         if(error) assert(!HttpReload[0]);
         assert(error==(mode==1 || mode==3 || mode==7));
         assert(commands==sent && feeds==sent);
-        if(mode==1) assert(elapsed==1500);
+        if(mode==1) assert(elapsed==3000);
         else if(mode==3) assert(elapsed==5001 && timers==1667);
         else if(mode==5) assert(elapsed==1002);
         else if(mode==8) assert(elapsed==101);
@@ -236,7 +237,14 @@ int main(void){
         else assert(elapsed==0);
         if(sent) assert(strstr(buf_rx2,"GET /lan ") && it2==strlen(buf_rx2));
     }
-    elapsed=commands=0; InitUartWifiHttp();
+    strcpy(buf_rx2,"\r\n+IPD,2,3,192.168.1.2,8080:>OK");
+    assert(wifiReply(">")==ESP_WAIT);
+    strcat(buf_rx2,"\r\nOK\r >");
+    assert(wifiReply(">")==ESP_READY);
+    mode=13; elapsed=commands=feeds=0;
+    ResumptionReceiveDataFromWifi();
+    assert(!HttpRefreshSend(3) && elapsed==2100 && feeds==1 && commands==1);
+    mode=11; elapsed=commands=0; InitUartWifiHttp();
     assert(elapsed==1200 && commands==3 && resets==1);
     mode=12; elapsed=commands=0; InitUartWifiHttp();
     assert(elapsed==690 && commands==2 && resets==1 && licz_htt==20);
