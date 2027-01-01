@@ -48,6 +48,7 @@
 #include "nrf24l01.h"
 #include "flash_in.h"
 #include <modem_uart.h>
+#include "automation.inc"
 #include "define.h"
 #include "lcd.h"
 #include "flash_in.h"
@@ -505,23 +506,8 @@ int main(void)
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
 
-#ifdef _Neoway
-  Reset_Modemu();
-#endif
-
-#ifdef _Fibocom
-  Reset_Modemu();
-#endif
-
-#ifndef _Fibocom
-  HAL_Delay(4000);
-#endif
-
-
   init_timer_delay();
 
-
-	if((Const.s_Lan[0].param&0x0C)>0){ HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_SET); }  //stop reset WIFI
 
 	wybor2_bitowy|=0x0010;
     bootStage(13);
@@ -535,7 +521,24 @@ int main(void)
 
    	if(RotacjaOnCzyOFF()==1) Redudancja0_po_RST();
 
-    //PWM_3(1000,50);
+    AutomationStart();
+
+#ifdef _Neoway
+  Reset_Modemu();
+#endif
+
+#ifdef _Fibocom
+  Reset_Modemu();
+#endif
+
+#ifndef _Fibocom
+  AutomationDelay(4000);
+#endif
+
+
+    if((Const.s_Lan[0].param&0x0C)>0){ HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_SET); }  //stop reset WIFI
+
+	//PWM_3(1000,50);
 
 #ifdef _ENC
 
@@ -592,6 +595,7 @@ for(i=0;i<_Ile_Czujek;i++)
   bootStage(0);
   while (1)
   {
+      AutomationService();
       ir_learn_service();
 
 #ifdef _LoRa
@@ -607,7 +611,7 @@ for(i=0;i<_Ile_Czujek;i++)
 
 	  modem_uart();
 
-	  if((wybor_bitowy&0x0400)>0) ObslugaTimer();
+	  AutomationService();
 
 	  HAL_IWDG_Refresh(&hiwdg);
 
@@ -619,6 +623,7 @@ for(i=0;i<_Ile_Czujek;i++)
  {
 
 	   netstackService();
+       AutomationService();
        smtps_poll();
 
  } //}

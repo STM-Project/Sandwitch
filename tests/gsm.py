@@ -28,6 +28,7 @@ code=r'''
 #define _Dlg_buf_Mail 1000
 #define dbg3(x)
 #define dbg(x) do { assert(!strncmp((char *)x,"at+cmgs=",8)); sends++; } while(0)
+#define AutomationDelay(x)
 #define HAL_Delay(x)
 #define HAL_GetTick() tick
 #define ZapisZdarzenia(a,b,c) events++

@@ -100,6 +100,7 @@ static int GPIO_PK(int i){assert(!i);return 1;}
 #define udpSend(...)
 #include "firebase.inc"
 #include "http_assets.inc"
+static char buf_TME[1000];
 #include "firebase_web.inc"
 void firebase_dns(void){
     googlePoll();

@@ -121,7 +121,7 @@ static int RotCzasNext, NrRot, RotDoby, rtc_writes;
     'Src/flash_in.c', 'void Flash_xxx_read(', 'void Flash_upload_read'
 ) + part('Src/flash_in.c', 'int saveSettingsRange(') + part(
     'Src/main.c', 'static int RstGpioKonfig(void)\n', 'uint32_t Mediana_tt('
-) + part('Src/gpio.c', 'static int timerState(', 'void ObslugaTimer()') + part(
+) + part('Src/gpio.c', 'static int timerState(', 'void ObslugaTimer(void)') + part(
     'Src/gpio.c', 'void GPIO_PK_start(int p)'
 ) + save_translation + r'''
 static void prepare(unsigned error) {

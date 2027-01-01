@@ -490,10 +490,10 @@ static int timerState(const struct s_timer *timer, int day, uint32_t now)
     return 0;
 }
 
-static uint32_t timerSeconds(void)
+static uint32_t timerSeconds(const uint8_t *rtc)
 {
-    if(buf_p[4]>=24 || buf_p[5]>=60 || buf_p[6]>=60) return 86400;
-    return 3600u*buf_p[4]+60u*buf_p[5]+buf_p[6];
+    if(rtc[4]>=24 || rtc[5]>=60 || rtc[6]>=60) return 86400;
+    return 3600u*rtc[4]+60u*rtc[5]+rtc[6];
 }
 
 static int applyTimerState(int index, int day, uint32_t now)
@@ -512,10 +512,12 @@ static int applyTimerState(int index, int day, uint32_t now)
     return before!=on;
 }
 
-void ObslugaTimer()
+void ObslugaTimer(void)
 {
-    int dzien=oblicz_dzien();
-    uint32_t k=timerSeconds();
+    uint8_t rtc[7];
+    PobierzCzas(rtc);
+    int dzien=podaj_dzien(rtc[0],rtc[1],rtc[2]);
+    uint32_t k=timerSeconds(rtc);
     for(int j=0; j<_Size_wy; ++j){
         if(Const.s_GPIO[t_wy[j]-1].val!=10) continue;
         if(applyTimerState(j,dzien,k)){
@@ -526,7 +528,7 @@ void ObslugaTimer()
     }
 
 
-	if(dzien==7)  //wysylanie sms`a do siebie w celu zsynchronizacji czasu
+	if((wybor_bitowy & 0x0400) && dzien==7)  //wysylanie sms`a do siebie w celu zsynchronizacji czasu
 	{
 		if(k==60*23)
 	    {
@@ -558,7 +560,7 @@ void GPIO_PK_start(int p)
 {
     if(Const.s_GPIO[t_wy[p]-1].val==10){
         int day=oblicz_dzien();
-        applyTimerState(p,day,timerSeconds());
+        applyTimerState(p,day,timerSeconds(buf_p));
     }
 	GPIO_TypeDef* GPIOx;
     uint16_t GPIO_Pin;

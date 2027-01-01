@@ -87,7 +87,7 @@ static int FragmentPagePacketCounter,li_WifiCipsend[2];
 #define HTTP_Len_Reload 6
 static int ticks;
 static void dbg3(const char *s){if(!strcmp(s,"\033[38;5;245mi\033[0m")) ticks++;}
-static void ObslugaTimer(void){++timers;}
+static void AutomationService(void){++timers;}
 static uint32_t HAL_GetTick(void){return UINT32_MAX-250u+(uint32_t)elapsed;}
 static void HAL_Delay(int t){
     elapsed+=t+1;
@@ -229,7 +229,7 @@ int main(void){
         assert(error==(mode==1 || mode==3 || mode==7));
         assert(commands==sent && feeds==sent);
         if(mode==1) assert(elapsed==1500);
-        else if(mode==3) assert(elapsed==5001 && timers==19);
+        else if(mode==3) assert(elapsed==5001 && timers==1667);
         else if(mode==5) assert(elapsed==1002);
         else if(mode==8) assert(elapsed==101);
         else if(mode==10) assert(elapsed==4800);

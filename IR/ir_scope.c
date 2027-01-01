@@ -25,7 +25,7 @@ static unsigned token;
 static volatile unsigned seq, active, ticks, lease;
 static volatile uint32_t edge;
 static volatile unsigned edges_per_tick;
-static char reply[820];
+#define reply buf_TME
 static const char hex[]="0123456789abcdef";
 
 // One slot is being written, five are available to a slow HTTP client.

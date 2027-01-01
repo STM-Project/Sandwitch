@@ -44,7 +44,7 @@ static int firebaseConfig(const char *p,struct GoogleSettings *cfg)
 
 char *firebaseHttp(const char *request,int header)
 {
-    static char data[370];
+    char *data=buf_TME;
     const char *bad="HTTP/1.0 400 Bad Request\r\nConnection: close\r\n\r\n";
     if(!strncmp(request,"GET /firebase ",14)) return (char*)HttpFirebase;
     if(!header) return (char*)bad;
@@ -75,7 +75,7 @@ char *firebaseHttp(const char *request,int header)
     }else if(strncmp(request,"GET /firebase/data ",19)) return (char*)bad;
     int valid=firebaseValid(&GC);
     unsigned ip=valid?GC.dns:0x08080808;
-    snprintf(data,sizeof data,MB_HTTP_OK "Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n"
+    snprintf(data,370,MB_HTTP_OK "Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n"
         "[\"%s\",\"%s\",\"%s\",\"%s\",\"%u.%u.%u.%u\",%u,%u,\"%s\",%lu,%u]",
         valid?GC.host:"",valid?GC.device:"SANDWITCH001",valid?GC.apiKey:"",valid?GC.email:"",
         ip>>24,(ip>>16)&255,(ip>>8)&255,ip&255,valid?GC.interval:1,valid?GC.flags:0,

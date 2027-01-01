@@ -65,6 +65,8 @@ static struct {
 static int http_wstrz,WhichPage,WhichPage_p,HttpPort,delay_funkc[40],email,wskk,scroll;
 static int saves,requests,elapsed,toggles,last,refreshes,mapwrites,posts;
 #define dbg3(x) ((void)0)
+#define AutomationDelay HAL_Delay
+static void AutomationService(void){}
 static void HAL_Delay(int ms){elapsed+=ms;}
 static int WhichPageForGET(const char *p){
     if(strstr(p,"GET /mobile/pk")) return 17;
@@ -120,7 +122,12 @@ static int TM_NRF24L01_DataReady(void){
 static void TM_NRF24L01_GetData(char *p){*p='Y';}
 ''' + main[main.index("int NRF_odbierz("):main.index("void NRF_Start()", main.index("int NRF_odbierz("))] + \
     irq[irq.index("void SysTick_Handler(void)"):irq.index("void RTC_IRQHandler(void)")] + r'''
+''' + part('static int wifiHttpPending(void)', 'void TasksRealize(void)') + r'''
 static void dispatch(void){
+''' + part('/* A probe OK', 'if(licz_htt<10000)') + r'''
+    if(delay_funkc[31] && strstr(buf_rx2,"\r\nOK")) ResumptionReceiveDataFromWifi();
+    dispatchWifiHttp:
+
 ''' + part(r'if(ptr=strstr(buf_rx2,"\r\n+IPD,"))' + "\n  {", 'omin_ipd:') + r'''
     omin_ipd: ;
     }
@@ -209,11 +216,23 @@ int main(void){
         dispatch();
         assert(!toggles && !requests && !elapsed);
     }
-    strcpy(buf_rx2,line);
-    http_wstrz=1; dispatch(); assert(!toggles && !strcmp(buf_rx2,line));
+    strcpy(buf_rx2,"\r\nOK\r\n");
+    delay_funkc[31]=5;
+    assert(wifiProbeExpired());
+    strcat(buf_rx2,line);
+    ticksMs=UINT32_MAX-1000u;
+    http_wstrz=1;
+    assert(!wifiProbeExpired());
+    ticksMs+=2999;
+    assert(!wifiProbeExpired());
+    ticksMs++;
+    assert(wifiProbeExpired());
+    assert(!wifiProbeExpired());
+    dispatch();
+    assert(!toggles && strstr(buf_rx2,line) && delay_funkc[31]==5);
     http_wstrz=0; dispatch(); assert(toggles==1 && last==12 && HttpPort=='2');
     get("mobile/pk000"); get("mobile/pk014"); get("mobile/pk257"); get("mobile/pk00A");
-    assert(toggles==1);
+    assert(toggles==1 && !delay_funkc[31]);
     get("mobile/pk001"); assert(toggles==2 && last==0);
     get(""); assert(WhichPage==15 && HttpPort=='4');
     strcpy(buf_rx2,"\r\n+IPD,0,500:GET /main HTTP/1.1\r\n");

@@ -765,6 +765,8 @@ char *microRequest(const char *r,char *out,int customHeader)
 
 int WhichPageForGET(char *pt)
 {
+    /* The HTTP dispatcher owns this scratch space until response completion. */
+    memset(buf_TME, 0, sizeof buf_TME);
     int ret;  char *ptr;
 
     ptr=strstr(pt,"GET /");
@@ -5365,16 +5367,13 @@ static EspReply wifiReply(const char *token)
 
 static EspReply wifiWait(const char *token, uint32_t timeoutMs)
 {
-    uint32_t start=HAL_GetTick(), nextTimer=250;
+    uint32_t start=HAL_GetTick();
     for(;;) {
         EspReply reply=wifiReply(token);
         if(reply!=ESP_WAIT) return reply;
         uint32_t elapsed=HAL_GetTick()-start;
         if(elapsed>=timeoutMs) return ESP_TIMEOUT;
-        if(elapsed>=nextTimer) {
-            nextTimer=elapsed+250;
-            if(wybor_bitowy & 0x0400) ObslugaTimer();
-        }
+        AutomationService();
         HAL_Delay(2);
     }
 }
@@ -5596,7 +5595,7 @@ void HttpDataSendService(void)   //">"
 int HttpCommandSendService(void)    //"SEND OK"
 {
 	int a1,a2,a3;
-	int k,k1,x, _return;   _return=0;     if((wybor_bitowy&0x0400)>0) ObslugaTimer();
+	int k,k1,x, _return;   _return=0;     AutomationService();
 	    if(FragmentPagePacketCounter<(FragmentPagePacketNumber-1))
     	{
                 sprintf(buf_p,"AT+CIPSEND=%c,%d\x0D\x0A",HttpPort,PacketLen); if(!wifiPoll){ dbg3("   "); dbg3(buf_p); }

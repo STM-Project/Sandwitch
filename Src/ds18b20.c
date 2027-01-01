@@ -700,7 +700,8 @@ int WyszukajNrCzujkiDlaPortu(int port);
 
 void ObslugaTermostatu(void)
 {
- int i;
+ static uint32_t since[_Size_wy];
+  int i;
  for(i=0;i<_Size_wy;i++)
  {
      unsigned port = t_wy[i];
@@ -728,51 +729,32 @@ void ObslugaTermostatu(void)
      int threshold = Const.s_Term[i].prog;
      int half = Const.s_Term[i].hist / 2;
      int state = Var.wsk_termost[i] & 0x03;
-     int next;
-     if(value > threshold + half) next = 1;
-     else if(value < threshold - half) next = 2;
-     else continue;
-
-     if(state == 0 || state == 3 - next)
-     {
-         Var.wsk_termost[i] = (Var.wsk_termost[i] & ~0x03) | next;
-         Var.delay_termost[i] = Var.delay_termost[i] ? 0 : 1;
+     int next = value > threshold + half ? 1 : value < threshold - half ? 2 : 0;
+     uint32_t now = HAL_GetTick();
+     unsigned mask = 1u << (i % 16);
+     int on = !!(Const.s_WY[i/16].val & mask);
+     if(next && next != state) {
+         Var.wsk_termost[i] = (Var.wsk_termost[i] & ~3) | next;
+         state = next;
+         since[i] = now;
+         Var.delay_termost[i] = 1;
      }
+     if(!Var.delay_termost[i] || !state) continue;
+     if(on == (state == 1)) {
+         Var.delay_termost[i] = 0;
+         continue;
+     }
+     if(now - since[i] < 1000u * Const.s_Term[i].czas_reak) continue;
+     Var.delay_termost[i] = 0;
+     if(state == 1) Const.s_WY[i/16].val |= mask;
+     else Const.s_WY[i/16].val &= ~mask;
+     GPIO_PK(i);
+     ZapisZdarzenia(_ZdaTermost, state == 1 ? _TermON : _TermOFF, i);
+     char msg[48];
+     sprintf(msg,"  PK %u %s \r\nTerm:%d %s",port,state==1?"ON":"OFF",
+             i+1,state==1?"Powyzej":"ponizej");
+     dbg3(msg);
  }
-
- for(i=0;i<_Size_wy;i++)
- {
-	  if(Var.delay_termost[i]>0)
-	  {
-		 if(Var.delay_termost[i]>Const.s_Term[i].czas_reak)
-		 {
-			 if((Var.wsk_termost[i]&0x03)==1)   //powyzej
-			 {
-				if(Const.s_GPIO[t_wy[i]-1].val==11)
-				{
-	     			 Const.s_WY[i/16].val|=(1<<(i-16*(i/16)));   ZapisZdarzenia(_ZdaTermost,_TermON,i);  GPIO_PK(i);   sprintf(buf_p,"  PK %d ON ",t_wy[i]); dbg3(buf_p);
-	     			 sprintf(buf_p,"\r\nTerm:%d Powyzej",i+1); dbg3(buf_p);
-
-				}
-
-			 }
-			 else if((Var.wsk_termost[i]&0x03)==2)   //ponizej
-			 {
-				 if(Const.s_GPIO[t_wy[i]-1].val==11)
-				 {
-					 Const.s_WY[i/16].val&=~(1<<(i-16*(i/16)));   ZapisZdarzenia(_ZdaTermost,_TermOFF,i);   GPIO_PK(i);   sprintf(buf_p,"  PK %d OFF ",t_wy[i]); dbg3(buf_p);
-					 sprintf(buf_p,"\r\nTerm:%d ponizej",i+1); dbg3(buf_p);
-				 }
-
-			 }
-			 Var.delay_termost[i]=0;
-		 }
-		 else Var.delay_termost[i]++;
-	  }
- }
-
-
-
 }
 
 void SysTick__prg_temp(void)

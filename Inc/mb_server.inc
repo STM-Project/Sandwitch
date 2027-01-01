@@ -301,7 +301,7 @@ static void mbReceive(tcpip_hdr *packet)
 #define MB_HTTP_OK "HTTP/1.0 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\n"
 char *mbHttp(const char *request,int header)
 {
-    static char data[192];
+    char *data=buf_TME;
     if(!strncmp(request,"GET /modbus ",12)) return (char *)HttpModbus;
     const char *bad="HTTP/1.0 400 Bad Request\r\nConnection: close\r\n\r\n";
     if(!header) return (char *)bad;
@@ -342,7 +342,7 @@ char *mbHttp(const char *request,int header)
     unsigned valid=(Const.mbFlags&~3u)==MB_TAG;
     unsigned available=0,ip=IpMyConfig.ip;
     for(unsigned i=0;i<13;i++) if(mbWritable(21+i)) available|=1u<<i;
-    snprintf(data,sizeof data,MB_HTTP_OK "Content-Type: application/json\r\n\r\n"
+    snprintf(data,192,MB_HTTP_OK "Content-Type: application/json\r\n\r\n"
         "[\"%u.%u.%u.%u\",%u,%u,%u,%u,%u]",ip>>24,(ip>>16)&255,(ip>>8)&255,ip&255,
         valid?Const.mbPort:502,valid?Const.mbFlags&3:0,valid?Const.mbMask:0,available,mbPort());
     return data;

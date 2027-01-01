@@ -1422,7 +1422,7 @@ void SendDataToModemWifi(char *txt)
 	for(int retry=0; retry<100; ++retry)
     {
         if(HAL_UART_Transmit_DMA(&huart1, (uint8_t *)txt, strlen(txt))!=HAL_BUSY) return;
-        HAL_Delay(1);
+        AutomationService(); HAL_Delay(1);
     }
 	//while(HAL_UART_Transmit(&huart1, txt, strlen(txt),10)==HAL_BUSY);
 	//dbg3("OK  ");
@@ -1452,7 +1452,7 @@ char *strstr_hex(char *p1, char *p2)
 
 	int i,j,i1,i2;   k=strlen(p2);   i2=0;
 
-	if(licz_htt==0) HAL_Delay(1000);
+	if(licz_htt==0) AutomationDelay(1000);
 
    for(i1=0;i1<100;i1++)
    {
@@ -1956,7 +1956,7 @@ void InitUartWifiHttp(void)
                 licz_htt=20;
                 return;
             }
-            HAL_Delay(2);
+            AutomationService(); HAL_Delay(2);
         }
     }
     dbg3("\r\n[HTTP] ESP brak AT OK przez 1200 ms - reset\r\n");
@@ -3289,6 +3289,37 @@ int OdbierzDane(char *pp)
    		return k;
 }
 
+static char wifiGetPort(char *begin, char **request);
+
+/* Only defer the periodic AT probe. Keep transmit and boot deadlines intact. */
+static int wifiHttpPending(void)
+{
+    char *frame = strstr(buf_rx2, "\r\n+IPD,"), *request;
+    return frame && (wifiGetPort(frame, &request) ||
+           (strstr(frame, ":POST /tt-save ") && strstr(frame, "\r\n\r\n")));
+}
+
+static int wifiProbeExpired(void)
+{
+    static uint32_t first;
+    static uint8_t deferred;
+    if (delay_funkc[31] != 5) {
+        deferred = 0;
+        return 0;
+    }
+    if (!email && wifiHttpPending()) {
+        if (!deferred) {
+            first = HAL_GetTick();
+            deferred = 1;
+        }
+        /* Allow the current LAN owner to finish and modem_uart to dispatch
+           before the next netstackService pass. Never extend on new frames. */
+        if (HAL_GetTick() - first < 3000u) return 0;
+    }
+    deferred = 0;
+    return 1;
+}
+
 void TasksRealize(void)   //op
 {
 	char *pc;
@@ -3452,13 +3483,13 @@ void TasksRealize(void)   //op
   #ifdef _Neoway
 	 sprintf(buf_p,"AT+CCLK=\"%02d/%02d/%02d,%02d:%02d:%02d\"\x0D",buf_p[0],buf_p[1],buf_p[2], buf_p[4],buf_p[5],buf_p[6]);   // AT+CCLK=\"08/06/17,14:50:00\"\x0D
 	  dbg(buf_p);dbg3(buf_p);
-	  HAL_Delay(300);
+	  AutomationDelay(300);
 	  dbg3(buf_rx);
   #endif
   #ifdef _Fibocom
 	 sprintf(buf_p,"AT+CCLK=\"%02d/%02d/%02d,%02d:%02d:%02d+00\"\x0D",buf_p[0],buf_p[1],buf_p[2], buf_p[4],buf_p[5],buf_p[6]);   // +CCLK: "18/02/26,09:42:01+04"
 	  dbg(buf_p);dbg3(buf_p);
-	  HAL_Delay(300);
+	  AutomationDelay(300);
 	  dbg3(buf_rx);
   #endif
 	 delay_funkc[7]=0;
@@ -3563,7 +3594,7 @@ void TasksRealize(void)   //op
   	  		licz_cclk=0;
   	  		wysylka_sms=0;
 
-  	  		if(nr_kom==0){  nr_kom=__ATE0;  wpis_komend(nr_kom);  HAL_Delay(100);  dbg(at_send); delay_funkc[5]=1;  }
+            if(nr_kom==0){  nr_kom=__ATE0;  wpis_komend(nr_kom);  AutomationDelay(100);  dbg(at_send); delay_funkc[5]=1;  }
 
   }
   if(delay_funkc[21]==5)  //Wylaczam ESp bo nie ma od niego zadnej odpowiedzi
@@ -3615,7 +3646,7 @@ void TasksRealize(void)   //op
 	     dbg(buf_p);
 
   }
-  if(delay_funkc[31]==5)
+  if(wifiProbeExpired())
   {
       delay_funkc[31]=0;
       InitUartWifiHttp();
@@ -3775,7 +3806,7 @@ int podaj_dzien(int rok, int mies, int dzien)
 
 int oblicz_dzien(void)
 {
-    PobierzCzas(buf_p); // ObslugaTimer also uses this sample for HH:MM:SS.
+    PobierzCzas(buf_p);
     return podaj_dzien(buf_p[0], buf_p[1], buf_p[2]);
 }
 
@@ -5139,7 +5170,7 @@ void RstWifi(void)
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_8, GPIO_PIN_SET);
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_RESET);
     HAL_UART_Abort(&huart1);
-    HAL_Delay(100);
+    AutomationDelay(100);
     licz_htt=0;
     delay_funkc[34]=1;
     ResumptionReceiveDataFromWifi();
@@ -5363,7 +5394,7 @@ static int wifiTranslationPost(const char *frame)
                 continue;
             }
         }
-        HAL_Delay(2);
+        AutomationService(); HAL_Delay(2);
     }
     return 0;
 }
@@ -5552,7 +5583,7 @@ void modem_uart()
 	  {
 		 if(uartwifirst>(60*10))
 	     {
-		     if((email_enc==0)&&(email==0))
+		     if(!email_enc && !email && !http_wstrz && !wifiHttpPending())
 		     {
                  SendDataToModemWifi("AT\x0D\x0A");    delay_funkc[31]=1;  dbg3("\r\nSEND AT wifi ...");   uartwifirst=0;    ResumptionReceiveDataFromDebug();
 		     }
@@ -5570,7 +5601,7 @@ void modem_uart()
 	  if(email_enc==0){ if((wybor_bitowy&0x0080)>0) Mrug(3);  }
 
 
-	  if((wybor_bitowy&0x0400)>0)
+	  /* Sample sensors even while GSM is registering. */
 	  {
 		  ObslugaLicznikow();
 
@@ -5585,10 +5616,12 @@ void modem_uart()
     	 pokaz_ADC_eol();
 
 	     sprawdz_prog_temp();
+          AutomationService();
+      }
+      if(wybor_bitowy & 0x0400) {
 
 	     if((email_enc==0)&&(email==0)&&(delay_funkc[31]==0)&&(delay_funkc[32]==0)){    wyslij_zdarzenia();  }
 
-	     ObslugaTermostatu();
 	     WejsciaSMS();
 
 
@@ -5631,7 +5664,6 @@ void modem_uart()
 
 	 }
 
-	 if(RotacjaOnCzyOFF()==1) Rotacja();
 	 if(email_enc>0) goto omin_mmm2;
 
 	    if(start==1)
@@ -5642,7 +5674,7 @@ void modem_uart()
 	    	}
 	    	if(li_sms==1)
 	    	{
-	    	   li_sms=0;  InitUartGSM();  HAL_Delay(200);
+               li_sms=0;  InitUartGSM();  AutomationDelay(200);
 	    	   if((wysylka_sms>0)&&(wysylka_sms<10)){ wysylka_sms--; ObslugaSMS();  }
 	    	   else if(wysylka_sms==99){ delay_funkc[9]=1; }
 	    	}
@@ -5692,13 +5724,13 @@ void modem_uart()
 
   if(wsk_2s==2)  //co2sek
   {
+          for(i=0;i<_Size_te;i++) pokaz_DHT11(t_te[i]);
 	  if((wybor_bitowy&0x0400)>0)
 	  {
 	     /*for(i=0;i<_Size__s_gpio;i++)
 	     {
 		    pokaz_DHT11(i+1);
 	     }*/
-	     for(i=0;i<_Size_te;i++) pokaz_DHT11(t_te[i]);
 
 
 
@@ -5735,7 +5767,7 @@ void modem_uart()
   if(start==0)  //GSM ON/OFF
   {  if((wybor_bitowy&0x0020)==0){
 	 if(buf_rx[0]>0)
-     { HAL_Delay(100);
+     { AutomationDelay(100);
 	    if((wybor2_bitowy&0x0020)==0)
         {
 		   wybor2_bitowy|=0x0020;
@@ -5761,7 +5793,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 	  ResumptionReceiveDataFromGSM();
 	  dbg3("\r\nGSM:  MODEM:STARTUP");
 	  nr_kom=0;
-	  if(nr_kom==0){  nr_kom=__ATE0;  wpis_komend(nr_kom);  HAL_Delay(100);  dbg(at_send); delay_funkc[5]=1;  }
+	  if(nr_kom==0){  nr_kom=__ATE0;  wpis_komend(nr_kom);  AutomationDelay(100);  dbg(at_send); delay_funkc[5]=1;  }
   }
 #endif
 
@@ -5780,7 +5812,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 		start=0;
 		licz_start=0;
 
-	  if(nr_kom==0){  nr_kom=__ATE0;  wpis_komend(nr_kom);  HAL_Delay(100);  dbg(at_send); delay_funkc[5]=1;  }
+	  if(nr_kom==0){  nr_kom=__ATE0;  wpis_komend(nr_kom);  AutomationDelay(100);  dbg(at_send); delay_funkc[5]=1;  }
   }
 #endif
 
@@ -5797,7 +5829,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
   if(ptr=strstr(buf_rx,"+CMT:"))   //Recv SMS
   { if(li_sms==0)
     {
-	  HAL_Delay(300);
+	  AutomationDelay(300);
 	  dbg3(ptr);
 
 	/*  if(strstr(ptr,"ZGR"))  //+CDS: 49,5,"+48889691210",145,"17/06/27,08:33:50+08","17/06/27,08:33:53+08",0
@@ -5821,7 +5853,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 	  if(ptr1=strstr(buf_rx,"+CMGS:"))
 	  {
 		  ResumptionReceiveDataFromGSM();
-		  HAL_Delay(200);
+		  AutomationDelay(200);
 		  dbg3("\r\nkoniec SMS");
 		  if(li_sms>0) li_sms=0;
 		  if((wysylka_sms>0)&&(wysylka_sms<10))  ObslugaSMS();
@@ -5838,7 +5870,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
   }
   if(ptr=strstr(buf_rx,"+CDS:"))
   {
-	  HAL_Delay(50);     //Tu moze buc tez aktualizacja czasu
+	  AutomationDelay(50);     //Tu moze buc tez aktualizacja czasu
 	  dbg3(ptr+0);
 	 /* if(strstr(ptr,Const.s_Tel[0].tel0))  //+CDS: 49,5,"+48889691210",145,"17/06/27,08:33:50+08","17/06/27,08:33:53+08",0
 	  {
@@ -5865,7 +5897,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 
 	  if(ptr=strstr(buf_rx,"+CMGS:"))
 	  {
-		  HAL_Delay(200);
+		  AutomationDelay(200);
 		  dbg3("\r\nkoniec SMS");
 		  if(li_sms>0) li_sms=0;
 		  if((wysylka_sms>0)&&(wysylka_sms<10))  ObslugaSMS();
@@ -5879,7 +5911,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 		  ResumptionReceiveDataFromGSM();
 		  if((wysylka_sms>0)&&(wysylka_sms<10)){
 			    for(i=0;i<160;i++) buf_sms[i]=b_sms[160*(wysylka_sms-1)+i];   /*i_sms[wysylka_sms-1]=0;*/   }
-		  send_buf_sms();  HAL_Delay(500);
+		  send_buf_sms();  AutomationDelay(500);
 
 	  }
 
@@ -5890,7 +5922,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
   {
 	  licz_rst=0;
 	  gsm_flag=0;
-	  HAL_Delay(200);
+	  AutomationDelay(200);
       dbg3("\r\nGSM:  CSQ ");
 	  zasieg_gsm[0]= *(ptr+6);
 	  if(*(ptr+7)==',') zasieg_gsm[1]=' '; else zasieg_gsm[1]= *(ptr+7);
@@ -5921,7 +5953,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 	       }
 	       dbg3("\r\nGSM: SIM ERROR"); licz_brak_Sim++;   licz_cpin=0; nr_kom2=0;
 	 }
-	 else{ dbg3("\r\nERROR");  if(nr_kom==__cpin_wpis)  wpis_pin_licz++;   /* if(nr_kom==__cnum){  nr_kom++;  wpis_komend(nr_kom); HAL_Delay(2000); dbg(at_send); delay_funkc[5]=1; }*/  }
+	 else{ dbg3("\r\nERROR");  if(nr_kom==__cpin_wpis)  wpis_pin_licz++;   /* if(nr_kom==__cnum){  nr_kom++;  wpis_komend(nr_kom); AutomationDelay(2000); dbg(at_send); delay_funkc[5]=1; }*/  }
 	  if(li_sms>0)
 	  {
 		  li_sms=0;
@@ -5951,7 +5983,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
              lcd_tft("GSM: Pin  OK",ST7735_YELLOW);
           #endif
 
-	      dbg3("\r\nGSM:  +CPIN: READY");  nr_kom=__creg_pyta;  wpis_komend(nr_kom); HAL_Delay(2000); dbg(at_send); delay_funkc[5]=1;
+	      dbg3("\r\nGSM:  +CPIN: READY");  nr_kom=__creg_pyta;  wpis_komend(nr_kom); AutomationDelay(2000); dbg(at_send); delay_funkc[5]=1;
 	  }
 
   }
@@ -5968,7 +6000,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
   if(strstr(buf_rx,"+CPIN: SIM PIN"))
   {
 	  ResumptionReceiveDataFromGSM();
-	 if(nr_kom==__cpin_pyta){ nr_kom2=0;  dbg3("\r\nGSM:  +CPIN: SIM PIN");   nr_kom=__cpin_wpis;  wpis_komend(nr_kom); HAL_Delay(500);  dbg(at_send); delay_funkc[5]=1;  }
+	 if(nr_kom==__cpin_pyta){ nr_kom2=0;  dbg3("\r\nGSM:  +CPIN: SIM PIN");   nr_kom=__cpin_wpis;  wpis_komend(nr_kom); AutomationDelay(500);  dbg(at_send); delay_funkc[5]=1;  }
 
   }
   if(strstr(buf_rx,"+CREG: 0,0")||strstr(buf_rx,"+CREG: 0,2")||strstr(buf_rx,"+CREG: 0,3"))
@@ -6002,12 +6034,12 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
      #endif
 
 	  dbg3("\r\nGSM:  ZALOGOWANO  ");
-	  nr_kom=__cmgf_wpis;  wpis_komend(nr_kom);  HAL_Delay(300); dbg(at_send);  delay_funkc[5]=1;  }
+	  nr_kom=__cmgf_wpis;  wpis_komend(nr_kom);  AutomationDelay(300); dbg(at_send);  delay_funkc[5]=1;  }
 
   }
   if(strstr(buf_rx,"+COPS:"))
   {
-	  HAL_Delay(300); dbg3(buf_rx);
+	  AutomationDelay(300); dbg3(buf_rx);
 
      #ifdef _LCD_TFT
 	    i=0;
@@ -6018,18 +6050,18 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
      #endif
 
 	  ResumptionReceiveDataFromGSM();
-	  if(nr_kom==__cops_pyta){ nr_kom2=0;  nr_kom=__cnum;  wpis_komend(nr_kom);  HAL_Delay(500); dbg(at_send); delay_funkc[5]=1; }
+	  if(nr_kom==__cops_pyta){ nr_kom2=0;  nr_kom=__cnum;  wpis_komend(nr_kom);  AutomationDelay(500); dbg(at_send); delay_funkc[5]=1; }
 
   }
   if(strstr(buf_rx,"+CNUM:"))
   {
 	  ResumptionReceiveDataFromGSM();
-	  if(nr_kom==__cnum){ nr_kom2=0;  nr_kom=__csmp_wpis;  wpis_komend(nr_kom);  HAL_Delay(500); dbg(at_send);  delay_funkc[5]=1;  }
+	  if(nr_kom==__cnum){ nr_kom2=0;  nr_kom=__csmp_wpis;  wpis_komend(nr_kom);  AutomationDelay(500); dbg(at_send);  delay_funkc[5]=1;  }
 
   }
   if(ptr=strstr(buf_rx,"+CLIP:"))   // RING
   {
-	   HAL_Delay(1000);
+	   AutomationDelay(1000);
 	   dbg3(ptr);
 	   //sprintf(buf_p,Const.s_Tel[0].tel1);
 	   if(strstr(ptr,&Const.s_Tel[0].tel1[3])||\
@@ -6052,7 +6084,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
   }
   if(ptr=strstr(buf_rx,"+CMGS:"))
   {
-	  ResumptionReceiveDataFromGSM(); HAL_Delay(30);
+	  ResumptionReceiveDataFromGSM(); AutomationDelay(30);
 	  dbg3("\r\nkoniec SMS");
 	  if(li_sms>0) li_sms=0;
 	  if((wysylka_sms>0)&&(wysylka_sms<10)){  i_sms[wysylka_sms-1]=0;   ObslugaSMS();  }
@@ -6060,7 +6092,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 	  else{ for(i=0;i<160;i++) buf_sms[i]=0; }
 	  ekran_tymczasowy=2;   sms_reply_end=0;
 
-	  HAL_Delay(30);
+	  AutomationDelay(30);
 
   }
   if(ptr=strstr(buf_rx,"\x0D\x0A>"))   //>
@@ -6070,7 +6102,7 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 	     ResumptionReceiveDataFromGSM();
 	     if((wysylka_sms>0)&&(wysylka_sms<10)){
 		      for(i=0;i<160;i++) buf_sms[i]=b_sms[160*(wysylka_sms-1)+i];   /*i_sms[wysylka_sms-1]=0;*/   }
-	     send_buf_sms();  HAL_Delay(500);
+	     send_buf_sms();  AutomationDelay(500);
 	  }
 
   }
@@ -6079,36 +6111,36 @@ if((wybor_bitowy&0x0020)==0)  //GSM ON
 
 	  {
 
-	     HAL_Delay(600);
+	     AutomationDelay(600);
 	     ResumptionReceiveDataFromGSM();
 
   #ifdef _Neoway
-	           if(nr_kom==__ATE0)     { nr_kom2=0;  nr_kom=__cpin_pyta;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  ATE0 ");  delay_funkc[5]=1; }
-	   	  else if(nr_kom==__cpin_wpis){ nr_kom2=0;  nr_kom=__creg_pyta;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  PIN ");  delay_funkc[5]=1;}
-	   	  else if(nr_kom==__cmgf_wpis){  nr_kom2=0; nr_kom=__cnmi_wpis;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CMGF ");       delay_funkc[5]=1;}
-	   	  else if(nr_kom==__cnmi_wpis){  nr_kom2=0; nr_kom=__clip_wpis;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CNMI ");  delay_funkc[5]=1;}
-	   	  else if(nr_kom==__clip_wpis){  nr_kom2=0; nr_kom=__cops_pyta;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CLIP ");  delay_funkc[5]=1;}
-	   	  else if(nr_kom==__cnum)     {  nr_kom2=0; nr_kom=__csmp_wpis;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CNUM ");  delay_funkc[5]=1;}
-	   	  else if(nr_kom==__csmp_wpis){  nr_kom2=0; nr_kom=__cscs;     wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CSMP ");  delay_funkc[5]=1;}
-	   	  else if(nr_kom==__cscs)     {  nr_kom2=0; nr_kom=__cmgd_1;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CSCS ");  delay_funkc[5]=1;}
-	   	  else if(nr_kom==__cmgd_1)   {  nr_kom2=0; nr_kom=__cmgd_2;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD1 ");  delay_funkc[5]=1;}
-	   	  else if(nr_kom==__cmgd_2)   {  nr_kom2=0; nr_kom=__cmgd_3;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD2 ");  delay_funkc[5]=1;}
-	   	  else if(nr_kom==__cmgd_3)   {  nr_kom2=0; nr_kom=__csq;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD3 "); delay_funkc[5]=1; }
+	           if(nr_kom==__ATE0)     { nr_kom2=0;  nr_kom=__cpin_pyta;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  ATE0 ");  delay_funkc[5]=1; }
+          else if(nr_kom==__cpin_wpis){ nr_kom2=0;  nr_kom=__creg_pyta;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  PIN ");  delay_funkc[5]=1;}
+          else if(nr_kom==__cmgf_wpis){  nr_kom2=0; nr_kom=__cnmi_wpis;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CMGF ");       delay_funkc[5]=1;}
+          else if(nr_kom==__cnmi_wpis){  nr_kom2=0; nr_kom=__clip_wpis;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CNMI ");  delay_funkc[5]=1;}
+          else if(nr_kom==__clip_wpis){  nr_kom2=0; nr_kom=__cops_pyta;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CLIP ");  delay_funkc[5]=1;}
+          else if(nr_kom==__cnum)     {  nr_kom2=0; nr_kom=__csmp_wpis;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CNUM ");  delay_funkc[5]=1;}
+          else if(nr_kom==__csmp_wpis){  nr_kom2=0; nr_kom=__cscs;     wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CSMP ");  delay_funkc[5]=1;}
+          else if(nr_kom==__cscs)     {  nr_kom2=0; nr_kom=__cmgd_1;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CSCS ");  delay_funkc[5]=1;}
+          else if(nr_kom==__cmgd_1)   {  nr_kom2=0; nr_kom=__cmgd_2;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD1 ");  delay_funkc[5]=1;}
+          else if(nr_kom==__cmgd_2)   {  nr_kom2=0; nr_kom=__cmgd_3;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD2 ");  delay_funkc[5]=1;}
+          else if(nr_kom==__cmgd_3)   {  nr_kom2=0; nr_kom=__csq;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD3 "); delay_funkc[5]=1; }
 	   	  else if(nr_kom==__csq)      {  nr_kom2=0; nr_kom=100;   dbg3("\r\nGSM:  KONIEC_INIT ");  start=1;  licz_rst=0;  delay_funkc[5]=0;  delay_funkc[9]=1;  }
   #endif
 
   #ifdef _Fibocom
-       if(nr_kom==__ATE0)     { nr_kom2=0;  nr_kom=__cpin_pyta;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  ATE0 ");  delay_funkc[5]=1; }
-	  else if(nr_kom==__cpin_wpis){ nr_kom2=0;  nr_kom=__creg_pyta;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  PIN ");  delay_funkc[5]=1;}
-	  else if(nr_kom==__cmgf_wpis){  nr_kom2=0; nr_kom=__cnmi_wpis;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CMGF ");       delay_funkc[5]=1;}
-	  else if(nr_kom==__cnmi_wpis){  nr_kom2=0; nr_kom=__clip_wpis;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CNMI ");  delay_funkc[5]=1;}
-	  else if(nr_kom==__clip_wpis){  nr_kom2=0; nr_kom=__cops_pyta;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CLIP ");  delay_funkc[5]=1;}
-	  else if(nr_kom==__cnum)     {  nr_kom2=0; nr_kom=__csmp_wpis;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CNUM ");  delay_funkc[5]=1;}
-	  else if(nr_kom==__csmp_wpis){  nr_kom2=0; nr_kom=__cmgd_1;     wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CSMP ");  delay_funkc[5]=1;}
-	  else if(nr_kom==__cmgd_1)   {  nr_kom2=0; nr_kom=__cmgd_2;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD1 ");  delay_funkc[5]=1;}
-	  else if(nr_kom==__cmgd_2)   {  nr_kom2=0; nr_kom=__cmgd_3;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD2 ");  delay_funkc[5]=1;}
-	  else if(nr_kom==__cmgd_3)   {  nr_kom2=0; nr_kom=__cmgd_4;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD3 ");  delay_funkc[5]=1;}
-	  else if(nr_kom==__cmgd_4)   {  nr_kom2=0; nr_kom=__csq;  wpis_komend(nr_kom);  HAL_Delay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD4 "); delay_funkc[5]=1; }
+       if(nr_kom==__ATE0)     { nr_kom2=0;  nr_kom=__cpin_pyta;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  ATE0 ");  delay_funkc[5]=1; }
+	  else if(nr_kom==__cpin_wpis){ nr_kom2=0;  nr_kom=__creg_pyta;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  PIN ");  delay_funkc[5]=1;}
+	  else if(nr_kom==__cmgf_wpis){  nr_kom2=0; nr_kom=__cnmi_wpis;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CMGF ");       delay_funkc[5]=1;}
+	  else if(nr_kom==__cnmi_wpis){  nr_kom2=0; nr_kom=__clip_wpis;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CNMI ");  delay_funkc[5]=1;}
+	  else if(nr_kom==__clip_wpis){  nr_kom2=0; nr_kom=__cops_pyta;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CLIP ");  delay_funkc[5]=1;}
+	  else if(nr_kom==__cnum)     {  nr_kom2=0; nr_kom=__csmp_wpis;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CNUM ");  delay_funkc[5]=1;}
+	  else if(nr_kom==__csmp_wpis){  nr_kom2=0; nr_kom=__cmgd_1;     wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CSMP ");  delay_funkc[5]=1;}
+	  else if(nr_kom==__cmgd_1)   {  nr_kom2=0; nr_kom=__cmgd_2;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD1 ");  delay_funkc[5]=1;}
+	  else if(nr_kom==__cmgd_2)   {  nr_kom2=0; nr_kom=__cmgd_3;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD2 ");  delay_funkc[5]=1;}
+	  else if(nr_kom==__cmgd_3)   {  nr_kom2=0; nr_kom=__cmgd_4;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD3 ");  delay_funkc[5]=1;}
+	  else if(nr_kom==__cmgd_4)   {  nr_kom2=0; nr_kom=__csq;  wpis_komend(nr_kom);  AutomationDelay(100); dbg(at_send); dbg3("\r\nGSM:  CMGD4 "); delay_funkc[5]=1; }
 	  else if(nr_kom==__csq)      {  nr_kom2=0; nr_kom=100;   dbg3("\r\nGSM:  KONIEC_INIT ");  start=1;  licz_rst=0;  delay_funkc[5]=0;  delay_funkc[9]=1;  }
  #endif
 
@@ -6133,7 +6165,7 @@ OK
   {
 	  dbg3(&buf_rx2[0]);  dbg3("\r\nWysylam: AT+CIPSERVER=1,80 ");
 	  ResumptionReceiveDataFromWifi();  SendDataToModemWifi("AT+CIPSERVER=1,80\x0D\x0A");
-     licz_htt=20; HAL_Delay(1000);
+     licz_htt=20; AutomationDelay(1000);
 
 
   }
@@ -6142,6 +6174,10 @@ OK
    //AT+UART=115200,8,1,0,0
 
 if (wifiClockService()) return;
+/* A probe OK and an HTTP frame can share one UART receive. Do not clear
+   the frame while Ethernet owns the generator, even on a late AT reply. */
+if (!email && (licz_htt==20 || delay_funkc[31]) && strstr(buf_rx2,"\r\n+IPD,") &&
+    (delay_funkc[31] || wifiHttpPending())) goto dispatchWifiHttp;
 if(licz_htt<10000)
 {
 
@@ -6151,11 +6187,11 @@ if(licz_htt<10000)
   { if(email==0){
     if(espBootSeen(buf_rx2,it2))
     {
-           HAL_Delay(1000);
+           AutomationDelay(1000);
            dbg3("\r\nWIFI:  ATE0 ");
            ResumptionReceiveDataFromWifi();
 	       SendDataToModemWifi("ATE0\x0D\x0A");
-	       licz_htt=1;   delay_funkc[21]=0;  HAL_Delay(1000);
+	       licz_htt=1;   delay_funkc[21]=0;  AutomationDelay(1000);
 	       // licz_htt=0;
 		//}
 	 }}
@@ -6165,13 +6201,13 @@ if(licz_htt<10000)
 if(email==0){
   if(ptr=strstr(&buf_rx2[0],"+CIPDOMAIN:"))
   {
-	  HAL_Delay(100);
+	  AutomationDelay(100);
 	  dbg3(ptr);
 	  ResumptionReceiveDataFromWifi();
   }
   if(ptr=strstr(&buf_rx2[0],"+CIPSTAMAC:"))  //+CIPSTAMAC:"a0:20:a6:32:c2:76"
   {
-	  HAL_Delay(100);
+	  AutomationDelay(100);
       if(strlen(ptr)>=30 && ptr[29]=='"') {
           for(int octet=0;octet<6;++octet) {
               Const.s_Lan[0].eth[octet*2]=ptr[12+octet*3];
@@ -6183,7 +6219,7 @@ if(email==0){
   }
   if(ptr=strstr(&buf_rx2[0],"+CWLAP:"))
   {
-	  HAL_Delay(1000);
+	  AutomationDelay(1000);
 	  dbg3(ptr);
 	    // Network names are data, including any '%' characters.
         size_t n = strlen(buf_rx2);
@@ -6200,7 +6236,7 @@ if(email==0){
           ekran_bit&=~0x01;
 		  if(ptr=strstr(&buf_rx2[0],"+CIFSR:STAIP"))
 		  {
-			  HAL_Delay(200);
+			  AutomationDelay(200);
 			  if(!wifiIpField(ptr+12)) goto wifiStartServer;
 #ifndef _LCD_TFT
 	strcpy((char *)Const.s_Lan[0].ip, (char *)buf_p);
@@ -6216,14 +6252,14 @@ if(email==0){
 
               if(ptr=strstr(&buf_rx2[0],"+CIFSR:APIP"))
 			  {
-				  HAL_Delay(200);
+				  AutomationDelay(200);
 				  if(!wifiIpField(ptr+11)) goto wifiStartServer;
 
 	              sprintf(&buf_p[100],"Wifi: %s  AP",buf_p);
 		          lcd_tft(&buf_p[100],ST7735_WHITE);
 			  }
 	          HAL_IWDG_Refresh(&hiwdg);
-	          HAL_Delay(5000);
+	          AutomationDelay(5000);
 	          HAL_IWDG_Refresh(&hiwdg);
 
 #endif
@@ -6235,7 +6271,7 @@ if(email==0){
 		  }
 		  else if(ptr=strstr(&buf_rx2[0],"+CIFSR:APIP"))
 		  {
-			  HAL_Delay(200);
+			  AutomationDelay(200);
 			  if(!wifiIpField(ptr+11)) goto wifiStartServer;
 
 #ifndef _LCD_TFT
@@ -6246,7 +6282,7 @@ if(email==0){
 	sprintf(&buf_p[100],"Wifi: %s  AP",buf_p);
 	lcd_tft(&buf_p[100],ST7735_WHITE);
     HAL_IWDG_Refresh(&hiwdg);
-    HAL_Delay(3000);
+    AutomationDelay(3000);
     HAL_IWDG_Refresh(&hiwdg);
 #endif
 
@@ -6254,18 +6290,18 @@ if(email==0){
 		  }
 		  wifiStartServer:
           dbg3("\r\nWIFI:  ");
-		  HAL_Delay(100);
+		  AutomationDelay(100);
 		  dbg3(&buf_rx2[0]);
 		  sprintf(buf_p,"AT+CIPSERVER=1,%s\x0D\x0A",Const.s_Lan[0].port);  dbg3("\r\nWIFI:  ");  dbg3(buf_p);
 		  ResumptionReceiveDataFromWifi();  SendDataToModemWifi(buf_p);  wybor_bitowy|=0x8000;
 	     licz_htt=21;
-	     HAL_Delay(1000);
+	     AutomationDelay(1000);
   	     delay_funkc[8]=1;   delay_funkc[34]=0;
 
 	  }
 	  else
 	  {
-		  HAL_Delay(100);
+		  AutomationDelay(100);
 		  dbg3(&buf_rx2[0]);
 		  ResumptionReceiveDataFromWifi();
 	  }
@@ -6277,7 +6313,7 @@ if(email==0){
 
   if(ptr=strstr(&buf_rx2[0],"busy"))
   {
-	  HAL_Delay(100);
+	  AutomationDelay(100);
 	  dbg3(ptr);
 	  li_WifiCipsend[0]=1;
 	  ResumptionReceiveDataFromWifi();
@@ -6288,7 +6324,7 @@ if(email==0){
 	  {
 		  dbg3("\r\n__WIFI GOT IP_____Wysylam: AT+CIFSR ");
 		  ResumptionReceiveDataFromWifi();  SendDataToModemWifi("AT+CIFSR\x0D\x0A");
-		  licz_htt=5;  HAL_Delay(2000);
+		  licz_htt=5;  AutomationDelay(2000);
 	  }
   }*/
   if((strstr(buf_rx2,"\r\nOK"))||(strstr(buf_rx2,"no change")))
@@ -6308,7 +6344,7 @@ if(email==0){
   	     //SendDataToModemWifi("AT+CIPAP=\"192.168.5.1\", \"192.168.5.1\", \"255.255.255.0\"\x0D\x0A");
   	     sprintf(buf_p,"AT+CIPSTA_CUR=\"%s\",\"%s\",\"%s\"\x0D\x0A",Const.s_Lan[0].ip, Const.s_Lan[0].br, Const.s_Lan[0].mask);
   	   	 SendDataToModemWifi(buf_p);  dbg3(buf_p);
-  	     licz_htt=2;  HAL_Delay(1000);
+         licz_htt=2;  AutomationDelay(1000);
   	  }
 	  else if(licz_htt==68)
   	  {
@@ -6352,19 +6388,19 @@ if(email==0){
   	   }
   		dbg3(&buf_rx2[_Size_BufWifi]);
   		  SendDataToModemWifi(&buf_rx2[_Size_BufWifi]);
-  	     licz_htt=68;  HAL_Delay(1000);
+         licz_htt=68;  AutomationDelay(1000);
   	  }
 	  else if(licz_htt==99)
   	  {  dbg3("\r\n___OK___ Wysylam:  AT+CWDHCP_CUR=1,0 ");
 
   	     ResumptionReceiveDataFromWifi();
   	     SendDataToModemWifi("AT+CWDHCP_CUR=1,0\x0D\x0A");
-  	     licz_htt=69;  HAL_Delay(1000);
+         licz_htt=69;  AutomationDelay(1000);
   	  }
 	  else if(licz_htt==70)
   	  {  dbg3("\r\n___OK___ Wysylam: AT+CWLAPOPT=1,23 ");
   	     ResumptionReceiveDataFromWifi(); SendDataToModemWifi("AT+CWLAPOPT=1,23\x0D\x0A");
-  	     licz_htt=68;  HAL_Delay(1000);
+         licz_htt=68;  AutomationDelay(1000);
   	  }
 	  else if(licz_htt==1)
   	  {  dbg3("\r\nWIFI:  CWMODE ");
@@ -6372,7 +6408,7 @@ if(email==0){
 	          if((Const.s_Lan[0].param&0x0C)==0x0C){ licz_htt=67;  SendDataToModemWifi("AT+CWMODE=3\x0D\x0A"); }  //SoftAP+Station mode
 	     else if((Const.s_Lan[0].param&0x0C)==0x04){ licz_htt=67;  SendDataToModemWifi("AT+CWMODE=1\x0D\x0A");}  //Station mode
 	     else if((Const.s_Lan[0].param&0x0C)==0x08){ licz_htt=67;  SendDataToModemWifi("AT+CWMODE=2\x0D\x0A");}  //SoftAP mode
-  	       HAL_Delay(1000);
+           AutomationDelay(1000);
   	  }
   	  else if(licz_htt==2)
   	  {  dbg3("\r\nWIFI:  CIPMUX");
@@ -6381,7 +6417,7 @@ if(email==0){
 
 
 
-  	     HAL_Delay(1000);
+         AutomationDelay(1000);
   	  }
   	  else if(licz_htt==3)
   	  {
@@ -6403,14 +6439,14 @@ if(email==0){
   	    // SendDataToModemWifi("AT+CWJAP_CUR=\"NETGEAR\",\"123456789abc\"\x0D\x0A");
   	    // SendDataToModemWifi("AT+CWJAP_CUR=\"Internet Domowy-0F7280\",\"niewiemjakiehaslo1234567890\"\x0D\x0A");
   	    // SendDataToModemWifi("AT+CWJAP_CUR=\"PLAY INTERNET 4G LTE-0477\",\"LAJE1YDNJ5M\"\x0D\x0A");
-  	     licz_htt=4;  HAL_Delay(1000);
+         licz_htt=4;  AutomationDelay(1000);
   	     delay_funkc[4]=1;
   	  }
   	  else if(licz_htt==4)
   	  {  dbg3("\r\nWIFI:  CIFSR");
   	     ResumptionReceiveDataFromWifi();
   	           licz_htt=5;  SendDataToModemWifi("AT+CIFSR\x0D\x0A");
-  	       HAL_Delay(2000);
+           AutomationDelay(2000);
   	     delay_funkc[4]=0;
   	  }
   	  else if(licz_htt==50)
@@ -6434,7 +6470,7 @@ if(email==0){
   	  {   ResumptionReceiveDataFromWifi();
   		  SendDataToModemWifi("AT+CIPSERVER=0\x0D\x0A");   dbg3("\r\nAT+CIPSERVER=0 ");
   		  delay_funkc[3]=1;
-  		  HAL_Delay(500);
+          AutomationDelay(500);
   	     licz_htt=7002;
   	  }
   	  else if(licz_htt==7002)
@@ -6442,7 +6478,7 @@ if(email==0){
   	      sprintf(buf_p,"AT+CIPSERVER=1,%s\x0D\x0A",Const.s_Lan[0].port);
   	      SendDataToModemWifi(buf_p);     dbg3(buf_p);
   	      delay_funkc[3]=0;
-  	      HAL_Delay(500);
+          AutomationDelay(500);
   	      licz_htt=20;
   	  }
   	  else if(licz_htt==7003)
@@ -6452,13 +6488,13 @@ if(email==0){
 	   	     sprintf(buf_p,"AT+CIPSTA_CUR=\"%s\",\"%s\",\"%s\"\x0D\x0A",Const.s_Lan[0].ip, Const.s_Lan[0].br, Const.s_Lan[0].mask);
 	   	   	 SendDataToModemWifi(buf_p);   dbg3(buf_p);
 	   	     licz_htt=7001;
-	   	     HAL_Delay(500);
+             AutomationDelay(500);
 	  }
 	  else if(licz_htt==7004)
   	  {
          ResumptionReceiveDataFromWifi();
   	     SendDataToModemWifi("AT+CWDHCP_CUR=1,1\x0D\x0A");  dbg3("AT+CWDHCP_CUR=1,1\r\n");
-  	     licz_htt=7001;  HAL_Delay(500);
+         licz_htt=7001;  AutomationDelay(500);
   	  }
 	  else if(licz_htt==21)
   	  {
@@ -6471,7 +6507,7 @@ if(email==0){
 	lcd_tft(buf_p,ST7735_WHITE);
     if(wifiLcdRestartUntil) wifiLcdRestartUntil=HAL_GetTick()+3000u;
 #endif
-  	     licz_htt=20;  HAL_Delay(500);
+         licz_htt=20;  AutomationDelay(500);
   	     wybor_bitowy|=0x0080; //zacznij mrugac
   	  }
 
@@ -6510,7 +6546,7 @@ if(email==0){
   }
   if(ptr=strstr(buf_rx2,"+CWSAP"))
   {
-	  HAL_Delay(100);
+	  AutomationDelay(100);
 	  dbg3(ptr);
 
 	   ResumptionReceiveDataFromWifi();
@@ -6518,6 +6554,7 @@ if(email==0){
 }
  // if(strstr(buf_rx2,"CLOSED")){  dbg3("__...0,CLOSED__"); licz_htt=20;  li_WifiCipsend[1]=0; ResumptionReceiveDataFromWifi(); }
 
+dispatchWifiHttp:
   if(ptr=strstr(buf_rx2,"\r\n+IPD,"))
   {
      // Ethernet and ESP use the same page generator and fragment cursors.
@@ -6538,7 +6575,7 @@ if(email==0){
         for(int wait=0; wait<(irGet ? 120 : 50) && !strstr(ptr, "\r\n\r\n"); ++wait)
         {
             if(!irGet && strstr(ptr, " HTTP/1.1\r\n") && strlen(ptr)<50) break;
-            HAL_Delay(2);
+            AutomationService(); HAL_Delay(2);
         }
         delay_funkc[31]=0;    //Test wifi komend¹ AT  czy ok
 
@@ -6879,7 +6916,7 @@ if(email==0){
       if(strstr(buf_rx3,"clts"))   //dbg
       {
     	  sprintf(buf_p,"AT+CLTS=1\x0D");   // synchronizacka czasu z siecie GSM
-    	  dbg(buf_p); HAL_Delay(2000);
+          dbg(buf_p); AutomationDelay(2000);
     	  dbg3(buf_rx); ResumptionReceiveDataFromGSM();
            	  ResumptionReceiveDataFromDebug();
 
@@ -7178,7 +7215,7 @@ if(email==0){
       {
     	  dbg3("\r\nAA ");
     	 // sprintf(buf_p,"AT+CIPSERVER=1,%s\x0D\x0A",Const.s_Lan[0].port);  HAL_Delay(200); dbg3(buf_rx2);  ResumptionReceiveDataFromWifi();
-    	 	 SendDataToModemWifi("AT+CIPSTATUS\x0D\x0A");   HAL_Delay(200); dbg3(buf_rx2);  ResumptionReceiveDataFromWifi();
+             SendDataToModemWifi("AT+CIPSTATUS\x0D\x0A");   AutomationDelay(200); dbg3(buf_rx2);  ResumptionReceiveDataFromWifi();
     	  ResumptionReceiveDataFromDebug();
       }
       if(strstr(buf_rx3,"33"))
@@ -7287,21 +7324,21 @@ void Reset_Modemu(void)
 
 #ifdef _Neoway
 	TM_GPIO_SetPinAsOutput__();  //EMERGOFF
-	 HAL_Delay(4000);
+	 AutomationDelay(4000);
 
 	  TM_GPIO_SetPinAsInput__();  //EMERGOFF
 
-	  HAL_Delay(1000);
+	  AutomationDelay(1000);
 
 	  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_RESET);
-	  HAL_Delay(500);
+	  AutomationDelay(500);
 	  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_11, GPIO_PIN_SET);
-	  HAL_Delay(500);
+	  AutomationDelay(500);
 #endif
 
 #ifdef _Fibocom
 	  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, GPIO_PIN_SET);
-	  HAL_Delay(5000);
+	  AutomationDelay(5000);
 	  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_12, GPIO_PIN_RESET);
 #endif
 

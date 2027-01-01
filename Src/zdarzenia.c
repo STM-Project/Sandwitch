@@ -292,13 +292,17 @@ int OdczytRejTempSmtpWifi(int *pp)
 
 void ZapisZdarzenia(char TypZda, int RodzZda, int NrZda)
 {
+   /* Keep HTTP payloads intact during automation. Longest record is rotation. */
+   static uint8_t eventLine[64 + 10 * _Size_wy];
+   uint8_t stamp[7];
+   int i;
    int p,itx,ss;   itx=0;
 
-    PobierzCzas(buf_p);
+    PobierzCzas(stamp);
     if(TypZda==_ZdaTempWilg || TypZda==_ZdaWeZwRo)
-        queueMailEvent(TypZda,RodzZda,NrZda,buf_p);
-	sprintf(&buf_TME[itx],"\r\n%c%02d.%02d.%02d %02d:%02d:%02d - ",TypZda,buf_p[0],buf_p[1],buf_p[2],buf_p[4],buf_p[5],buf_p[6]);
-	itx+=strlen(&buf_TME[itx]);
+        queueMailEvent(TypZda,RodzZda,NrZda,stamp);
+	sprintf(&eventLine[itx],"\r\n%c%02d.%02d.%02d %02d:%02d:%02d - ",TypZda,stamp[0],stamp[1],stamp[2],stamp[4],stamp[5],stamp[6]);
+	itx+=strlen(&eventLine[itx]);
 
 	    p=NrZda;
 /*#ifdef _LoRa
@@ -340,7 +344,7 @@ void ZapisZdarzenia(char TypZda, int RodzZda, int NrZda)
 
 //######## -- Restart Ukladu  -- #######################################
 
-	    if(RodzZda==_PogrUrzytk) sprintf(&buf_TME[itx],"Uruchamiam Program Uzytkownika");
+	    if(RodzZda==_PogrUrzytk) sprintf(&eventLine[itx],"Uruchamiam Program Uzytkownika");
 
 
 //######## -- Temperatura Wilgotnosc  -- #######################################
@@ -349,84 +353,84 @@ void ZapisZdarzenia(char TypZda, int RodzZda, int NrZda)
 	    {
 	    	if(Const.s_GPIO[  Const.s_Czujki[p].addr_DS[8]-1  ].val==3) wartTemp_odwrotnie_Pt(&buf_p[20],Const.s_Czujki[p].prog_max1 );
 	    	else                                                        wartTemp_odwrotnie(   &buf_p[20],Const.s_Czujki[p].prog_max1 );
-	    	sprintf(&buf_TME[itx],"%s POWYZEJ %s",Const.s_Czujki[p].nazwa, &buf_p[20]);
+            sprintf(&eventLine[itx],"%s POWYZEJ %s",Const.s_Czujki[p].nazwa, &buf_p[20]);
 	    }
 		else if(RodzZda==_TempPowPmax2)
 	    {
 	    	if(Const.s_GPIO[  Const.s_Czujki[p].addr_DS[8]-1  ].val==3) wartTemp_odwrotnie_Pt(&buf_p[20],Const.s_Czujki[p].prog_max2 );
 	    	else                                                        wartTemp_odwrotnie(   &buf_p[20],Const.s_Czujki[p].prog_max2 );
-	    	sprintf(&buf_TME[itx],"%s POWYZEJ %s",Const.s_Czujki[p].nazwa, &buf_p[20]);
+            sprintf(&eventLine[itx],"%s POWYZEJ %s",Const.s_Czujki[p].nazwa, &buf_p[20]);
 	    }
 
 		else if(RodzZda==_TempNorm1)
 	    {
 	    	if(Const.s_GPIO[  Const.s_Czujki[p].addr_DS[8]-1  ].val==3){ wartTemp_odwrotnie_Pt(&buf_p[20],Const.s_Czujki[p].prog_max1 ); wartTemp_odwrotnie_Pt(&buf_p[40],Const.s_Czujki[p].prog_min1 ); }
 	    	else                                                       { wartTemp_odwrotnie(   &buf_p[20],Const.s_Czujki[p].prog_max1 ); wartTemp_odwrotnie(   &buf_p[40],Const.s_Czujki[p].prog_min1 ); }
-	    	sprintf(&buf_TME[itx],"%s pomiedzy %s i %s",Const.s_Czujki[p].nazwa, &buf_p[20],&buf_p[40]);
+            sprintf(&eventLine[itx],"%s pomiedzy %s i %s",Const.s_Czujki[p].nazwa, &buf_p[20],&buf_p[40]);
 	    }
 		else if(RodzZda==_TempNorm2)
 	    {
 	    	if(Const.s_GPIO[  Const.s_Czujki[p].addr_DS[8]-1  ].val==3){ wartTemp_odwrotnie_Pt(&buf_p[20],Const.s_Czujki[p].prog_max2 ); wartTemp_odwrotnie_Pt(&buf_p[40],Const.s_Czujki[p].prog_min2 ); }
 	    	else                                                       { wartTemp_odwrotnie(   &buf_p[20],Const.s_Czujki[p].prog_max2 ); wartTemp_odwrotnie(   &buf_p[40],Const.s_Czujki[p].prog_min2 ); }
-	    	sprintf(&buf_TME[itx],"%s pomiedzy %s i %s",Const.s_Czujki[p].nazwa, &buf_p[20],&buf_p[40]);
+            sprintf(&eventLine[itx],"%s pomiedzy %s i %s",Const.s_Czujki[p].nazwa, &buf_p[20],&buf_p[40]);
 	    }
 
 	    else if(RodzZda==_TempPonPmin1)
 	    {
 	    	if(Const.s_GPIO[  Const.s_Czujki[p].addr_DS[8]-1  ].val==3) wartTemp_odwrotnie_Pt(&buf_p[20],Const.s_Czujki[p].prog_min1 );
 	    	else                                                        wartTemp_odwrotnie(   &buf_p[20],Const.s_Czujki[p].prog_min1 );
-	    	sprintf(&buf_TME[itx],"%s PONIZEJ %s",Const.s_Czujki[p].nazwa, &buf_p[20]);
+            sprintf(&eventLine[itx],"%s PONIZEJ %s",Const.s_Czujki[p].nazwa, &buf_p[20]);
 	    }
 		else if(RodzZda==_TempPonPmin2)
 	    {
 	    	if(Const.s_GPIO[  Const.s_Czujki[p].addr_DS[8]-1  ].val==3) wartTemp_odwrotnie_Pt(&buf_p[20],Const.s_Czujki[p].prog_min2 );
 	    	else                                                        wartTemp_odwrotnie(   &buf_p[20],Const.s_Czujki[p].prog_min2 );
-	    	sprintf(&buf_TME[itx],"%s PONIZEJ %s",Const.s_Czujki[p].nazwa, &buf_p[20]);
+            sprintf(&eventLine[itx],"%s PONIZEJ %s",Const.s_Czujki[p].nazwa, &buf_p[20]);
 	    }
 
 //######## -- Wejscia WE  -- #######################################
 
-	    else if(RodzZda==_WeZwa) sprintf(&buf_TME[itx],"%s %s",Const.s_WE[p].nazwa, Const.s_WE[p].nazwa_zw);
-		else if(RodzZda==_WeRoz) sprintf(&buf_TME[itx],"%s %s",Const.s_WE[p].nazwa, Const.s_WE[p].nazwa_ro);
-		else if(RodzZda==_WeUsz) sprintf(&buf_TME[itx],"%s %s",Const.s_WE[p].nazwa, Const.s_WE[p].nazwa_uszk);
+	    else if(RodzZda==_WeZwa) sprintf(&eventLine[itx],"%s %s",Const.s_WE[p].nazwa, Const.s_WE[p].nazwa_zw);
+		else if(RodzZda==_WeRoz) sprintf(&eventLine[itx],"%s %s",Const.s_WE[p].nazwa, Const.s_WE[p].nazwa_ro);
+		else if(RodzZda==_WeUsz) sprintf(&eventLine[itx],"%s %s",Const.s_WE[p].nazwa, Const.s_WE[p].nazwa_uszk);
 
 //######## -- Termostat  -- #######################################
 
-	   else if(RodzZda==_TermON)  sprintf(&buf_TME[itx],"Termostat: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
-	   else if(RodzZda==_TermOFF) sprintf(&buf_TME[itx],"Termostat: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
+	   else if(RodzZda==_TermON)  sprintf(&eventLine[itx],"Termostat: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
+	   else if(RodzZda==_TermOFF) sprintf(&eventLine[itx],"Termostat: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
 
 
 //######## -- WEPK  -- #######################################
 
-       else if(RodzZda==_WEPKON)  sprintf(&buf_TME[itx],"WE-PK: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
-	   else if(RodzZda==_WEPKOFF) sprintf(&buf_TME[itx],"WE-PK: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
+       else if(RodzZda==_WEPKON)  sprintf(&eventLine[itx],"WE-PK: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
+	   else if(RodzZda==_WEPKOFF) sprintf(&eventLine[itx],"WE-PK: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
 
 
 //######## -- Timer  -- #######################################
 
-	   else if(RodzZda==_TimON)  sprintf(&buf_TME[itx],"Timer: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
-	   else if(RodzZda==_TimOFF) sprintf(&buf_TME[itx],"Timer: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
+	   else if(RodzZda==_TimON)  sprintf(&eventLine[itx],"Timer: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
+	   else if(RodzZda==_TimOFF) sprintf(&eventLine[itx],"Timer: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
 
  //######## -- PK WWW  -- #######################################
 
-	   else if(RodzZda==_PKon)  sprintf(&buf_TME[itx],"WY str WWW: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
-	   else if(RodzZda==_PKoff) sprintf(&buf_TME[itx],"WY str WWW: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
+	   else if(RodzZda==_PKon)  sprintf(&eventLine[itx],"WY str WWW: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
+	   else if(RodzZda==_PKoff) sprintf(&eventLine[itx],"WY str WWW: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
 
 	    //######## -- PK SMS  -- #######################################
 
-	   	   else if(RodzZda==_PKsmson)  sprintf(&buf_TME[itx],"WY sms: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
-	   	   else if(RodzZda==_PKsmsoff) sprintf(&buf_TME[itx],"WY sms: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
+           else if(RodzZda==_PKsmson)  sprintf(&eventLine[itx],"WY sms: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_on);
+           else if(RodzZda==_PKsmsoff) sprintf(&eventLine[itx],"WY sms: %s %s",Const.s_PK[p].nazwa, Const.s_PK[p].nazwa_of);
 
 
   //######## -- Rotacja  -- #######################################
 
        else if((RodzZda==_RotKon)||(RodzZda==_AllPkOn)||(RodzZda==_AllPkOf))
 	   {
-	       	   if(RodzZda==_RotKon) sprintf(&buf_TME[itx],"Rot: ");
-	       	   if(RodzZda==_AllPkOn) sprintf(&buf_TME[itx],"Rot Alarm: ");
-	       	   if(RodzZda==_AllPkOf) sprintf(&buf_TME[itx],"Rot OFF: ");
+               if(RodzZda==_RotKon) sprintf(&eventLine[itx],"Rot: ");
+               if(RodzZda==_AllPkOn) sprintf(&eventLine[itx],"Rot Alarm: ");
+               if(RodzZda==_AllPkOf) sprintf(&eventLine[itx],"Rot OFF: ");
 
-	       	   itx+=strlen(&buf_TME[itx]);
+               itx+=strlen(&eventLine[itx]);
 
 	   	        for(i=0;i<_Size_wy;i++)
 	      		    {
@@ -440,37 +444,37 @@ void ZapisZdarzenia(char TypZda, int RodzZda, int NrZda)
 
 	   	        	if(Const.s_GPIO[t_wy[i]-1].val==0)    //PK
 	      			    {
-	      			    	if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0)  sprintf(&buf_TME[itx],"PK%d:on   ",t_wy[i]);
-	      			    	else                                             sprintf(&buf_TME[itx],"PK%d:off  ",t_wy[i]);
+                            if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0)  sprintf(&eventLine[itx],"PK%d:on   ",t_wy[i]);
+                            else                                             sprintf(&eventLine[itx],"PK%d:off  ",t_wy[i]);
 	      			    }
 	      			    else  if(Const.s_GPIO[t_wy[i]-1].val==8)  //IR
 	      			    {
-	      			    	if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0)  sprintf(&buf_TME[itx],"IR%d:on   ",t_wy[i]);
-	      			    	else                                             sprintf(&buf_TME[itx],"IR%d:off  ",t_wy[i]);
+                            if((Const.s_WY[i/16].val&(1<<(i-16*(i/16))))>0)  sprintf(&eventLine[itx],"IR%d:on   ",t_wy[i]);
+                            else                                             sprintf(&eventLine[itx],"IR%d:off  ",t_wy[i]);
 	      			    }
-	      			    itx+=strlen(&buf_TME[itx]);
+                        itx+=strlen(&eventLine[itx]);
 	      		    }
 	    }
 
 
     //######## -- Test -- #######################################
 
-	   else if(RodzZda==_Esp1)  sprintf(&buf_TME[itx],"ESP NIE ODPOWIADA 111 !!!");
-	   else if(RodzZda==_Esp2)  sprintf(&buf_TME[itx],"ESP NIE ODPOWIADA 222 !!!");
+	   else if(RodzZda==_Esp1)  sprintf(&eventLine[itx],"ESP NIE ODPOWIADA 111 !!!");
+	   else if(RodzZda==_Esp2)  sprintf(&eventLine[itx],"ESP NIE ODPOWIADA 222 !!!");
 
 
 
   //######## --    LoRa  -- #######################################
 	//DS-5 "Strumyk"    =>   DS5-portiernia    DS22-pokój(rzekomo 2 lory ale bedzie jedna)    DS23-sekretariat
 /*#ifdef _LoRa
-       else if(RodzZda==_LoZasBrak)  sprintf(&buf_TME[itx],"DS-%d%s%s:  BRAK ZASIEGU",p,&buf_p[100],&buf_p[150]);
-       else if(RodzZda==_LoAlarm1){  if(NrZda==21) sprintf(&buf_TME[itx],"DS-%d%s%s:  ALARM WLAMANIOWY",p,&buf_p[100],&buf_p[150]);  else sprintf(&buf_TME[itx],"DS-%d%s%s:  ALARM I st.",p,&buf_p[100],&buf_p[150]);   }
-       else if(RodzZda==_LoAlarm2)   sprintf(&buf_TME[itx],"DS-%d%s%s:  ALARM II st.",p,&buf_p[100],&buf_p[150]);
-       else if(RodzZda==_LoNapad){    if(NrZda==23) sprintf(&buf_TME[itx],"DS-%d%s%s:  NAPAD",p,&buf_p[100],&buf_p[150]);  else sprintf(&buf_TME[itx],"DS-%d%s%s:  NAPAD",p,&buf_p[100],&buf_p[150]);   }
-       else if(RodzZda==_LoAlarm1o){   if(NrZda==21) sprintf(&buf_TME[itx],"DS-%d%s%s:  alarm wlamaniowy odwolany",p,&buf_p[100],&buf_p[150]);  else sprintf(&buf_TME[itx],"DS-%d%s%s:  alarm I st. odwolany",p,&buf_p[100],&buf_p[150]);   }
-       else if(RodzZda==_LoAlarm2o)   sprintf(&buf_TME[itx],"DS-%d%s%s:  alarm II st. odwolany",p,&buf_p[100],&buf_p[150]);
-       else if(RodzZda==_LoNapado){   if(NrZda==23) sprintf(&buf_TME[itx],"DS-%d%s%s:  napad odwolany",p,&buf_p[100],&buf_p[150]);  else sprintf(&buf_TME[itx],"DS-%d%s%s:  napad odwolany",p,&buf_p[100],&buf_p[150]);   }
-       else if(RodzZda==_LoObiektOdw)  sprintf(&buf_TME[itx],"DS-%d%s%s:  Manualne odwolanie alarmu",p,&buf_p[100],&buf_p[150]);
+       else if(RodzZda==_LoZasBrak)  sprintf(&eventLine[itx],"DS-%d%s%s:  BRAK ZASIEGU",p,&buf_p[100],&buf_p[150]);
+       else if(RodzZda==_LoAlarm1){  if(NrZda==21) sprintf(&eventLine[itx],"DS-%d%s%s:  ALARM WLAMANIOWY",p,&buf_p[100],&buf_p[150]);  else sprintf(&eventLine[itx],"DS-%d%s%s:  ALARM I st.",p,&buf_p[100],&buf_p[150]);   }
+       else if(RodzZda==_LoAlarm2)   sprintf(&eventLine[itx],"DS-%d%s%s:  ALARM II st.",p,&buf_p[100],&buf_p[150]);
+       else if(RodzZda==_LoNapad){    if(NrZda==23) sprintf(&eventLine[itx],"DS-%d%s%s:  NAPAD",p,&buf_p[100],&buf_p[150]);  else sprintf(&eventLine[itx],"DS-%d%s%s:  NAPAD",p,&buf_p[100],&buf_p[150]);   }
+       else if(RodzZda==_LoAlarm1o){   if(NrZda==21) sprintf(&eventLine[itx],"DS-%d%s%s:  alarm wlamaniowy odwolany",p,&buf_p[100],&buf_p[150]);  else sprintf(&eventLine[itx],"DS-%d%s%s:  alarm I st. odwolany",p,&buf_p[100],&buf_p[150]);   }
+       else if(RodzZda==_LoAlarm2o)   sprintf(&eventLine[itx],"DS-%d%s%s:  alarm II st. odwolany",p,&buf_p[100],&buf_p[150]);
+       else if(RodzZda==_LoNapado){   if(NrZda==23) sprintf(&eventLine[itx],"DS-%d%s%s:  napad odwolany",p,&buf_p[100],&buf_p[150]);  else sprintf(&eventLine[itx],"DS-%d%s%s:  napad odwolany",p,&buf_p[100],&buf_p[150]);   }
+       else if(RodzZda==_LoObiektOdw)  sprintf(&eventLine[itx],"DS-%d%s%s:  Manualne odwolanie alarmu",p,&buf_p[100],&buf_p[150]);
 #endif
 
 */
@@ -482,8 +486,8 @@ void ZapisZdarzenia(char TypZda, int RodzZda, int NrZda)
 
 
 
-	    itx+=strlen(&buf_TME[itx]);
-	    ZapiszFlash_2_Zewn(&adr_flash_2,buf_TME, itx);     IteracjaFlash_2_ZewnZapis(adr_flash_2);
+	    itx+=strlen(&eventLine[itx]);
+	    ZapiszFlash_2_Zewn(&adr_flash_2,eventLine, itx);     IteracjaFlash_2_ZewnZapis(adr_flash_2);
 
       // dbg3("\r\n");    dbg3(&buf_rx2[_Size_BufWifi]);  dbg3("   ");
 

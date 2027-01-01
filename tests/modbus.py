@@ -17,6 +17,7 @@ code = r'''
 unsigned short PORT;
 #include <arpa/inet.h>
 #include <stdio.h>
+static char buf_TME[1000];
 #include <string.h>
 #define FLASH_PAGE_SIZE 2048
 ''' + part('Inc/gpio.h','#define __Port_Ogoln_1 ', '#define P1_ogoln__0') + part(

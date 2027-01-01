@@ -10,6 +10,10 @@
 
 #include "define.h"
 #include "stm32f1xx_hal.h"
+void PobierzCzas(uint8_t *buf);
+int podaj_dzien(int rok, int mies, int dzien);
+void AutomationService(void);
+void AutomationDelay(uint32_t ms);
 
 int IloscCzujnikow(void);
 void Wprowaz_Jedno_Temp(char port);

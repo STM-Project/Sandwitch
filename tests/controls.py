@@ -52,6 +52,14 @@ struct {
 } Var;
 static int writes, calls, events, last, wybor_bitowy;
 static uint8_t buf_p[255], clockData[7], delay_funkc[37], buf_sms[160];
+static char buf_rx2[64], HttpPort='1';
+static uint32_t tick, startTick;
+static uint32_t HAL_GetTick(void){return tick;}
+static void HAL_Delay(unsigned ms){
+    tick += ms+1;
+    clockData[6]=(tick-startTick)/1000;
+    if(tick-startTick>=4800) strcpy(buf_rx2,"SEND OK\r\n+IPD,2,3:GET");
+}
 static int messages;
 static char tel_nr[16];
 static void send_SMS(char *tel) {
@@ -139,7 +147,7 @@ static void testTimers(void) {
     for(int i=0; i<_Size_wy; i++) {
         clear();
         Const.s_GPIO[t_wy[i]-1].val = 10;
-        Const.s_Tim[i] = (struct s_timer){3601,3603,3605,3607,3602,3604,3606,3608,1};
+        Const.s_Tim[i] = (struct s_timer){3601,3603,3605,3607,3602,3604,3606,3608,129};
         clockData[4]=1;
         clockData[6]=1;
         ObslugaTimer(); // unset date
@@ -161,10 +169,10 @@ static void testTimerRecovery(void) {
     clear();
     Const.s_GPIO[t_wy[0]-1].val=10;
     struct s_timer *timer=&Const.s_Tim[0];
-    *timer=(struct s_timer){.godzON1=23*3600,.godzOF1=3600,.akt=1};
+    *timer=(struct s_timer){.godzON1=23*3600,.godzOF1=3600,.akt=129};
     assert(timerState(timer,1,23*3600+2));
     assert(timerState(timer,2,3600+2)); // Tuesday is not enabled.
-    timer->akt=3;
+    timer->akt=131;
     assert(timerState(timer,2,1800));
     assert(!timerState(timer,2,3602));
     assert(!timerState(timer,0,1800));
@@ -187,9 +195,9 @@ static void testTimerRecovery(void) {
     assert(smsTimerParse("ON1: 15:99","ON1:")==-1);
 }
 
-static void testThermostats(void) {
+static void testThermostats(int i) {
     clear();
-    const int i=5, m=t_wy[i]-1;
+    const int m=t_wy[i]-1;
     Const.s_GPIO[m].val=11;
     Const.s_Term[i]=(struct s_termostat){.prog=220,.hist=10};
     Const.s_Czujki[0].addr_DS[8]=5;
@@ -221,8 +229,10 @@ static void testThermostats(void) {
     assert(!Var.delay_termost[i] && calls==2);
     Var.value[second]=230;
     ObslugaTermostatu();
+    tick+=1999;
     ObslugaTermostatu();
     assert(calls==2);
+    tick++;
     ObslugaTermostatu();
     assert(calls==3 && events==3 && Const.s_WY[0].val==(1<<i));
     Var.value[second]=210;
@@ -231,6 +241,38 @@ static void testThermostats(void) {
     ObslugaTermostatu();
     ObslugaTermostatu();
     assert(calls==3 && Const.s_WY[0].val==(1<<i));
+}
+static int rotations;
+void AutomationService(void);
+void Rotacja(void){rotations++; AutomationService();}
+''' + (root/'Inc/automation.inc').read_text() + r'''
+''' + part('Src/http.c','// ESP notifications share','static unsigned char wifiPoll;') + r'''
+static void testWait(void){
+    clear();
+    tick=startTick=UINT32_MAX-1500u;
+    memset(buf_p,0xab,sizeof buf_p);
+    clockData[0]=26;clockData[1]=12;clockData[2]=21;
+    Const.s_GPIO[t_wy[0]-1].val=10;
+    Const.s_Tim[0]=(struct s_timer){.godzON1=1,.godzOF1=3,.akt=129};
+    Const.s_GPIO[t_wy[1]-1].val=11;
+    Const.s_Term[1]=(struct s_termostat){.prog=220,.nr_temp=5,.czas_reak=2};
+    Const.s_Czujki[0].addr_DS[8]=5;
+    Var.value[0]=230;
+    AutomationService();
+    assert(!rotations);
+    AutomationStart();
+    AutomationDelay(5000);
+    assert(rotations==21 && calls==3 && events==3 && Const.s_WY[0].val==2);
+    tick=startTick=UINT32_MAX-1500u;
+    clockData[6]=0;
+    buf_rx2[0]=0;
+    rotations=calls=events=0;
+    Var.value[0]=210;
+    AutomationStart();
+    assert(wifiWait("SEND OK",5000)==ESP_READY);
+    assert(!strcmp(buf_rx2,"SEND OK\r\n+IPD,2,3:GET"));
+    assert(calls==3 && events==3 && !Const.s_WY[0].val);
+    for(unsigned j=0;j<sizeof buf_p;j++) assert(buf_p[j]==0xab);
 }
 static void testSMS(void) {
     clear();
@@ -258,7 +300,8 @@ int main(void) {
     testPortMapping();
     testTimers();
     testTimerRecovery();
-    testThermostats();
+    for(int i=0;i<_Size_wy;i++) testThermostats(i);
+    testWait();
     testSMS();
     puts("OK: 2010-2099, 13 timer channels, thermostat hysteresis/delay, sensor loss, port mapping, SMS");
 }

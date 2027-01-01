@@ -8,6 +8,7 @@ src = (root / 'IR/ir_scope.c').read_text()
 flash = (root / 'tests/ir_flash.c').read_text()
 code = flash[:flash.index('static unsigned ports(void)')] + r'''
 #include <stdio.h>
+static char buf_TME[1000];
 typedef struct { unsigned IDR, PR, IMR, RTSR, FTSR, EXTICR[4], CYCCNT,
                           DEMCR, CTRL, BSRR, BRR; } GPIO_TypeDef;
 typedef struct { unsigned Pin, Mode, Pull; } GPIO_InitTypeDef;
